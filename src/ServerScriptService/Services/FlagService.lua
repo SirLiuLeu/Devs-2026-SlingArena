@@ -532,7 +532,7 @@ function FlagService:TickFlags(dt: number)
 				if now - lastHealTickAt >= tickInterval then
 					flag.LastHealTickAt = now
 					if stateService then
-						stateService:Heal(player, (tonumber(healPerTick) or 0) * math.max(1, flag.Stacks or 1), true)
+						stateService:Heal(player, (tonumber(healPerTick) or 0) * math.max(1, flag.Stacks or 1))
 					end
 				end
 			end
