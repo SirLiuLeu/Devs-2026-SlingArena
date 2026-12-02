@@ -16,7 +16,7 @@ function Regeneration.OnTick(context, dt: number)
 	local stateService = context.PlayerStateService
 	local playerState = stateService and stateService:GetState(context.player)
 	if stateService and typeof(stateService.Heal) == "function" and playerState and playerState.IsAlive then
-		stateService:Heal(context.player, context._regenAmount or 0, nil, true)
+		stateService:Heal(context.player, context._regenAmount or 0, true)
 	end
 end
 
