@@ -5,6 +5,7 @@ type FloatingTextDefinition = {
 	Prefix: string,
 	Suffix: string,
 	Scale: number,
+	SpawnOffset: Vector3,
 }
 
 local FloatingTextConfig = {
@@ -14,18 +15,21 @@ local FloatingTextConfig = {
 			Prefix = "-",
 			Suffix = "",
 			Scale = 1.0,
+			SpawnOffset = Vector3.new(0, 0, 0),
 		},
 		Heal = {
 			Color = Color3.fromRGB(50, 255, 50),
 			Prefix = "+",
 			Suffix = "",
 			Scale = 1.1,
+			SpawnOffset = Vector3.new(0, 1.25, 0),
 		},
 		Exp = {
 			Color = Color3.fromRGB(0, 229, 255),
 			Prefix = "+",
 			Suffix = " EXP",
 			Scale = 0.9,
+			SpawnOffset = Vector3.new(0, 2.5, 0),
 		},
 	} :: { [string]: FloatingTextDefinition },
 }
