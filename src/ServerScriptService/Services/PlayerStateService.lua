@@ -25,7 +25,7 @@ export type IPlayerStateService = {
 	IsHuman: (self: IPlayerStateService, player: Player) -> boolean,
 	GetState: (self: IPlayerStateService, player: Player) -> PlayerState?,
 	RecalculateDerivedStats: (self: IPlayerStateService, player: Player, forcePublish: boolean?) -> (),
-	Heal: (self: IPlayerStateService, player: Player, amount: number, showOnHpBar: boolean?, bypassPetHealingMultiplier: boolean?) -> number,
+	Heal: (self: IPlayerStateService, player: Player, amount: number, bypassPetHealingMultiplier: boolean?) -> number,
 	PublishState: (self: IPlayerStateService, player: Player) -> (),
 	SendStateSnapshot: (self: IPlayerStateService, player: Player) -> boolean,
 }
@@ -665,7 +665,7 @@ function PlayerStateService:ApplyDamage(player: Player, amount: number, allowHum
 	return true
 end
 
-function PlayerStateService:Heal(player: Player, amount: number, showOnHpBar: boolean?, bypassPetHealingMultiplier: boolean?)
+function PlayerStateService:Heal(player: Player, amount: number, bypassPetHealingMultiplier: boolean?)
 	local state = self._states[player]
 	if not state then return 0 end
 	local before = state.CurrentHP
@@ -677,9 +677,6 @@ function PlayerStateService:Heal(player: Player, amount: number, showOnHpBar: bo
 	local root = playerService and playerService:GetRoot(player)
 	if root and playerService and restored > 0 and typeof(playerService.ShowFloatingText) == "function" then
 		playerService:ShowFloatingText(root, "Heal", restored)
-	end
-	if showOnHpBar == true and restored > 0 and playerService and typeof(playerService.ShowHpBarRestore) == "function" then
-		playerService:ShowHpBarRestore(player, restored)
 	end
 	self:PublishState(player)
 	return restored
@@ -1046,7 +1043,7 @@ function PlayerStateService:ApplyLevelGrowth(player: Player)
 	if not state then
 		return
 	end
-	self:Heal(player, state.MaxHP * 0.2, true)
+	self:Heal(player, state.MaxHP * 0.2)
 end
 
 function PlayerStateService:GetBuff(player: Player): BuffState?
