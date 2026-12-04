@@ -11,11 +11,11 @@ FoodConfig.HpFoodRespawnTime = 30
 -- Mid/Edge FoodSpawn pivots use a 3x3 grid inside this circular X/Z boundary.
 -- ZoneSpawnOverrides can replace the grid dimensions and radius for individual zones.
 FoodConfig.SpawnRadius = 20
-FoodConfig.SpawnGridDivisions = 3
+FoodConfig.SpawnGridDivisions = 2
 local zoneSpawnOverrides: { [string]: { Rows: number, Columns: number, SpawnRadius: number } } = {
 	CenterZones = {
 		Rows = 1,
-		Columns = 2,
+		Columns = 1,
 		SpawnRadius = 10,
 	},
 }
@@ -156,19 +156,19 @@ FoodConfig.TypePools = {
 --==================================================
 FoodConfig.ZoneWeights = {
 	MidZones = {
-		Common = 70,
+		Common = 60,
 		Uncommon = 15,
-		Rare = 10,
-		Epic = 5,
+		Rare = 15,
+		Epic = 10,
 		Legendary = 0,
 	},
 
 	EdgeZones = {
-		Common = 65,
-		Uncommon = 15,
-		Rare = 10,
+		Common = 80,
+		Uncommon = 10,
+		Rare = 5,
 		Epic = 5,
-		Legendary = 5,
+		Legendary = 0,
 	},
 
 	CenterZones = {

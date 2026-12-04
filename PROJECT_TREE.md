@@ -643,6 +643,9 @@ DataModel
 │  │     │  └─ ExpBar
 │  │     │     ├─ ExpBarBackground (Frame)
 │  │     │     └─ ExpBarFill (Frame)
+│  │     ├─ MatchInfo
+│  │     │  ├─ AlivePlayersLabel
+│  │     │  └─ TimerLabel
 │  │     ├─ QuestDaily (Frame)
 │  │     │  ├─ UICorner (UICorner)
 │  │     │  ├─ UIStroke (UIStroke)
