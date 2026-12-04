@@ -17,7 +17,7 @@ local ProjectTreeSpec = {
 			ScreenGui = "MainHUD", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD
 			Root = "MainHUD.Root", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root
 			MatchInfo = {
-				Root = "MainHUD.Root.MatchInfo", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.MatchInfo (Frame)
+				Root = "MainHUD.Root.MatchInfo", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.MatchInfo (Frame); [UI_CREATION_GUIDE] Reparent the existing Frame in Studio, do not create it in code.
 				AlivePlayersLabel = "MainHUD.Root.MatchInfo.AlivePlayersLabel", -- [PROJECT_TREE_SPEC]
 				TimerLabel = "MainHUD.Root.MatchInfo.TimerLabel", -- [PROJECT_TREE_SPEC]
 			},
