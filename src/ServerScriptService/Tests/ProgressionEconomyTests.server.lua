@@ -361,9 +361,9 @@ runTest("Level_Scaled_Pet_Stat_Bonuses_Override_Legacy_Static_Modifiers", functi
 			buildProgression("ThornArmor", 1),
 		}
 	)
-	assertNear(level1.maxHP, 6000, "HealthCore level-1 bonus is applied once")
-	assertNear(level1.baseDamage, 600, "PowerCore level-1 bonus is applied once")
-	assertNear(level1.moveSpeed, 25, "TurboModule level-1 bonus is applied once")
+	assertNear(level1.maxHP, 1100, "MaxHPBoost level-1 multiplier is applied once")
+	assertNear(level1.baseDamage, 110, "DamageBoost level-1 multiplier is applied once")
+	assertNear(level1.moveSpeed, 15.75, "MoveSpeedBoost level-1 multiplier is applied once")
 	assertNear(level1.launchSpeed, 120, "LaunchBooster level-1 multiplier is applied once")
 	assertNear(level1.launchCooldown, -1.0, "QuickReload level-1 cooldown reduction is applied")
 	assertNear(level1.reflectDamage, 0.25, "ThornArmor level-1 reflect is applied once")
@@ -379,9 +379,9 @@ runTest("Level_Scaled_Pet_Stat_Bonuses_Override_Legacy_Static_Modifiers", functi
 			buildProgression("ThornArmor", 50),
 		}
 	)
-	assertNear(level50.maxHP, 7500, "HealthCore level-50 bonus is applied once")
-	assertNear(level50.baseDamage, 750, "PowerCore level-50 bonus is applied once")
-	assertNear(level50.moveSpeed, 28, "TurboModule level-50 bonus is applied once")
+	assertNear(level50.maxHP, 1250, "MaxHPBoost level-50 multiplier is applied once")
+	assertNear(level50.baseDamage, 120, "DamageBoost level-50 multiplier is applied once")
+	assertNear(level50.moveSpeed, 17.25, "MoveSpeedBoost level-50 multiplier is applied once")
 	assertNear(level50.launchSpeed, 126, "LaunchBooster level-50 multiplier is applied once")
 	assertNear(level50.launchCooldown, -1.3, "QuickReload level-50 cooldown reduction is applied")
 	assertNear(level50.reflectDamage, 0.30, "ThornArmor level-50 reflect is applied once")
