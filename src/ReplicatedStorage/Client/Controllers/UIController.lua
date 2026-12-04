@@ -726,7 +726,7 @@ end
 function UIController:_connectScopedUiRoots()
 	self:_connectScopedUiRoot(ProjectTreeSpec.UI.Lobby.ScreenGui)
 	self:_connectScopedUiRoot(ProjectTreeSpec.UI.MainHub.ScreenGui)
-	self:_connectScopedUiRoot(ProjectTreeSpec.UI.Match.ScreenGui)
+	-- MatchInfo is nested under MainHUD; no separate MatchUI ScreenGui remains.
 	self:_connectScopedUiRoot(ProjectTreeSpec.UI.LauncherTouch.ScreenGui)
 end
 
