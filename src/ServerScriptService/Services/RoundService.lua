@@ -16,7 +16,6 @@ RoundService.__index = RoundService
 
 local AWAIT_COUNTDOWN_SECONDS = RoundRewardConfig.AwaitCountdownSeconds
 local REJOIN_COOLDOWN_SECONDS = 30
-local ROUND_END_FREEZE_SECONDS = 5
 local ROUND_END_RESULTS_SECONDS = 15
 local END_ROUND_RATE_LIMIT_SECONDS = 2
 local UI_STATE_TIMER_INTERVAL_SECONDS = 0.5
@@ -592,7 +591,6 @@ function RoundService:_beginRoundEnd()
 	local progressPointService = ServiceResolver.Get(self._context, "ProgressPointService")
 
 	self:_setState(GameStates.MapRoundState.RoundEnd)
-	self:_freezeArenaPlayers(true)
 
 	if progressPointService and typeof(progressPointService.AwardRoundGiftBoxes) == "function" then
 		progressPointService:AwardRoundGiftBoxes(participants, winner)
@@ -712,9 +710,6 @@ function RoundService:_step(dt: number)
 		end
 	elseif self._state == GameStates.MapRoundState.RoundEnd then
 		self._roundEndElapsed += dt
-		if self._roundEndElapsed >= ROUND_END_FREEZE_SECONDS and self._roundEndElapsed < ROUND_END_RESULTS_SECONDS then
-			self:_freezeArenaPlayers(false)
-		end
 		if self._roundEndElapsed >= ROUND_END_RESULTS_SECONDS then
 			self:_startPostRound()
 		end
