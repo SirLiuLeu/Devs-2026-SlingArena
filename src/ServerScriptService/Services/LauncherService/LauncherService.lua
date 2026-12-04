@@ -402,6 +402,7 @@ function LauncherService:_canControl(player: Player): boolean
 	if roundState == GameStates.MapRoundState.Awaits
 		or roundState == GameStates.MapRoundState.EarlyGame
 		or roundState == GameStates.MapRoundState.FinalPhase
+		or roundState == GameStates.MapRoundState.RoundEnd
 	then
 		canControlForRound = roundService:IsPlayerQueued(player)
 	elseif roundState == GameStates.MapRoundState.Lobby then
