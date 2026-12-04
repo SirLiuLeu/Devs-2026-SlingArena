@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local FoodConfig = require(script.Parent.Parent.Config.FoodConfig)
+local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local CombatCollision = require(ReplicatedStorage.Shared.Utils.CombatCollision)
 local CollisionValidation = require(script.Parent.Helpers.CollisionValidation)
@@ -669,10 +670,15 @@ function FoodService:SpawnFoodForMap(mapModel: Model)
 	end
 end
 
+function FoodService:_isRoundEnd(): boolean
+	local roundService = ServiceResolver.Get(self._context, "RoundService")
+	return roundService ~= nil and roundService:GetState() == GameStates.MapRoundState.RoundEnd
+end
+
 function FoodService:_rewardFoodKill(entry: any)
 	local player = entry.LastHitBy
 	local rule = FoodConfig.Foods[entry.FoodType]
-	if not (player and rule) then
+	if not (player and rule) or self:_isRoundEnd() then
 		return
 	end
 	self._context.EventBus:Fire("FoodConsumed", player, rule.Exp)
@@ -734,13 +740,14 @@ function FoodService:_consumeFood(entry: any, player: Player)
 		self:_returnFoodModelToPool(entry.FoodType, instance)
 	end
 	local rule = FoodConfig.Foods[entry.FoodType]
+	local isRoundEnd = self:_isRoundEnd()
 	if rule then
 		if rule.Touch and rule.Type == "Common" and soundPosition then
 			SoundManager.Play("SFX_Food_Consume", soundPosition)
 		end
 		self._context.EventBus:Fire("CollisionDetected", "Food", player, nil, {})
 		local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
-		if rule.Touch then
+		if rule.Touch and not isRoundEnd then
 			self._context.EventBus:Fire("FoodConsumed", player, rule.Exp)
 			self._context.EventBus:Fire("DailyQuestFoodCollected", player, entry.FoodType, rule.Type)
 		end
