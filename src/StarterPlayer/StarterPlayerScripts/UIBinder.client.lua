@@ -27,7 +27,6 @@ local STARTER_GUI_ROOTS = {
 	OnlineRewardUI = true,
 	ShopUI = true,
 	DailyLoginUI = true,
-	MatchUI = true,
 	MatchScoreboardUI = true,
 	NotificationGui = true,
 	LauncherControlUI = true,
