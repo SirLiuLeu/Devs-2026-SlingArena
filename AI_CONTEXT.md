@@ -325,3 +325,12 @@
 - The former four-corner Common layout and single-HP-per-marker behavior are superseded by the 3x3 cell layout above.
 - The obsolete MainHUD.Root.LeftMenu.QuestButton path was removed from ProjectTreeSpec and PROJECT_TREE. UIController no longer resolves it, watches its removal, or wires its click to expand Daily Quest. The unused DailyQuestUIController:SetExpanded API was also removed; QuestDaily remains controlled by its own ToggleDropdown.
 - Food position, nine-slot respawn, and overlap behavior must be validated in Roblox Studio.
+
+## RoundEnd control, MatchInfo and feedback update (2026-12-05)
+
+- `RoundService` no longer anchors arena players during `RoundEnd`; the 15-second result window remains. `LauncherService:_canControl` allows queued, alive Launcher-mode players to Move/Charge/Launch during `RoundEnd`, while the active-combat predicate remains limited to `EarlyGame`/`FinalPhase`.
+- `DamagePipelineService` rejects Player-sourced DoT outside active combat phases as well as direct Player-sourced hit damage. Food damage remains in `FoodService`; during `RoundEnd`, Food can still be damaged, consumed and respawned, and HP Food can still heal, but Food consumption does not emit EXP/ProgressPoint or Daily Quest events and Food-kill rewards are suppressed.
+- Unicorn `AbsorbShield` reports the exact amount absorbed through the existing `PlayerService:ShowFloatingText` pipeline using the `Absorbed` style in `FloatingTextConfig`. Direct hits, DoT, and reflected damage all report absorption.
+- `MainHUD.Root.MatchInfo` is now the canonical code path for `AlivePlayersLabel` and `TimerLabel`. `MatchStatusLabel` handling and the old `MatchUI` ScreenGui binding were removed. The `MainHUD`/`MatchUI` authored instances are not present under `src/StarterGui` in this repository; Studio must reparent the existing MatchInfo Frame under `MainHUD.Root` and remove the old MatchUI ScreenGui to complete the visual migration.
+- `RankFrameUIController` prefixes the top-five names with `#1`–`#5` and applies gold/silver/bronze TextColor3 to the first three rows. Sorting remains Level descending, then UserId ascending.
+- Static repository changes are committed on a feature branch; Roblox Studio runtime/multi-client verification remains required.
