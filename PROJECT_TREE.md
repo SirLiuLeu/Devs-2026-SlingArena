@@ -588,13 +588,6 @@ DataModel
 │  │           │  └─ Script (TextLabel)
 │  │           └─ SelectedName (TextLabel)
 │  │
-│  ├─ MatchUI (ScreenGui)
-│  │  └─ RootFrame
-│  │     ├─ AlivePlayersLabel
-│  │     ├─ StatusLabel
-│  │     ├─ TimerLabel
-│  │     └─ WinnerPopup
-│  │
 │  ├─ StatsUI (ScreenGui)
 │  │   └─ RootFrame
 │  │     ├─ GoldLabel
@@ -604,6 +597,9 @@ DataModel
 │  │
 │  ├─ MainHUD (ScreenGui)
 │  │  └─ Root
+│  │     ├─ MatchInfo (Frame)
+│  │     │  ├─ AlivePlayersLabel
+│  │     │  └─ TimerLabel
 │  │     ├─ ProgressPoint
 │  │     │  └─ ValueText
 │  │     ├─ BuffContainer
