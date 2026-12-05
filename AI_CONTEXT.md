@@ -30,6 +30,7 @@
 | DebugSpawnFood | C->S | MapService | `{ mapName: string }` | Studio/debug contract only; the current `MapService:DebugSpawnFood` method is a stub. |
 | DebugResetLauncher | C->S | PlayerService | `{}` | Studio-only debug reset; server ignores requests outside Studio. |
 | DebugLevelUp5 | C->S | GrowthService | `{}` | Studio-only test hook; server ignores requests outside Studio. |
+| DebugCompleteQuest | C->S | QuestService | `{}` | Studio-only test hook; server completes the current active Daily Quest metric target without claiming its reward. |
 | StartSafeZone | C->S | RoundService | `{}` | Studio-only round-start test hook; server ignores requests outside Studio. |
 | Plus1Minute | C->S | RoundService | `{}` | Studio-only round-time test hook; server ignores requests outside Studio. |
 | EndRound | C->S | RoundService | `{}` | Studio-only round-end test hook; server ignores requests outside Studio. |
@@ -75,7 +76,7 @@
 | Config file | Data it contains | Known users |
 |---|---|---|
 | `AbilityConfig.lua` | Launcher ability tuning and per-ability lookup helpers. | `LauncherAbilityService` |
-| `BalanceConfig.lua` | Core balance constants for combat, collisions, growth, launch, respawn, food, and economy values. | `LauncherService`, `GrowthService`, `PlayerStateService`, `CollisionService`, `DamagePipelineService`, `FoodService`, `LevelConfig` |
+| `BalanceConfig.lua` | Core balance constants for combat, collisions, growth, launch, respawn, food, economy, and nearby teammate EXP sharing. | `LauncherService`, `GrowthService`, `PlayerStateService`, `CollisionService`, `DamagePipelineService`, `FoodService`, `LevelConfig` |
 | `ConfirmationTextConfig.lua` | Shared confirmation and team-feedback messages, with `vi`/`en` lookup and placeholder substitution. | `TeamSelectionUIController`, `UIController`, `LauncherInventoryUIController` |
 | `DailyLoginConfig.lua` | Twenty tiered single-reward bundles (each Diamonds OR one Item type), six bundle selections per cycle, and Day 7 Pet rarity weights (Rare 65%, Epic 30%, Legendary 5%). | `DailyLoginService` |
 | `DebugConfig.lua` | Debug and diagnostic feature flags. | client and server diagnostics |
@@ -176,6 +177,7 @@
 - The canonical AbilityID `Titan` uses `Titan.lua` and the `Octopus` visual model. All Pet catalog, inventory and runtime lookup code uses AbilityID; old Pet IDs are retained only in the versioned migration alias table.
 - PlayerStateService:SyncPetFromData replicates equipped Pet IDs as Player attributes. ClientPetController creates local Pet visuals only for players within PetRenderConfig.NearbyRenderDistance and destroys remote visuals when they move out of range.
 - UnitTestUI.RootFrame.LevelUp5 is wired through ProjectTreeSpec, LobbyClientService, and a Studio-only DebugLevelUp5 RemoteEvent; the server grants up to five levels and fires the normal LevelUp events.
+- UnitTestUI.RootFrame.CompleteQuest is wired through UIController and DailyQuestLogicService to the Studio-only DebugCompleteQuest RemoteEvent; QuestService completes only the server-selected active task metric, then sends a normal QuestUpdate snapshot. Reward claiming remains a separate player action.
 - Runtime status: these changes have been source-reviewed against the repository, but have not been executed in Roblox Studio in this pass. Verify the Team GUI/Teams instances, all Launcher textures, Assets.Prefabs.PlasmaBall and SlowBall, level-up growth, and two/multi-client nearby-Pet behavior in Studio.
 
 
@@ -292,6 +294,7 @@
 - `PlayerDataService.QuestState.DailyChain` stores current Step, completed Steps, total completed tasks, completed tasks within the current Step, active assignment, next assignment timestamp, and assigned task IDs. `DailySchemaVersion = 2` migrates the former one-task-per-Step state by resetting Daily Quest metrics/progress once; Weekly ProgressPoints are preserved.
 - `DailyQuestUIController` reuses the existing MainHUD hierarchy. `TaskDescriptionLabel` includes Step and subtask position (for example, `B3/10 · 2/2: Thu thập Rare Food (4/10)`); the existing Claim/Skip buttons act on the current assignment only. Completion text reports the configured total of 24 tasks.
 - `QuestUpdate` synchronizes snapshots/results; QuestClaim and QuestSkip carry the current AssignmentId. The server validates each request and rate-limits repeated requests. Weekly Points and weekly reward processing remain independent.
+- `DebugCompleteQuest` is accepted only by Studio servers and does not accept client-supplied quest IDs, metrics, or amounts. `TaskDescriptionLabel` renders the task description and progress without Step/subtask prefixes.
 - Validation note: repository regression assertions cover the 10-step configuration and schema migration. Roblox Studio runtime and multi-client tests are still required. Runtime profile persistence remains limited by the in-memory MockProvider.
 
 ## Food spawn pivot refactor (2026-11-15)
