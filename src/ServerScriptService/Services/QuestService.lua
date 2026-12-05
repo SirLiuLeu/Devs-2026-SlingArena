@@ -147,7 +147,14 @@ function QuestService:Init()
 			local activeQuest = attackerData and attackerData.QuestState
 				and attackerData.QuestState.DailyChain and attackerData.QuestState.DailyChain.ActiveQuest
 			if activeQuest and activeQuest.MetricKey == "PlayerDamageDealt" then
-				self:_incrementMetric(attacker, "PlayerDamageDealt", actualHpDamage)
+				local metrics = attackerData.QuestState.Metrics or {}
+				local current = math.max(0, tonumber(metrics.PlayerDamageDealt) or 0)
+				local baseline = math.max(0, tonumber(activeQuest.Baseline) or 0)
+				local target = math.max(1, tonumber(activeQuest.Target) or 1)
+				-- Stop profile writes after the active damage task is Ready.
+				if current - baseline < target then
+					self:_incrementMetric(attacker, "PlayerDamageDealt", actualHpDamage)
+				end
 			end
 		end
 
