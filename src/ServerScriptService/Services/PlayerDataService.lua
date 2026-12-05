@@ -406,8 +406,9 @@ function PlayerDataService:_ensureQuestData(data: { [string]: any }, currentDay:
 	local schemaChanged = tonumber(questState.DailySchemaVersion) ~= DAILY_QUEST_SCHEMA_VERSION
 	local dayChanged = currentDay > 0 and storedDayKey ~= currentDay
 	if schemaChanged or dayChanged then
-		-- The old multi-list Daily/Main quest schema is intentionally retired.
-		-- Weekly ProgressPoints are separate and are not touched by this migration.
+		-- Schema v2 changes each Step from one task to multiple sequential tasks.
+		-- The old single-task progress cannot be mapped safely to partial Step quotas,
+		-- so reset Daily metrics/progress once while preserving Weekly ProgressPoints.
 		questState.Metrics = {}
 		questState.Claimed = nil
 		questState.DailyChain = buildDefaultDailyChain()
@@ -480,6 +481,30 @@ function PlayerDataService:SetDailyQuestAssignment(player: Player, assignment: {
 			return data
 		end
 		if (tonumber(chain.NextQuestAt) or 0) > os.time() then
+			return data
+		end
+
+		local stepIndex = math.floor(tonumber(assignment.Step) or 0)
+		local currentStep = math.clamp(math.floor(tonumber(chain.Step) or 1), 1, MAX_DAILY_QUEST_STEPS)
+		local stepConfig = QuestConfig.DailyQuestChain.Steps[currentStep]
+		local questsPerStep = math.max(1, math.floor(tonumber(stepConfig and stepConfig.QuestsPerStep) or 1))
+		local expectedQuestNumber = math.clamp(math.floor(tonumber(chain.CompletedQuestsInStep) or 0) + 1, 1, questsPerStep)
+		local assignmentQuestNumber = math.floor(tonumber(assignment.QuestNumber) or 0)
+		local assignmentQuestCount = math.floor(tonumber(assignment.QuestCount) or 0)
+		if stepIndex ~= currentStep or assignmentQuestNumber ~= expectedQuestNumber
+			or assignmentQuestCount ~= questsPerStep then
+			return data
+		end
+
+		local configuredTask = false
+		for _, quest in ipairs(stepConfig and stepConfig.QuestPool or {}) do
+			if type(quest) == "table" and quest.Id == assignment.QuestId
+				and quest.Type == assignment.Type and quest.MetricKey == assignment.MetricKey then
+				configuredTask = true
+				break
+			end
+		end
+		if not configuredTask then
 			return data
 		end
 
