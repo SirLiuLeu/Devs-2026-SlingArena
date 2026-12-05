@@ -1,6 +1,7 @@
 --!strict
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 
@@ -93,6 +94,15 @@ function QuestService:Init()
 					AssignmentId = tostring(assignmentId),
 				})
 			end
+		end)
+	end
+
+	if self._debugCompleteRemote then
+		self._debugCompleteRemote.OnServerEvent:Connect(function(player: Player)
+			if not RunService:IsStudio() or not RemoteContracts.Validate(RemoteContracts.Names.DebugCompleteQuest) then
+				return
+			end
+			self:DebugCompleteActiveQuest(player)
 		end)
 	end
 
@@ -258,6 +268,7 @@ function QuestService:_ensureRemotes()
 	self._updateRemote = folder:FindFirstChild(RemoteContracts.Names.QuestUpdate) :: RemoteEvent?
 	self._claimRemote = folder:FindFirstChild(RemoteContracts.Names.QuestClaim) :: RemoteEvent?
 	self._skipRemote = folder:FindFirstChild(RemoteContracts.Names.QuestSkip) :: RemoteEvent?
+	self._debugCompleteRemote = folder:FindFirstChild(RemoteContracts.Names.DebugCompleteQuest) :: RemoteEvent?
 
 	if not self._updateRemote then
 		warn("[QuestService] Missing LauncherArenaRemotes.QuestUpdate (RemoteEvent).")
@@ -267,6 +278,9 @@ function QuestService:_ensureRemotes()
 	end
 	if not self._skipRemote then
 		warn("[QuestService] Missing LauncherArenaRemotes.QuestSkip (RemoteEvent); create it from the Rojo model file.")
+	end
+	if not self._debugCompleteRemote then
+		warn("[QuestService] Missing LauncherArenaRemotes.DebugCompleteQuest (RemoteEvent); create it from the Rojo model file.")
 	end
 end
 
@@ -333,6 +347,36 @@ function QuestService:_incrementMetric(player: Player, metricName: string, amoun
 	if activeQuest and activeQuest.MetricKey == metricName then
 		self:SendSnapshot(player)
 	end
+end
+
+function QuestService:DebugCompleteActiveQuest(player: Player): boolean
+	if not RunService:IsStudio() or not player or player.Parent ~= Players or not self:_allowRemoteRequest(player) then
+		return false
+	end
+
+	local state = self:EnsurePlayerQuestState(player)
+	local chain = state and state.DailyChain
+	local activeQuest = chain and chain.ActiveQuest
+	if not (state and chain and type(activeQuest) == "table")
+		or chain.CompletedForDay == true
+		or (tonumber(chain.NextQuestAt) or 0) > os.time()
+		or type(activeQuest.MetricKey) ~= "string" then
+		self:SendSnapshot(player)
+		return false
+	end
+
+	local target = math.max(1, tonumber(activeQuest.Target) or 1)
+	local currentProgress = self:_getQuestProgress(state, activeQuest)
+	local remaining = math.max(0, target - currentProgress)
+	if remaining <= 0 then
+		self:SendSnapshot(player)
+		return true
+	end
+
+	-- The server derives the active metric and remaining target. The client never
+	-- supplies a QuestId, MetricKey, or progress amount.
+	self:_incrementMetric(player, activeQuest.MetricKey, remaining)
+	return true
 end
 
 function QuestService:_getAliveArenaLauncherCount(): number
