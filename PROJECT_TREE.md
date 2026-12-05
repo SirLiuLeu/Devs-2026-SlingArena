@@ -347,6 +347,7 @@ DataModel
 │  │     ├─ DebugSpawnFood
 │  │     ├─ DebugResetLauncher
 │  │     ├─ DebugLevelUp5
+│  │     ├─ DebugCompleteQuest
 │  │     ├─ OnlineRewardRequest
 │  │     ├─ OnlineRewardUpdate
 │  │     ├─ DailyLoginRequest
@@ -814,6 +815,7 @@ Notes:
 - Retired Pet projectile modules `PlasmaCannon.lua` and `SlowBlaster.lua` have been deleted; their remote, client renderer and render-budget config have also been removed. Legacy Studio `PlasmaBall`/`SlowBall` prefabs are no longer required by current code.
 - Nearby Pet visuals are client-local and range-gated by `src/ReplicatedStorage/Shared/Config/PetRenderConfig.lua`.
 - `UnitTestUI.RootFrame.LevelUp5` uses the Studio-only `LauncherArenaRemotes.DebugLevelUp5` RemoteEvent.
+- `UnitTestUI.RootFrame.CompleteQuest` uses the Studio-only `LauncherArenaRemotes.DebugCompleteQuest` RemoteEvent to fill the active Daily Quest progress to its target; it does not claim the reward.
 - Legacy Studio prefab instances `ReplicatedStorage.Assets.Prefabs.PlasmaBall` and `SlowBall` may remain in older place files, but current Pet source no longer requires them after PlasmaCannon and SlowBlaster were retired.
 
 
