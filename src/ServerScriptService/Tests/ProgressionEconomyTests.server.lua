@@ -53,6 +53,7 @@ runTest("Daily_Quest_Uses_Ten_Steps_And_Multi_Quest_Progression", function()
 	local expectedCounts = { 2, 2, 2, 2, 2, 2, 3, 3, 3, 3 }
 	local expectedRewards = { 50, 80, 120, 180, 250, 250, 250, 250, 250, 250 }
 	local totalQuestCount = 0
+	local totalDiamondReward = 0
 	local seenIds = {}
 	local foundDamageQuest = false
 	for stepIndex, stepConfig in ipairs(daily.Steps) do
@@ -60,6 +61,7 @@ runTest("Daily_Quest_Uses_Ten_Steps_And_Multi_Quest_Progression", function()
 		assertEqual(stepConfig.Reward.Diamonds, expectedRewards[stepIndex], string.format("Step %d per-quest Diamonds", stepIndex))
 		assertEqual(#stepConfig.QuestPool >= stepConfig.QuestsPerStep, true, string.format("Step %d has enough unique task options", stepIndex))
 		totalQuestCount += stepConfig.QuestsPerStep
+		totalDiamondReward += stepConfig.QuestsPerStep * stepConfig.Reward.Diamonds
 		for _, quest in ipairs(stepConfig.QuestPool) do
 			assertEqual(seenIds[quest.Id], nil, "Quest IDs are unique across all steps: " .. tostring(quest.Id))
 			seenIds[quest.Id] = true
@@ -77,6 +79,7 @@ runTest("Daily_Quest_Uses_Ten_Steps_And_Multi_Quest_Progression", function()
 		end
 	end
 	assertEqual(totalQuestCount, 24, "Daily Quest offers 24 individually claimable tasks")
+	assertEqual(totalDiamondReward, 4860, "Completing all 24 tasks pays the configured per-task Step rewards")
 	assertEqual(foundDamageQuest, true, "Daily Quest includes a player damage task")
 end)
 
