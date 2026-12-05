@@ -19,6 +19,7 @@ local DamagePipelineService = require(script.Parent.Parent.Services.DamagePipeli
 local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local FoodConfig = require(script.Parent.Parent.Config.FoodConfig)
+local QuestConfig = require(ReplicatedStorage.Shared.Config.QuestConfig)
 local PlayerDataService = require(script.Parent.Parent.Services.PlayerDataService)
 local MockProvider = require(script.Parent.Parent.Services.DataProviders.MockProvider)
 
@@ -43,6 +44,69 @@ local function runTest(name: string, testFn: () -> ())
 		error(err)
 	end
 end
+
+runTest("Daily_Quest_Uses_Ten_Steps_And_Multi_Quest_Progression", function()
+	local daily = QuestConfig.DailyQuestChain
+	assertEqual(daily.MaxDailySteps, 10, "Daily Quest step count")
+	assertEqual(daily.FoodSelectionPercent, 80, "Daily Quest keeps the 80/20 Food/gameplay selection split")
+
+	local expectedCounts = { 2, 2, 2, 2, 2, 2, 3, 3, 3, 3 }
+	local expectedRewards = { 50, 80, 120, 180, 250, 250, 250, 250, 250, 250 }
+	local totalQuestCount = 0
+	local seenIds = {}
+	local foundDamageQuest = false
+	for stepIndex, stepConfig in ipairs(daily.Steps) do
+		assertEqual(stepConfig.QuestsPerStep, expectedCounts[stepIndex], string.format("Step %d quest count", stepIndex))
+		assertEqual(stepConfig.Reward.Diamonds, expectedRewards[stepIndex], string.format("Step %d per-quest Diamonds", stepIndex))
+		assertEqual(#stepConfig.QuestPool >= stepConfig.QuestsPerStep, true, string.format("Step %d has enough unique task options", stepIndex))
+		totalQuestCount += stepConfig.QuestsPerStep
+		for _, quest in ipairs(stepConfig.QuestPool) do
+			assertEqual(seenIds[quest.Id], nil, "Quest IDs are unique across all steps: " .. tostring(quest.Id))
+			seenIds[quest.Id] = true
+			assertEqual(quest.Type == "UseHpPotion" or quest.Type == "BombPlayersDamaged", false, "Retired Daily Quest type is absent")
+			if quest.Type == "CollectFoodRarity" then
+				local validRarity = quest.Rarity == "Common" or quest.Rarity == "Uncommon"
+					or quest.Rarity == "Rare" or quest.Rarity == "Epic" or quest.Rarity == "Legendary"
+					assertEqual(validRarity, true, "Food rarity quest keeps its existing rarity classification")
+			end
+			if quest.Type == "DealPlayerDamage" then
+				foundDamageQuest = true
+				assertEqual(quest.MetricKey, "PlayerDamageDealt", "Damage task uses actual Player HP damage metric")
+				assertEqual(type(quest.Target) == "number" and quest.Target > 0, true, "Damage task target is positive")
+			end
+		end
+	end
+	assertEqual(totalQuestCount, 24, "Daily Quest offers 24 individually claimable tasks")
+	assertEqual(foundDamageQuest, true, "Daily Quest includes a player damage task")
+end)
+
+runTest("Daily_Quest_Schema_Migrates_To_Multi_Quest_State", function()
+	local legacyData = {
+		ProgressPoints = { WeeklyPoints = 1234 },
+		QuestState = {
+			DailySchemaVersion = 1,
+			DailyResetKey = 20261205,
+			Metrics = { Food_Common = 12, BombPlayersDamaged = 1 },
+			DailyChain = {
+				Step = 3,
+				CompletedSteps = 2,
+				ActiveQuest = { AssignmentId = "legacy-assignment" },
+				NextQuestAt = 0,
+				CompletedForDay = false,
+				AssignedQuestIds = {},
+			},
+		},
+	}
+	PlayerDataService._ensureQuestData(PlayerDataService, legacyData, 20261205)
+	assertEqual(legacyData.QuestState.DailySchemaVersion, 2, "Daily Quest schema version advances")
+	assertEqual(legacyData.QuestState.Metrics.Food_Common, nil, "Legacy daily metrics are cleared for the new task system")
+	assertEqual(legacyData.QuestState.DailyChain.Step, 1, "New daily chain starts at Step 1")
+	assertEqual(legacyData.QuestState.DailyChain.CompletedSteps, 0, "New daily chain has no completed steps")
+	assertEqual(legacyData.QuestState.DailyChain.CompletedQuests, 0, "New daily chain has no completed tasks")
+	assertEqual(legacyData.QuestState.DailyChain.CompletedQuestsInStep, 0, "New daily chain resets subtask progress")
+	assertEqual(legacyData.QuestState.DailyChain.ActiveQuest, nil, "Old single-step assignment is retired")
+	assertEqual(legacyData.ProgressPoints.WeeklyPoints, 1234, "Weekly ProgressPoints survive the Daily Quest schema migration")
+end)
 
 runTest("Pet_Level_Cap_And_Linear_Stats", function()
 	assertEqual(PetsConfig.MaxLevel, 50, "Pet catalog max level")
