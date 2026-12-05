@@ -55,9 +55,11 @@ end
 
 function RoundService:Init()
 	Players.PlayerAdded:Connect(function(player)
-		-- A newly joined client can miss the initial broadcast; give it a targeted snapshot.
+		-- Update the server-wide denominator for existing clients, then send the
+		-- joining client its own authoritative UI snapshot.
 		task.defer(function()
 			if player.Parent == Players then
+				self:_publishUiState()
 				self:_sendUiStateToPlayer(player)
 			end
 		end)
@@ -94,9 +96,11 @@ function RoundService:Init()
 
 	Players.PlayerRemoving:Connect(function(_player)
 		-- PlayerStateService also listens to PlayerRemoving. Defer the empty-Arena
-		-- check until the disconnecting player's authoritative state is removed.
+		-- check and server-wide player-count broadcast until the disconnecting
+		-- player's authoritative state has been removed.
 		task.defer(function()
 			self:_abortIfArenaEmpty()
+			self:_publishUiState()
 		end)
 	end)
 
@@ -751,6 +755,7 @@ function RoundService:_buildUiStatePayload()
 		LocationState = self._state,
 		AlivePlayers = alivePlayers,
 		PlayerCount = playerCount,
+		TotalServerPlayers = #Players:GetPlayers(),
 		CurrentMap = ServiceResolver.Get(self._context, "MapService"):GetActiveMap() or "Unknown",
 		TimeLeft = countdownRemaining,
 		CountdownTimer = countdownRemaining,
