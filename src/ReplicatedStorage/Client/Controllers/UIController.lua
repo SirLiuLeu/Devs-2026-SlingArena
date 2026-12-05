@@ -240,6 +240,7 @@ function UIController:_resolveUiReferences()
 	self.StartSafeZoneButton = self.StartSafeZoneButton or resolveTextButton(playerGui, ProjectTreeSpec.UI.Lobby.StartSafeZoneButton, false)
 	self.Plus1MinuteButton = self.Plus1MinuteButton or resolveGuiButton(playerGui, ProjectTreeSpec.UI.Lobby.Plus1MinuteButton, false)
 	self.LevelUp5Button = self.LevelUp5Button or resolveTextButton(playerGui, ProjectTreeSpec.UI.Lobby.LevelUp5Button, false)
+	self.CompleteQuestButton = self.CompleteQuestButton or resolveGuiButton(playerGui, ProjectTreeSpec.OptionalUI.Lobby.CompleteQuestButton, false)
 	self.ShowStatsButton = self.ShowStatsButton or resolveTextButton(playerGui, ProjectTreeSpec.OptionalUI.Lobby.ShowStatsButton, false)
 	self.EndRoundButton = self.EndRoundButton or resolveGuiButton(playerGui, ProjectTreeSpec.UI.Lobby.EndRoundButton, false)
 	self.ResetTimeOnlineRewardButton = self.ResetTimeOnlineRewardButton or resolveGuiButton(playerGui, ProjectTreeSpec.OptionalUI.Lobby.ResetTimeOnlineRewardButton, false)
@@ -339,6 +340,7 @@ function UIController:_clearRemovedUiReferences(removedRoot: Instance)
 	self:_clearReferenceIfRemoved("StartSafeZoneButton", removedRoot, "StartSafeZoneButton")
 	self:_clearReferenceIfRemoved("Plus1MinuteButton", removedRoot, "Plus1MinuteButton")
 	self:_clearReferenceIfRemoved("LevelUp5Button", removedRoot, "LevelUp5Button")
+	self:_clearReferenceIfRemoved("CompleteQuestButton", removedRoot, "CompleteQuest")
 	self:_clearReferenceIfRemoved("ShowStatsButton", removedRoot, "ShowStatsButton")
 	self:_clearReferenceIfRemoved("EndRoundButton", removedRoot, "EndRoundButton")
 	self:_clearReferenceIfRemoved("ResetTimeOnlineRewardButton", removedRoot, "ResetTimeOnlineRewardButton")
@@ -452,6 +454,19 @@ function UIController:_bindResolvedUiReferences()
 		self:_connectOnce("LevelUp5Button", self.LevelUp5Button.MouseButton1Click, function()
 			self.ClientService:RequestDebugLevelUp5()
 		end)
+	end
+
+	if self.CompleteQuestButton then
+		local isStudio = game:GetService("RunService"):IsStudio()
+		self.CompleteQuestButton.Visible = isStudio
+		self.CompleteQuestButton.Active = isStudio
+		if isStudio then
+			self:_connectOnce("CompleteQuestButton", self.CompleteQuestButton.Activated, function()
+				if self.DailyQuestLogicService then
+					self.DailyQuestLogicService:RequestDebugCompleteCurrentQuest()
+				end
+			end)
+		end
 	end
 	if self.ShowStatsButton then
 		self:_connectOnce("ShowStatsButton", self.ShowStatsButton.MouseButton1Click, function()
@@ -852,8 +867,10 @@ function UIController:Start()
 
 		local playerCount = payload.PlayerCount or 0
 		local alivePlayers = payload.AlivePlayers or 0
-		if self.AlivePlayersLabel and (lastPayload.PlayerCount ~= playerCount or lastPayload.AlivePlayers ~= alivePlayers) then
-			self.AlivePlayersLabel.Text = string.format("PlayerCount: %d (alive %d)", playerCount, alivePlayers)
+		local totalServerPlayers = payload.TotalServerPlayers or playerCount
+		if self.AlivePlayersLabel
+			and (lastPayload.TotalServerPlayers ~= totalServerPlayers or lastPayload.AlivePlayers ~= alivePlayers) then
+			self.AlivePlayersLabel.Text = string.format("Duck: %d/%d", alivePlayers, totalServerPlayers)
 		end
 
 		self._lastAppliedUiState = {
@@ -861,6 +878,7 @@ function UIController:Start()
 			TimerTotal = total,
 			PlayerCount = playerCount,
 			AlivePlayers = alivePlayers,
+			TotalServerPlayers = totalServerPlayers,
 		}
 
 	end)
