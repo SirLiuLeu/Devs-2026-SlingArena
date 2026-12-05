@@ -31,6 +31,7 @@ RemoteContracts.Names = {
 	DebugSpawnFood = "DebugSpawnFood",
 	DebugResetLauncher = "DebugResetLauncher",
 	DebugLevelUp5 = "DebugLevelUp5",
+	DebugCompleteQuest = "DebugCompleteQuest",
 	ConsumeHpPotion = "ConsumeHpPotion",
 	ConsumeItem = "ConsumeItem",
 	ReportFoodHit = "ReportFoodHit",
@@ -109,6 +110,9 @@ RemoteContracts.Validators = {
 		return true
 	end,
 	[RemoteContracts.Names.DebugLevelUp5] = function(): boolean
+		return true
+	end,
+	[RemoteContracts.Names.DebugCompleteQuest] = function(): boolean
 		return true
 	end,
 	[RemoteContracts.Names.OnlineRewardRequest] = function(payload: any): boolean
