@@ -784,7 +784,11 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 	if state.MovementState == MOVEMENT_STATE.Launching then
 		local launchState = self._activeLaunches[player]
 		if launchState and typeof(launchState.direction) == "Vector3" then
-			self:_applyPlanarRotation(root, launchState.direction)
+			local planarVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
+			local facingDirection = if planarVelocity.Magnitude >= PhysicsConfig.Launch.StopSpeed
+				then planarVelocity.Unit
+				else launchState.direction
+			self:_applyPlanarRotation(root, facingDirection)
 		end
 		if root:GetNetworkOwner() ~= player then
 			root:SetNetworkOwner(player)
