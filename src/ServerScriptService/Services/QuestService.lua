@@ -343,8 +343,9 @@ function QuestService:_chooseQuest(stepIndex: number, state: any, questNumber: n
 	for _, quest in ipairs(step.QuestPool) do
 		if type(quest) == "table" and type(quest.Id) == "string" then
 			local target = math.max(1, math.floor(tonumber(quest.Target) or 1))
-			local requiresOpponents = quest.Type == "KillPlayers" or quest.Type == "DealPlayerDamage"
-			local hasEnoughTargets = not requiresOpponents or aliveArenaLauncherCount >= 2
+			local hasEnoughTargets = if quest.Type == "KillPlayers"
+				then aliveArenaLauncherCount >= (target + 1)
+				else if quest.Type == "DealPlayerDamage" then aliveArenaLauncherCount >= 2 else true
 			if hasEnoughTargets then
 				table.insert(eligibleFallback, quest)
 				if assignedIds[quest.Id] ~= true then
