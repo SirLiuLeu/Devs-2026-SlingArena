@@ -142,7 +142,13 @@ function QuestService:Init()
 			-- DamageDealt covers direct hits (including Bomb). DoTDamageDealt covers
 			-- player-attributed DoT. Both amounts are measured from the victim's HP delta,
 			-- so AbsorbShield absorption and mitigated damage do not advance this task.
-			self:_incrementMetric(attacker, "PlayerDamageDealt", actualHpDamage)
+			local playerDataService = self:_getPlayerDataService()
+			local attackerData = playerDataService and playerDataService:GetData(attacker)
+			local activeQuest = attackerData and attackerData.QuestState
+				and attackerData.QuestState.DailyChain and attackerData.QuestState.DailyChain.ActiveQuest
+			if activeQuest and activeQuest.MetricKey == "PlayerDamageDealt" then
+				self:_incrementMetric(attacker, "PlayerDamageDealt", actualHpDamage)
+			end
 		end
 
 		self._context.EventBus:On("DamageDealt", recordPlayerDamage)
@@ -270,8 +276,15 @@ function QuestService:_isConfiguredQuest(assignment: any): boolean
 	if type(step) ~= "table" or type(step.QuestPool) ~= "table" then
 		return false
 	end
+	local questCount = math.max(1, math.floor(tonumber(step.QuestsPerStep) or 1))
+	local questNumber = math.floor(tonumber(assignment.QuestNumber) or 0)
+	if tonumber(assignment.QuestCount) ~= questCount or questNumber < 1 or questNumber > questCount then
+		return false
+	end
 	for _, configuredQuest in ipairs(step.QuestPool) do
-		if type(configuredQuest) == "table" and configuredQuest.Id == assignment.QuestId then
+		if type(configuredQuest) == "table" and configuredQuest.Id == assignment.QuestId
+			and configuredQuest.Type == assignment.Type
+			and configuredQuest.MetricKey == assignment.MetricKey then
 			return true
 		end
 	end
