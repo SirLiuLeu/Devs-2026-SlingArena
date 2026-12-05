@@ -18,6 +18,7 @@ local SPAWN_SCHEDULER_INTERVAL_SECONDS = math.max(tonumber(FoodConfig.SpawnSched
 local MAX_SPAWN_PER_SCHEDULER_TICK = math.max(1, math.floor(tonumber(FoodConfig.MaxSpawnPerTick) or 16))
 local MAX_POOLED_FOOD_PER_TYPE = math.max(0, math.floor(tonumber(FoodConfig.MaxPooledPerType) or 12))
 local DEBUG_FOOD_HIT_REJECTS = false
+local HP_FOOD_COLLISION_GRACE_SECONDS = 0.15
 
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local ServiceResolver = require(script.Parent.Infrastructure.ServiceResolver)
@@ -723,7 +724,7 @@ function FoodService:_rewardFoodKill(entry: any)
 	end
 end
 
-function FoodService:_consumeFood(entry: any, player: Player)
+function FoodService:_consumeFood(entry: any, player: Player, deferPoolReturn: boolean?)
 	if not entry.IsActive or entry.IsConsumed then
 		return
 	end
@@ -731,14 +732,39 @@ function FoodService:_consumeFood(entry: any, player: Player)
 	entry.IsConsumed = true
 	entry.IsActive = false
 	local instance = entry.Instance
-	self._foodEntries[instance] = nil
-	if entry.Id then
-		self._foodById[entry.Id] = nil
+	local shouldDeferPoolReturn = deferPoolReturn == true
+
+	if shouldDeferPoolReturn then
+		-- HP Food is already consumed for gameplay/reward purposes, but keep its
+		-- collidable model in Workspace briefly so the Launcher's current contact
+		-- can finish resolving before the model leaves the physics world.
+		entry.IsPendingDestroy = true
+		task.delay(HP_FOOD_COLLISION_GRACE_SECONDS, function()
+			-- Map cleanup may already have pooled this instance, or the instance may
+			-- have been reused. Only retire the exact entry that scheduled this task.
+			if self._foodByInstance[instance] ~= entry then
+				return
+			end
+			self._foodEntries[instance] = nil
+			if entry.Id then
+				self._foodById[entry.Id] = nil
+			end
+			self._foodByInstance[instance] = nil
+			if instance and instance.Parent then
+				self:_returnFoodModelToPool(entry.FoodType, instance)
+			end
+		end)
+	else
+		self._foodEntries[instance] = nil
+		if entry.Id then
+			self._foodById[entry.Id] = nil
+		end
+		self._foodByInstance[instance] = nil
+		if instance and instance.Parent then
+			self:_returnFoodModelToPool(entry.FoodType, instance)
+		end
 	end
-	self._foodByInstance[instance] = nil
-	if instance and instance.Parent then
-		self:_returnFoodModelToPool(entry.FoodType, instance)
-	end
+
 	local rule = FoodConfig.Foods[entry.FoodType]
 	local isRoundEnd = self:_isRoundEnd()
 	if rule then
@@ -829,7 +855,7 @@ function FoodService:_resolveFoodCollisionVelocity(root: BasePart, hitbox: BaseP
 end
 
 
-function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player: Player?, shouldPlayHitSound: boolean?, allowHumanAttacker: boolean?): boolean
+function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player: Player?, shouldPlayHitSound: boolean?, allowHumanAttacker: boolean?, deferPoolReturn: boolean?): boolean
 	local entry = if type(foodOrEntry) == "table" then foodOrEntry else self._foodByInstance[foodOrEntry]
 	local rule = entry and FoodConfig.Foods[entry.FoodType]
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
@@ -881,7 +907,7 @@ function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player:
 	self:_publishFoodHp(entry)
 	if entry.CurrentHP <= 0 then
 		self:_rewardFoodKill(entry)
-		self:_consumeFood(entry, player)
+		self:_consumeFood(entry, player, deferPoolReturn)
 	end
 	return true
 end
@@ -935,7 +961,7 @@ function FoodService:_applyLauncherDamage(entry: any, player: Player, velocity: 
 			AngleFactor = 1,
 		})
 		else 0
-	self:ApplyDamageToFood(entry, damage, player)
+	self:ApplyDamageToFood(entry, damage, player, nil, false, rule.Touch ~= true)
 end
 
 function FoodService:_computeCollisionNormal(playerPosition: Vector3, foodPosition: Vector3, velocity: Vector3): Vector3
