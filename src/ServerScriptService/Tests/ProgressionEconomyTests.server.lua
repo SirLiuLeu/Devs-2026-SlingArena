@@ -48,6 +48,7 @@ end
 runTest("Daily_Quest_Uses_Ten_Steps_And_Multi_Quest_Progression", function()
 	local daily = QuestConfig.DailyQuestChain
 	assertEqual(daily.MaxDailySteps, 10, "Daily Quest step count")
+	assertEqual(#daily.Steps, daily.MaxDailySteps, "Every configured Daily Quest Step has a Step config")
 	assertEqual(daily.FoodSelectionPercent, 80, "Daily Quest keeps the 80/20 Food/gameplay selection split")
 
 	local expectedCounts = { 2, 2, 2, 2, 2, 2, 3, 3, 3, 3 }
