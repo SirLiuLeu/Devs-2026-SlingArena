@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.QuestConfig)
@@ -51,6 +52,7 @@ function DailyQuestLogicService.new()
 	self._updateRemote = folder:WaitForChild(RemoteContracts.Names.QuestUpdate) :: RemoteEvent
 	self._claimRemote = folder:WaitForChild(RemoteContracts.Names.QuestClaim) :: RemoteEvent
 	self._skipRemote = folder:WaitForChild(RemoteContracts.Names.QuestSkip) :: RemoteEvent
+	self._debugCompleteRemote = folder:WaitForChild(RemoteContracts.Names.DebugCompleteQuest) :: RemoteEvent
 	self._connection = self._updateRemote.OnClientEvent:Connect(function(payload)
 		self:_handleServerUpdate(payload)
 	end)
@@ -126,6 +128,14 @@ function DailyQuestLogicService:SkipQuest(assignmentId: string): boolean
 	end
 	self._pendingSkip = assignmentId
 	self._skipRemote:FireServer(assignmentId)
+	return true
+end
+
+function DailyQuestLogicService:RequestDebugCompleteCurrentQuest(): boolean
+	if not RunService:IsStudio() then
+		return false
+	end
+	self._debugCompleteRemote:FireServer()
 	return true
 end
 
