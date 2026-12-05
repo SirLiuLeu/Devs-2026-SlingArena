@@ -46,11 +46,11 @@ Cross-service communication must use `EventBus` for decoupled flow.
 - **Constraint:** Reward choice and claim authority stay on the server. Plus24h is Studio-only. Current profile provider is in-memory MockProvider, so durable cross-server/restart persistence is not available yet.
 
 ### QuestService
-- **Owns:** Daily Quest chain orchestration and the authoritative quest lifecycle.
-- **Responsibilities:** Select one task from the current step pool; track event-based metrics; build client snapshots; validate Claim/Skip AssignmentIds; apply the configured 90-second skip cooldown; issue the next task after cooldown/reconnect; preserve the independent Weekly reward flow.
-- **Called by:** PlayerAdded/Removing lifecycle, QuestClaim/QuestSkip remotes, and EventBus gameplay events (DailyQuestFoodCollected, PlayerKilled, RoundCompleted, DailyQuestHpPotionUsed, DailyQuestBombPlayerDamaged).
+- **Owns:** Ten-step Daily Quest orchestration and the authoritative task lifecycle.
+- **Responsibilities:** Select one task at a time within the current Step; track 24 total possible assignments across configured per-Step task counts; track Food, kill, round and actual Player HP damage metrics; build client snapshots; validate Claim/Skip AssignmentIds; apply the configured 90-second skip cooldown; issue the next task after cooldown/reconnect; preserve the independent Weekly reward flow.
+- **Called by:** PlayerAdded/Removing lifecycle, QuestClaim/QuestSkip remotes, and EventBus gameplay events (DailyQuestFoodCollected, PlayerKilled, RoundCompleted, DamageDealt, DoTDamageDealt).
 - **Dependencies:** QuestConfig, PlayerDataService, RemoteContracts, EventBus.
-- **Constraint:** Quest progress and cooldown are server-authoritative. Reward currency and chain state are committed together through PlayerDataService; QuestService does not mutate Diamond balances directly.
+- **Constraint:** Quest progress and cooldown are server-authoritative. Each task claim and its reward are committed together through PlayerDataService; QuestService does not mutate Diamond balances directly. Direct/Bomb and DoT damage tasks use actual victim HP deltas supplied by DamagePipelineService.
 
 ### PlayerService
 - **Owns:** Launcher pawn lifecycle and player-to-pawn mapping.

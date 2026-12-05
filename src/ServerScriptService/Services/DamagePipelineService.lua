@@ -397,14 +397,14 @@ function DamagePipelineService:_scheduleAbsorbShieldRefresh(victim: Player, shie
 	end)
 end
 
-function DamagePipelineService:_applyAbsorbShield(victim: Player, incomingDamage: number, bypass: boolean?): number
+function DamagePipelineService:_applyAbsorbShield(victim: Player, incomingDamage: number, bypass: boolean?): (number, number)
 	local amount = math.max(0, tonumber(incomingDamage) or 0)
-	if amount <= 0 then return 0 end
-	if bypass == true then return amount end
+	if amount <= 0 then return 0, 0 end
+	if bypass == true then return amount, 0 end
 
 	self:_syncAbsorbShieldState(victim)
 	local shieldState = self._absorbShieldStates[victim]
-	if not shieldState then return amount end
+	if not shieldState then return amount, 0 end
 
 	local now = os.clock()
 	local elapsed = now - shieldState.cycleStartedAt
@@ -426,7 +426,18 @@ function DamagePipelineService:_applyAbsorbShield(victim: Player, incomingDamage
 	else
 		self:_setAbsorbShieldActive(victim, true, false)
 	end
-	return amount - absorbed
+	return amount - absorbed, absorbed
+end
+
+function DamagePipelineService:_showAbsorbedDamage(victim: Player, absorbedAmount: number)
+	if absorbedAmount <= 0 then
+		return
+	end
+	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local root = playerService and playerService:GetRoot(victim)
+	if root and playerService and typeof(playerService.ShowFloatingText) == "function" then
+		playerService:ShowFloatingText(root, "Absorbed", absorbedAmount)
+	end
 end
 
 function DamagePipelineService:_getConditionalPetDamageMultiplier(attacker: Player?): number
@@ -494,7 +505,8 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 	local mitigatedAmount = math.clamp(rawDamage * ironBodyDamageMultiplier * (1 - armor), 0, BalanceConfig.MaxDamagePerHit)
 	local bypassAbsorbShield = (options ~= nil and options.BypassAbsorbShield == true)
 		or sourceType == "SafeZone"
-	local amount = self:_applyAbsorbShield(victim, mitigatedAmount, bypassAbsorbShield)
+	local amount, absorbedAmount = self:_applyAbsorbShield(victim, mitigatedAmount, bypassAbsorbShield)
+	self:_showAbsorbedDamage(victim, absorbedAmount)
 	local hpBefore = tonumber(victimState.CurrentHP) or 0
 	local didDamage = true
 	if amount > 0 then
@@ -525,7 +537,8 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 				if reflectPct > 0 then
 					local reflected = actualDamage * reflectPct
 					local reflectedAfterIronBody = reflected * self:_getIronBodyDamageMultiplier(attacker)
-					local reflectedAfterAbsorb = self:_applyAbsorbShield(attacker, reflectedAfterIronBody, false)
+					local reflectedAfterAbsorb, reflectedAbsorbed = self:_applyAbsorbShield(attacker, reflectedAfterIronBody, false)
+					self:_showAbsorbedDamage(attacker, reflectedAbsorbed)
 					local attackerStateBefore = playerStateService:GetState(attacker)
 					local attackerHPBefore = attackerStateBefore and tonumber(attackerStateBefore.CurrentHP) or 0
 					local reflectedApplied = if reflectedAfterAbsorb > 0
@@ -551,9 +564,6 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 			end
 
 			self._context.EventBus:Fire("DamageDealt", attacker, victim, actualDamage)
-			if isBombDamage then
-				self._context.EventBus:Fire("DailyQuestBombPlayerDamaged", attacker, victim, actualDamage)
-			end
 		end
 	end
 
@@ -602,6 +612,10 @@ function DamagePipelineService:ApplyDoTDamage(victim: Player, rawDamage: number,
 		return false
 	end
 	local sourceIsPlayer = typeof(source) == "Instance" and source:IsA("Player")
+	if sourceIsPlayer and source ~= victim and not isCombatDamageAllowed(self._context) then
+		damageLog("ApplyDoTDamage aborted: combat phase disallows player-sourced DoT")
+		return false
+	end
 	if sourceIsPlayer and source ~= victim and not self:CanDamagePlayer(source, victim) then
 		damageLog("ApplyDoTDamage aborted: friendly fire blocked")
 		return false
@@ -628,7 +642,8 @@ function DamagePipelineService:ApplyDoTDamage(victim: Player, rawDamage: number,
 	local bypassAbsorbShield = options ~= nil and options.BypassAbsorbShield == true
 		or options ~= nil and options.SourceType == "SafeZone"
 		or flagName == "LavaTrap"
-	local amount = self:_applyAbsorbShield(victim, rawAmount, bypassAbsorbShield)
+	local amount, absorbedAmount = self:_applyAbsorbShield(victim, rawAmount, bypassAbsorbShield)
+	self:_showAbsorbedDamage(victim, absorbedAmount)
 	local hpBefore = tonumber(initialState.CurrentHP) or 0
 	local didDamage = true
 	if amount > 0 then

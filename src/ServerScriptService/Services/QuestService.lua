@@ -16,7 +16,11 @@ QuestService.__index = QuestService
 local SECONDS_PER_DAY = 24 * 60 * 60
 local SECONDS_PER_WEEK = 7 * SECONDS_PER_DAY
 local DAILY_CHAIN = QuestConfig.DailyQuestChain
-local MAX_DAILY_STEPS = math.max(1, math.floor(tonumber(DAILY_CHAIN.MaxDailySteps) or 5))
+local MAX_DAILY_STEPS = math.max(1, math.floor(tonumber(DAILY_CHAIN.MaxDailySteps) or 10))
+local MAX_DAILY_QUEST_COUNT = 0
+for _, stepConfig in ipairs(DAILY_CHAIN.Steps or {}) do
+	MAX_DAILY_QUEST_COUNT += math.max(1, math.floor(tonumber(stepConfig.QuestsPerStep) or 1))
+end
 local SKIP_COOLDOWN_SECONDS = math.max(1, math.floor(tonumber(DAILY_CHAIN.SkipCooldownSeconds) or 90))
 
 local WEEKLY_REWARD_TIERS = {
@@ -129,15 +133,33 @@ function QuestService:Init()
 			self:_incrementMetric(player, "CompletedRounds", 1)
 		end)
 
-		self._context.EventBus:On("DailyQuestHpPotionUsed", function(player: Player)
-			self:_incrementMetric(player, "HpPotionUses", 1)
-		end)
-
-		self._context.EventBus:On("DailyQuestBombPlayerDamaged", function(attacker: Player, victim: Player, _amount: number)
-			if attacker ~= victim and victim and victim:IsA("Player") then
-				self:_incrementMetric(attacker, "BombPlayersDamaged", 1)
+		local function recordPlayerDamage(attacker: any, victim: any, actualHpDamage: any)
+			if typeof(attacker) ~= "Instance" or not attacker:IsA("Player")
+				or typeof(victim) ~= "Instance" or not victim:IsA("Player")
+				or attacker == victim or type(actualHpDamage) ~= "number" or actualHpDamage <= 0 then
+				return
 			end
-		end)
+			-- DamageDealt covers direct hits (including Bomb). DoTDamageDealt covers
+			-- player-attributed DoT. Both amounts are measured from the victim's HP delta,
+			-- so AbsorbShield absorption and mitigated damage do not advance this task.
+			local playerDataService = self:_getPlayerDataService()
+			local attackerData = playerDataService and playerDataService:GetData(attacker)
+			local activeQuest = attackerData and attackerData.QuestState
+				and attackerData.QuestState.DailyChain and attackerData.QuestState.DailyChain.ActiveQuest
+			if activeQuest and activeQuest.MetricKey == "PlayerDamageDealt" then
+				local metrics = attackerData.QuestState.Metrics or {}
+				local current = math.max(0, tonumber(metrics.PlayerDamageDealt) or 0)
+				local baseline = math.max(0, tonumber(activeQuest.Baseline) or 0)
+				local target = math.max(1, tonumber(activeQuest.Target) or 1)
+				-- Stop profile writes after the active damage task is Ready.
+				if current - baseline < target then
+					self:_incrementMetric(attacker, "PlayerDamageDealt", actualHpDamage)
+				end
+			end
+		end
+
+		self._context.EventBus:On("DamageDealt", recordPlayerDamage)
+		self._context.EventBus:On("DoTDamageDealt", recordPlayerDamage)
 	end
 
 	Players.PlayerAdded:Connect(function(player)
@@ -261,8 +283,15 @@ function QuestService:_isConfiguredQuest(assignment: any): boolean
 	if type(step) ~= "table" or type(step.QuestPool) ~= "table" then
 		return false
 	end
+	local questCount = math.max(1, math.floor(tonumber(step.QuestsPerStep) or 1))
+	local questNumber = math.floor(tonumber(assignment.QuestNumber) or 0)
+	if tonumber(assignment.QuestCount) ~= questCount or questNumber < 1 or questNumber > questCount then
+		return false
+	end
 	for _, configuredQuest in ipairs(step.QuestPool) do
-		if type(configuredQuest) == "table" and configuredQuest.Id == assignment.QuestId then
+		if type(configuredQuest) == "table" and configuredQuest.Id == assignment.QuestId
+			and configuredQuest.Type == assignment.Type
+			and configuredQuest.MetricKey == assignment.MetricKey then
 			return true
 		end
 	end
@@ -321,7 +350,7 @@ function QuestService:_getAliveArenaLauncherCount(): number
 	return count
 end
 
-function QuestService:_chooseQuest(stepIndex: number, state: any): any?
+function QuestService:_chooseQuest(stepIndex: number, state: any, questNumber: number?): any?
 	local step = DAILY_CHAIN.Steps[stepIndex]
 	if type(step) ~= "table" or type(step.QuestPool) ~= "table" or #step.QuestPool == 0 then
 		return nil
@@ -334,8 +363,9 @@ function QuestService:_chooseQuest(stepIndex: number, state: any): any?
 	for _, quest in ipairs(step.QuestPool) do
 		if type(quest) == "table" and type(quest.Id) == "string" then
 			local target = math.max(1, math.floor(tonumber(quest.Target) or 1))
-			local requiresOpponents = quest.Type == "KillPlayers" or quest.Type == "BombPlayersDamaged"
-			local hasEnoughTargets = not requiresOpponents or aliveArenaLauncherCount >= (target + 1)
+			local hasEnoughTargets = if quest.Type == "KillPlayers"
+				then aliveArenaLauncherCount >= (target + 1)
+				else if quest.Type == "DealPlayerDamage" then aliveArenaLauncherCount >= 2 else true
 			if hasEnoughTargets then
 				table.insert(eligibleFallback, quest)
 				if assignedIds[quest.Id] ~= true then
@@ -345,9 +375,8 @@ function QuestService:_chooseQuest(stepIndex: number, state: any): any?
 		end
 	end
 
-	-- A kill or Bomb task is not assignable unless the live Arena roster has
-	-- enough opponents. Once the old tasks are exhausted by Skip, reuse the
-	-- eligible pool without changing the 80/20 Food-to-gameplay selection ratio.
+	-- Player-to-player objectives are offered only when another live combat participant
+	-- exists. Skipped task IDs remain excluded until this step's pool is exhausted.
 	local pool = if #available > 0 then available else eligibleFallback
 	if #pool == 0 then
 		warn(string.format("[QuestService] No eligible quest in daily step %d.", stepIndex))
@@ -391,10 +420,13 @@ function QuestService:_chooseQuest(stepIndex: number, state: any): any?
 		end
 	end
 	selected = selected or categoryPool[math.random(1, #categoryPool)]
+	local questCount = math.max(1, math.floor(tonumber(step.QuestsPerStep) or 1))
 	return {
 		QuestId = selected.Id,
 		AssignmentId = HttpService:GenerateGUID(false),
 		Step = stepIndex,
+		QuestNumber = math.clamp(math.floor(tonumber(questNumber) or 1), 1, questCount),
+		QuestCount = questCount,
 		Type = selected.Type,
 		MetricKey = selected.MetricKey,
 		Target = math.max(1, math.floor(tonumber(selected.Target) or 1)),
@@ -423,7 +455,8 @@ function QuestService:_ensureActiveQuest(player: Player): boolean
 	end
 
 	local stepIndex = math.clamp(math.floor(tonumber(chain.Step) or 1), 1, MAX_DAILY_STEPS)
-	local assignment = self:_chooseQuest(stepIndex, state)
+	local questNumber = math.max(1, math.floor(tonumber(chain.CompletedQuestsInStep) or 0) + 1)
+	local assignment = self:_chooseQuest(stepIndex, state, questNumber)
 	if not assignment then
 		warn(string.format("[QuestService] No configured quest pool for daily step %d.", stepIndex))
 		return false
@@ -468,6 +501,8 @@ function QuestService:BuildSnapshot(player: Player)
 			Id = tostring(active.QuestId or ""),
 			AssignmentId = tostring(active.AssignmentId or ""),
 			Step = math.max(1, math.floor(tonumber(active.Step) or 1)),
+			QuestNumber = math.max(1, math.floor(tonumber(active.QuestNumber) or 1)),
+			QuestCount = math.max(1, math.floor(tonumber(active.QuestCount) or 1)),
 			Type = tostring(active.Type or ""),
 			Desc = tostring(active.Desc or active.QuestId or "Daily Quest"),
 			Target = target,
@@ -488,7 +523,11 @@ function QuestService:BuildSnapshot(player: Player)
 		DailyQuest = {
 			CurrentStep = math.max(1, math.floor(tonumber(chain.Step) or 1)),
 			CompletedSteps = math.max(0, math.floor(tonumber(chain.CompletedSteps) or 0)),
+			CompletedQuests = math.max(0, math.floor(tonumber(chain.CompletedQuests) or 0)),
+			CompletedQuestsInStep = math.max(0, math.floor(tonumber(chain.CompletedQuestsInStep) or 0)),
 			MaxSteps = MAX_DAILY_STEPS,
+			MaxQuests = MAX_DAILY_QUEST_COUNT,
+			QuestsInCurrentStep = math.max(1, math.floor(tonumber((DAILY_CHAIN.Steps[math.max(1, math.floor(tonumber(chain.Step) or 1))] or {}).QuestsPerStep) or 1)),
 			Status = status,
 			NextQuestAt = nextQuestAt,
 			ActiveQuest = activeView,
@@ -554,10 +593,25 @@ function QuestService:ClaimQuest(player: Player, assignmentId: string): boolean
 		if progress < (tonumber(active.Target) or math.huge) then
 			result.Reason = "NotReady"
 		else
+			local activeStep = math.clamp(math.floor(tonumber(active.Step) or chain.Step or 1), 1, MAX_DAILY_STEPS)
+			local activeStepConfig = DAILY_CHAIN.Steps[activeStep]
+			local questsPerStep = math.max(1, math.floor(tonumber(activeStepConfig and activeStepConfig.QuestsPerStep) or 1))
+			local completedInStep = math.clamp(
+				math.floor(tonumber(chain.CompletedQuestsInStep) or (math.floor(tonumber(active.QuestNumber) or 1) - 1)),
+				0,
+				questsPerStep
+			)
+			local completedAfterClaimInStep = completedInStep + 1
+			local nextStep = activeStep
+			local nextQuestNumber = completedAfterClaimInStep + 1
+			if completedAfterClaimInStep >= questsPerStep then
+				nextStep += 1
+				nextQuestNumber = 1
+			end
+
 			local nextQuest = nil
-			local completedAfterClaim = (tonumber(chain.CompletedSteps) or 0) + 1
-			if completedAfterClaim < MAX_DAILY_STEPS then
-				nextQuest = self:_chooseQuest(math.min(MAX_DAILY_STEPS, (tonumber(chain.Step) or 1) + 1), state)
+			if nextStep <= MAX_DAILY_STEPS then
+				nextQuest = self:_chooseQuest(nextStep, state, nextQuestNumber)
 			end
 
 			local playerDataService = self:_getPlayerDataService()

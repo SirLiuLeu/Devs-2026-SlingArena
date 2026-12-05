@@ -67,8 +67,9 @@ Round states (`GameStates.MapRoundState`), verified in `RoundService.lua`:
 
 ## 2.6 RoundEnd
 
-* `ROUND_END_FREEZE_SECONDS = 5`, `ROUND_END_RESULTS_SECONDS = 15` (`RoundService.lua`). ✅
-* Flow: freeze all arena players → determine winner → unfreeze after 5s → show results/rewards until 15s → transition to `PostRound`.
+* `ROUND_END_RESULTS_SECONDS = 15` (`RoundService.lua`). ✅
+* Flow: determine winner and grant placement rewards → keep arena players controllable throughout the 15-second results window → transition to `PostRound`.
+* Launcher control remains available in `RoundEnd`, but Player-to-Player HP damage and Player-to-Player DoT are rejected. Food can still take damage and respawn; consuming Food in this phase does not grant EXP, Progress Points, Daily Quest progress, Diamonds, or Gift Boxes.
 * Win condition: last player alive (checked while round state is `EarlyGame` or `FinalPhase`).
 
 ## 2.7 PostRound

@@ -19,6 +19,7 @@ local DamagePipelineService = require(script.Parent.Parent.Services.DamagePipeli
 local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local FoodConfig = require(script.Parent.Parent.Config.FoodConfig)
+local QuestConfig = require(ReplicatedStorage.Shared.Config.QuestConfig)
 local PlayerDataService = require(script.Parent.Parent.Services.PlayerDataService)
 local MockProvider = require(script.Parent.Parent.Services.DataProviders.MockProvider)
 
@@ -43,6 +44,72 @@ local function runTest(name: string, testFn: () -> ())
 		error(err)
 	end
 end
+
+runTest("Daily_Quest_Uses_Ten_Steps_And_Multi_Quest_Progression", function()
+	local daily = QuestConfig.DailyQuestChain
+	assertEqual(daily.MaxDailySteps, 10, "Daily Quest step count")
+	assertEqual(daily.FoodSelectionPercent, 80, "Daily Quest keeps the 80/20 Food/gameplay selection split")
+
+	local expectedCounts = { 2, 2, 2, 2, 2, 2, 3, 3, 3, 3 }
+	local expectedRewards = { 50, 80, 120, 180, 250, 250, 250, 250, 250, 250 }
+	local totalQuestCount = 0
+	local totalDiamondReward = 0
+	local seenIds = {}
+	local foundDamageQuest = false
+	for stepIndex, stepConfig in ipairs(daily.Steps) do
+		assertEqual(stepConfig.QuestsPerStep, expectedCounts[stepIndex], string.format("Step %d quest count", stepIndex))
+		assertEqual(stepConfig.Reward.Diamonds, expectedRewards[stepIndex], string.format("Step %d per-quest Diamonds", stepIndex))
+		assertEqual(#stepConfig.QuestPool >= stepConfig.QuestsPerStep, true, string.format("Step %d has enough unique task options", stepIndex))
+		totalQuestCount += stepConfig.QuestsPerStep
+		totalDiamondReward += stepConfig.QuestsPerStep * stepConfig.Reward.Diamonds
+		for _, quest in ipairs(stepConfig.QuestPool) do
+			assertEqual(seenIds[quest.Id], nil, "Quest IDs are unique across all steps: " .. tostring(quest.Id))
+			seenIds[quest.Id] = true
+			assertEqual(quest.Type == "UseHpPotion" or quest.Type == "BombPlayersDamaged", false, "Retired Daily Quest type is absent")
+			if quest.Type == "CollectFoodRarity" then
+				local validRarity = quest.Rarity == "Common" or quest.Rarity == "Uncommon"
+					or quest.Rarity == "Rare" or quest.Rarity == "Epic" or quest.Rarity == "Legendary"
+					assertEqual(validRarity, true, "Food rarity quest keeps its existing rarity classification")
+			end
+			if quest.Type == "DealPlayerDamage" then
+				foundDamageQuest = true
+				assertEqual(quest.MetricKey, "PlayerDamageDealt", "Damage task uses actual Player HP damage metric")
+				assertEqual(type(quest.Target) == "number" and quest.Target > 0, true, "Damage task target is positive")
+			end
+		end
+	end
+	assertEqual(totalQuestCount, 24, "Daily Quest offers 24 individually claimable tasks")
+	assertEqual(totalDiamondReward, 4860, "Completing all 24 tasks pays the configured per-task Step rewards")
+	assertEqual(foundDamageQuest, true, "Daily Quest includes a player damage task")
+end)
+
+runTest("Daily_Quest_Schema_Migrates_To_Multi_Quest_State", function()
+	local legacyData = {
+		ProgressPoints = { WeeklyPoints = 1234 },
+		QuestState = {
+			DailySchemaVersion = 1,
+			DailyResetKey = 20261205,
+			Metrics = { Food_Common = 12, BombPlayersDamaged = 1 },
+			DailyChain = {
+				Step = 3,
+				CompletedSteps = 2,
+				ActiveQuest = { AssignmentId = "legacy-assignment" },
+				NextQuestAt = 0,
+				CompletedForDay = false,
+				AssignedQuestIds = {},
+			},
+		},
+	}
+	PlayerDataService._ensureQuestData(PlayerDataService, legacyData, 20261205)
+	assertEqual(legacyData.QuestState.DailySchemaVersion, 2, "Daily Quest schema version advances")
+	assertEqual(legacyData.QuestState.Metrics.Food_Common, nil, "Legacy daily metrics are cleared for the new task system")
+	assertEqual(legacyData.QuestState.DailyChain.Step, 1, "New daily chain starts at Step 1")
+	assertEqual(legacyData.QuestState.DailyChain.CompletedSteps, 0, "New daily chain has no completed steps")
+	assertEqual(legacyData.QuestState.DailyChain.CompletedQuests, 0, "New daily chain has no completed tasks")
+	assertEqual(legacyData.QuestState.DailyChain.CompletedQuestsInStep, 0, "New daily chain resets subtask progress")
+	assertEqual(legacyData.QuestState.DailyChain.ActiveQuest, nil, "Old single-step assignment is retired")
+	assertEqual(legacyData.ProgressPoints.WeeklyPoints, 1234, "Weekly ProgressPoints survive the Daily Quest schema migration")
+end)
 
 runTest("Pet_Level_Cap_And_Linear_Stats", function()
 	assertEqual(PetsConfig.MaxLevel, 50, "Pet catalog max level")
@@ -361,9 +428,9 @@ runTest("Level_Scaled_Pet_Stat_Bonuses_Override_Legacy_Static_Modifiers", functi
 			buildProgression("ThornArmor", 1),
 		}
 	)
-	assertNear(level1.maxHP, 6000, "HealthCore level-1 bonus is applied once")
-	assertNear(level1.baseDamage, 600, "PowerCore level-1 bonus is applied once")
-	assertNear(level1.moveSpeed, 25, "TurboModule level-1 bonus is applied once")
+	assertNear(level1.maxHP, 1100, "MaxHPBoost level-1 multiplier is applied once")
+	assertNear(level1.baseDamage, 110, "DamageBoost level-1 multiplier is applied once")
+	assertNear(level1.moveSpeed, 15.75, "MoveSpeedBoost level-1 multiplier is applied once")
 	assertNear(level1.launchSpeed, 120, "LaunchBooster level-1 multiplier is applied once")
 	assertNear(level1.launchCooldown, -1.0, "QuickReload level-1 cooldown reduction is applied")
 	assertNear(level1.reflectDamage, 0.25, "ThornArmor level-1 reflect is applied once")
@@ -379,9 +446,9 @@ runTest("Level_Scaled_Pet_Stat_Bonuses_Override_Legacy_Static_Modifiers", functi
 			buildProgression("ThornArmor", 50),
 		}
 	)
-	assertNear(level50.maxHP, 7500, "HealthCore level-50 bonus is applied once")
-	assertNear(level50.baseDamage, 750, "PowerCore level-50 bonus is applied once")
-	assertNear(level50.moveSpeed, 28, "TurboModule level-50 bonus is applied once")
+	assertNear(level50.maxHP, 1250, "MaxHPBoost level-50 multiplier is applied once")
+	assertNear(level50.baseDamage, 120, "DamageBoost level-50 multiplier is applied once")
+	assertNear(level50.moveSpeed, 17.25, "MoveSpeedBoost level-50 multiplier is applied once")
 	assertNear(level50.launchSpeed, 126, "LaunchBooster level-50 multiplier is applied once")
 	assertNear(level50.launchCooldown, -1.3, "QuickReload level-50 cooldown reduction is applied")
 	assertNear(level50.reflectDamage, 0.30, "ThornArmor level-50 reflect is applied once")

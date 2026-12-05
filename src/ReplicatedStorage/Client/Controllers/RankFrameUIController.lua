@@ -7,6 +7,11 @@ local ProjectTreeSpec = require(ReplicatedStorage.Shared.ProjectTreeSpec)
 local PathResolver = require(ReplicatedStorage.Shared.Utils.PathResolver)
 
 local MAX_ROWS = 5
+local TOP_RANK_COLORS = {
+	[1] = Color3.fromRGB(255, 215, 0), -- Gold
+	[2] = Color3.fromRGB(192, 192, 192), -- Silver
+	[3] = Color3.fromRGB(205, 127, 50), -- Bronze
+}
 
 local RankFrameUIController = {}
 RankFrameUIController.__index = RankFrameUIController
@@ -232,7 +237,12 @@ function RankFrameUIController:_render()
 
 		local nameLabel = row:FindFirstChild("Name")
 		if nameLabel and nameLabel:IsA("TextLabel") then
-			nameLabel.Text = rankedPlayer.DisplayName ~= "" and rankedPlayer.DisplayName or rankedPlayer.Name
+			local displayName = rankedPlayer.DisplayName ~= "" and rankedPlayer.DisplayName or rankedPlayer.Name
+			nameLabel.Text = string.format("#%d %s", index, displayName)
+			local rankColor = TOP_RANK_COLORS[index]
+			if rankColor then
+				nameLabel.TextColor3 = rankColor
+			end
 		elseif not self._warnedInvalidTemplate then
 			self._warnedInvalidTemplate = true
 			warn("[RankFrameUI] PlayerRowTemplate_RankFrame is missing its Name TextLabel.")

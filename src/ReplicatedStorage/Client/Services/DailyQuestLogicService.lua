@@ -3,6 +3,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
+local QuestConfig = require(ReplicatedStorage.Shared.Config.QuestConfig)
+
+local MAX_DAILY_STEPS = math.max(1, math.floor(tonumber(QuestConfig.DailyQuestChain.MaxDailySteps) or 10))
+local MAX_DAILY_QUESTS = 0
+for _, stepConfig in ipairs(QuestConfig.DailyQuestChain.Steps or {}) do
+	MAX_DAILY_QUESTS += math.max(1, math.floor(tonumber(stepConfig.QuestsPerStep) or 1))
+end
 
 local DailyQuestLogicService = {}
 DailyQuestLogicService.__index = DailyQuestLogicService
@@ -27,7 +34,10 @@ function DailyQuestLogicService.new()
 		DailyQuest = {
 			CurrentStep = 1,
 			CompletedSteps = 0,
-			MaxSteps = 5,
+			CompletedQuests = 0,
+			CompletedQuestsInStep = 0,
+			MaxSteps = MAX_DAILY_STEPS,
+			MaxQuests = MAX_DAILY_QUESTS,
 			Status = "Preparing",
 			NextQuestAt = 0,
 			ActiveQuest = nil,

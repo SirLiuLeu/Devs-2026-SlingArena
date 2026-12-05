@@ -16,6 +16,11 @@ local ProjectTreeSpec = {
 		MainHub = {
 			ScreenGui = "MainHUD", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD
 			Root = "MainHUD.Root", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root
+			MatchInfo = {
+				Root = "MainHUD.Root.MatchInfo", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.MatchInfo (Frame); [UI_CREATION_GUIDE] Reparent the existing Frame in Studio, do not create it in code.
+				AlivePlayersLabel = "MainHUD.Root.MatchInfo.AlivePlayersLabel", -- [PROJECT_TREE_SPEC]
+				TimerLabel = "MainHUD.Root.MatchInfo.TimerLabel", -- [PROJECT_TREE_SPEC]
+			},
 			DailyButton = "MainHUD.Root.LeftMenu.DailyButton", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.LeftMenu.DailyButton
 			InventoryButton = "MainHUD.Root.LeftMenu.InventoryButton", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.LeftMenu.InventoryButton
 			OnlineRewardButton = "MainHUD.Root.LeftMenu.OnlineRewardButton", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.LeftMenu.OnlineRewardButton
@@ -172,13 +177,6 @@ local ProjectTreeSpec = {
 			OverlayButton = "DailyLoginUI.Overlay", -- [PROJECT_TREE_SPEC] StarterGui.DailyLoginUI.Overlay
 			LeftGrid = "DailyLoginUI.MainPanel.Content.LeftGrid", -- [PROJECT_TREE_SPEC] StarterGui.DailyLoginUI.MainPanel.Content.LeftGrid
 			Day7Big = "DailyLoginUI.MainPanel.Content.Day7Big", -- [PROJECT_TREE_SPEC] StarterGui.DailyLoginUI.MainPanel.Content.Day7Big
-		},
-		Match = {
-			ScreenGui = "MatchUI", -- [PROJECT_TREE_SPEC] StarterGui.MatchUI
-			Root = "MatchUI.RootFrame", -- [PROJECT_TREE_SPEC] StarterGui.MatchUI.RootFrame
-			StatusLabel = "MatchUI.RootFrame.StatusLabel", -- [PROJECT_TREE_SPEC] StarterGui.MatchUI.RootFrame.StatusLabel
-			TimerLabel = "MatchUI.RootFrame.TimerLabel", -- [PROJECT_TREE_SPEC] StarterGui.MatchUI.RootFrame.TimerLabel
-			AlivePlayersLabel = "MatchUI.RootFrame.AlivePlayersLabel", -- [PROJECT_TREE_SPEC] StarterGui.MatchUI.RootFrame.AlivePlayersLabel
 		},
 		Notification = {
 			ScreenGui = "NotificationGui", -- [PROJECT_TREE_SPEC] StarterGui.NotificationGui

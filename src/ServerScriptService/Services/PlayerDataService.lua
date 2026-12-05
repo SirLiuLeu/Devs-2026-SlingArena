@@ -78,12 +78,19 @@ local function currentDailyDayKey(now: number): number
 	return date.year * 10000 + date.month * 100 + date.day
 end
 
-local MAX_DAILY_QUEST_STEPS = math.max(1, math.floor(tonumber(QuestConfig.DailyQuestChain.MaxDailySteps) or 5))
+local DAILY_QUEST_SCHEMA_VERSION = 2
+local MAX_DAILY_QUEST_STEPS = math.max(1, math.floor(tonumber(QuestConfig.DailyQuestChain.MaxDailySteps) or 10))
+local MAX_DAILY_QUEST_COUNT = 0
+for _, stepConfig in ipairs(QuestConfig.DailyQuestChain.Steps or {}) do
+	MAX_DAILY_QUEST_COUNT += math.max(1, math.floor(tonumber(stepConfig.QuestsPerStep) or 1))
+end
 
 local function buildDefaultDailyChain(): { [string]: any }
 	return {
 		Step = 1,
 		CompletedSteps = 0,
+		CompletedQuests = 0,
+		CompletedQuestsInStep = 0,
 		ActiveQuest = nil,
 		NextQuestAt = 0,
 		CompletedForDay = false,
@@ -114,10 +121,10 @@ function PlayerDataService:BuildDefaultData(player: Player): { [string]: any }
 			LastWeeklyRewardAt = 0,
 		},
 		QuestState = {
-			DailySchemaVersion = 1,
+			DailySchemaVersion = DAILY_QUEST_SCHEMA_VERSION,
 			DailyResetKey = 0,
 			Metrics = {},
-						DailyChain = buildDefaultDailyChain(),
+			DailyChain = buildDefaultDailyChain(),
 		},
 		Diamonds = 0,
 		OwnedItems = {},
@@ -396,17 +403,18 @@ function PlayerDataService:_ensureQuestData(data: { [string]: any }, currentDay:
 	end
 
 	local storedDayKey = tonumber(questState.DailyResetKey) or 0
-	local schemaChanged = tonumber(questState.DailySchemaVersion) ~= 1
+	local schemaChanged = tonumber(questState.DailySchemaVersion) ~= DAILY_QUEST_SCHEMA_VERSION
 	local dayChanged = currentDay > 0 and storedDayKey ~= currentDay
 	if schemaChanged or dayChanged then
-		-- The old multi-list Daily/Main quest schema is intentionally retired.
-		-- Weekly ProgressPoints are separate and are not touched by this migration.
+		-- Schema v2 changes each Step from one task to multiple sequential tasks.
+		-- The old single-task progress cannot be mapped safely to partial Step quotas,
+		-- so reset Daily metrics/progress once while preserving Weekly ProgressPoints.
 		questState.Metrics = {}
 		questState.Claimed = nil
 		questState.DailyChain = buildDefaultDailyChain()
 	end
 
-	questState.DailySchemaVersion = 1
+	questState.DailySchemaVersion = DAILY_QUEST_SCHEMA_VERSION
 	if currentDay > 0 then
 		questState.DailyResetKey = currentDay
 	elseif type(questState.DailyResetKey) ~= "number" then
@@ -424,6 +432,10 @@ function PlayerDataService:_ensureQuestData(data: { [string]: any }, currentDay:
 	local chain = questState.DailyChain
 	chain.Step = math.clamp(math.floor(tonumber(chain.Step) or 1), 1, MAX_DAILY_QUEST_STEPS)
 	chain.CompletedSteps = math.clamp(math.floor(tonumber(chain.CompletedSteps) or 0), 0, MAX_DAILY_QUEST_STEPS)
+	local currentStepConfig = QuestConfig.DailyQuestChain.Steps[chain.Step]
+	local questsPerStep = math.max(1, math.floor(tonumber(currentStepConfig and currentStepConfig.QuestsPerStep) or 1))
+	chain.CompletedQuests = math.clamp(math.floor(tonumber(chain.CompletedQuests) or 0), 0, MAX_DAILY_QUEST_COUNT)
+	chain.CompletedQuestsInStep = math.clamp(math.floor(tonumber(chain.CompletedQuestsInStep) or 0), 0, questsPerStep)
 	chain.NextQuestAt = math.max(0, math.floor(tonumber(chain.NextQuestAt) or 0))
 	chain.CompletedForDay = chain.CompletedForDay == true or chain.CompletedSteps >= MAX_DAILY_QUEST_STEPS
 	if type(chain.AssignedQuestIds) ~= "table" then
@@ -472,6 +484,30 @@ function PlayerDataService:SetDailyQuestAssignment(player: Player, assignment: {
 			return data
 		end
 
+		local stepIndex = math.floor(tonumber(assignment.Step) or 0)
+		local currentStep = math.clamp(math.floor(tonumber(chain.Step) or 1), 1, MAX_DAILY_QUEST_STEPS)
+		local stepConfig = QuestConfig.DailyQuestChain.Steps[currentStep]
+		local questsPerStep = math.max(1, math.floor(tonumber(stepConfig and stepConfig.QuestsPerStep) or 1))
+		local expectedQuestNumber = math.clamp(math.floor(tonumber(chain.CompletedQuestsInStep) or 0) + 1, 1, questsPerStep)
+		local assignmentQuestNumber = math.floor(tonumber(assignment.QuestNumber) or 0)
+		local assignmentQuestCount = math.floor(tonumber(assignment.QuestCount) or 0)
+		if stepIndex ~= currentStep or assignmentQuestNumber ~= expectedQuestNumber
+			or assignmentQuestCount ~= questsPerStep then
+			return data
+		end
+
+		local configuredTask = false
+		for _, quest in ipairs(stepConfig and stepConfig.QuestPool or {}) do
+			if type(quest) == "table" and quest.Id == assignment.QuestId
+				and quest.Type == assignment.Type and quest.MetricKey == assignment.MetricKey then
+				configuredTask = true
+				break
+			end
+		end
+		if not configuredTask then
+			return data
+		end
+
 		-- Capture the baseline inside the same data mutation that commits the
 		-- assignment, so a metric event cannot slip between selection and issue.
 		if type(data.QuestState.Metrics) ~= "table" then
@@ -481,6 +517,8 @@ function PlayerDataService:SetDailyQuestAssignment(player: Player, assignment: {
 		chain.ActiveQuest = assignment
 		chain.NextQuestAt = 0
 		chain.Step = math.clamp(math.floor(tonumber(assignment.Step) or chain.Step), 1, MAX_DAILY_QUEST_STEPS)
+		chain.CompletedSteps = math.min(chain.CompletedSteps, chain.Step - 1)
+		chain.CompletedQuestsInStep = math.clamp(math.floor(tonumber(assignment.QuestNumber) or 1) - 1, 0, math.max(1, math.floor(tonumber(assignment.QuestCount) or 1)))
 		chain.AssignedQuestIds[assignment.QuestId] = true
 		committed = true
 		return data
@@ -596,20 +634,46 @@ function PlayerDataService:CommitDailyQuestClaim(
 				return data
 			end
 	
-			local completedSteps = math.min(math.max(0, math.floor(tonumber(chain.CompletedSteps) or 0)) + 1, maxDailySteps)
-			if completedSteps < maxDailySteps and (type(nextAssignment) ~= "table" or type(nextAssignment.AssignmentId) ~= "string") then
+			local activeStep = math.clamp(math.floor(tonumber(active.Step) or chain.Step or 1), 1, maxDailySteps)
+			local activeStepConfig = QuestConfig.DailyQuestChain.Steps[activeStep]
+			local questsPerStep = math.max(1, math.floor(tonumber(activeStepConfig and activeStepConfig.QuestsPerStep) or 1))
+			local completedInStep = math.clamp(
+				math.floor(tonumber(chain.CompletedQuestsInStep) or (math.floor(tonumber(active.QuestNumber) or 1) - 1)),
+				0,
+				questsPerStep
+			)
+			local completedAfterClaimInStep = completedInStep + 1
+			local nextStep = activeStep
+			local nextQuestNumber = completedAfterClaimInStep + 1
+			if completedAfterClaimInStep >= questsPerStep then
+				nextStep += 1
+				nextQuestNumber = 1
+			end
+
+			if nextStep <= maxDailySteps and (type(nextAssignment) ~= "table"
+				or type(nextAssignment.AssignmentId) ~= "string"
+				or math.floor(tonumber(nextAssignment.Step) or 0) ~= nextStep
+				or math.floor(tonumber(nextAssignment.QuestNumber) or 0) ~= nextQuestNumber) then
 				failureReason = "NextQuestUnavailable"
 				return data
 			end
-			chain.CompletedSteps = completedSteps
-			if completedSteps >= maxDailySteps then
+
+			chain.CompletedQuests = math.min(
+				math.max(0, math.floor(tonumber(chain.CompletedQuests) or 0)) + 1,
+				MAX_DAILY_QUEST_COUNT
+			)
+			if nextStep > maxDailySteps then
+				chain.CompletedSteps = maxDailySteps
 				chain.Step = maxDailySteps
+				chain.CompletedQuestsInStep = questsPerStep
 				chain.ActiveQuest = nil
 				chain.NextQuestAt = 0
 				chain.CompletedForDay = true
 			else
 				nextAssignment.Baseline = math.max(0, tonumber(metrics[nextAssignment.MetricKey]) or 0)
-				chain.Step = math.clamp(math.floor(tonumber(nextAssignment.Step) or (completedSteps + 1)), 1, maxDailySteps)
+				chain.CompletedSteps = math.max(0, nextStep - 1)
+				chain.Step = nextStep
+				chain.CompletedQuestsInStep = math.max(0, nextQuestNumber - 1)
 				chain.ActiveQuest = nextAssignment
 				chain.NextQuestAt = 0
 				chain.CompletedForDay = false

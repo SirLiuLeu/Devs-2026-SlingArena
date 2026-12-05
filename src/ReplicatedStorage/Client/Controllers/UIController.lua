@@ -258,9 +258,8 @@ function UIController:_resolveUiReferences()
 			self.ResetTimeOnlineRewardButton = findUniqueGuiButtonByName(unitTestGui, "ResetTimeOnlineReward")
 		end
 	end
-	self.MatchStatusLabel = self.MatchStatusLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.Match.StatusLabel, false)
-	self.TimerLabel = self.TimerLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.Match.TimerLabel, false)
-	self.AlivePlayersLabel = self.AlivePlayersLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.Match.AlivePlayersLabel, false)
+	self.TimerLabel = self.TimerLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.MainHub.MatchInfo.TimerLabel, false)
+	self.AlivePlayersLabel = self.AlivePlayersLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.MainHub.MatchInfo.AlivePlayersLabel, false)
 	self.DebugResetButton = self.DebugResetButton or resolveTextButton(playerGui, ProjectTreeSpec.UI.Lobby.DebugResetButton, false)
 	self.DailyButton = self.DailyButton or resolveGuiButton(playerGui, ProjectTreeSpec.UI.MainHub.DailyButton, false)
 	self.InventoryButton = self.InventoryButton or resolveGuiButton(playerGui, ProjectTreeSpec.UI.MainHub.InventoryButton, false)
@@ -355,7 +354,6 @@ function UIController:_clearRemovedUiReferences(removedRoot: Instance)
 	self:_clearReferenceIfRemoved("TabScoreButton", removedRoot, "TabScoreButton")
 	self:_clearReferenceIfRemoved("HomeButton", removedRoot, "HomeButton")
 	self:_clearReferenceIfRemoved("QuickHpButton", removedRoot, "QuickHpButton")
-	self:_clearReferenceIfRemoved("MatchStatusLabel", removedRoot, nil)
 	self:_clearReferenceIfRemoved("TimerLabel", removedRoot, nil)
 	self:_clearReferenceIfRemoved("AlivePlayersLabel", removedRoot, nil)
 	self:_clearReferenceIfRemoved("ProgressPoint", removedRoot, nil)
@@ -728,7 +726,7 @@ end
 function UIController:_connectScopedUiRoots()
 	self:_connectScopedUiRoot(ProjectTreeSpec.UI.Lobby.ScreenGui)
 	self:_connectScopedUiRoot(ProjectTreeSpec.UI.MainHub.ScreenGui)
-	self:_connectScopedUiRoot(ProjectTreeSpec.UI.Match.ScreenGui)
+	-- MatchInfo is nested under MainHUD; no separate MatchUI ScreenGui remains.
 	self:_connectScopedUiRoot(ProjectTreeSpec.UI.LauncherTouch.ScreenGui)
 end
 
@@ -842,10 +840,6 @@ function UIController:Start()
 		if DebugConfig.VerboseTrace then print(string.format("[DIAG][UIController] UIStateUpdate state=%s roundId=%s elapsed=%s alive=%s players=%s t=%.3f", tostring(payload.State), tostring(payload.RoundId), tostring(payload.RoundElapsed or payload.CountdownTimer or payload.TimeLeft), tostring(payload.AlivePlayers), tostring(payload.PlayerCount), os.clock())) end
 		local lastPayload = self._lastAppliedUiState or {}
 		local state = payload.State or GameStates.MapRoundState.Lobby
-		if self.MatchStatusLabel and lastPayload.State ~= state then
-			self.MatchStatusLabel.Text = string.format("Match: %s", tostring(state))
-		end
-
 		local elapsed = if state == GameStates.MapRoundState.Awaits
 			then (payload.CountdownTimer or payload.TimeLeft or 0)
 			else (payload.RoundElapsed or payload.TimeLeft or 0)

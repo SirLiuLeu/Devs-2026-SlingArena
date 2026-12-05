@@ -35,8 +35,8 @@
 | EndRound | C->S | RoundService | `{}` | Studio-only round-end test hook; server ignores requests outside Studio. |
 | SellLauncher | C->S | LauncherInventoryService | `{ instanceId: string }` | Sells an eligible owned Launcher instance; the server decides eligibility and payout. |
 | CombineLaunchers | C->S | LauncherInventoryService | `{ instanceIds: [string, string, string], requestId: integer }` | Combines three compatible owned Launcher instances; server validates ownership/eligibility and echoes the request ID in GameplayFeedback. |
-| QuestClaim | C->S | QuestService | assignmentId: string | Claims the single active Daily Quest; server checks readiness and atomically grants the configured reward once. |
-| QuestSkip | C->S | QuestService | assignmentId: string | Requests skipping the active Daily Quest; server starts the 90-second cooldown and issues a replacement at the same step. |
+| QuestClaim | C->S | QuestService | assignmentId: string | Claims the current active Daily Quest task; server validates readiness and atomically grants that task's Step reward once. |
+| QuestSkip | C->S | QuestService | assignmentId: string | Requests skipping the current task; server starts the 90-second cooldown and issues a different task for the same Step/subtask index. |
 | DailyLoginRequest | C->S | DailyLoginService | Snapshot or Claim with Day/CycleId; Studio-only DebugAdvance24h | Requests an authoritative Daily Login snapshot/claim; Server validates day, cycle and UTC+7 day key. Plus24h changes only the Studio virtual clock. |
 
 # Server → Client (Sync / Feedback)
@@ -103,7 +103,7 @@
 | `TeamConfig.lua` | Team IDs, colors, capacity, change cooldown and Rage timing. | `TeamService`, team selection UI, `RoundService` |
 | `LauncherTextureConfig.lua` | Team/Rage texture IDs for equipped Launcher visuals. | `PlayerService` |
 | `SoundConfig.lua` | SFX keys and playback settings. HP potion consumption uses `SFX_Item_HealthPotion`; `CollisionClientScanner` plays spatial `SFX_Wall_Hit` locally once per continuous contact with `Collision_Wall`-tagged geometry, without server validation; Ground, Food, Lava, Trap, and unclassified parts are excluded. | `SoundManager`, `SFXController`, `CollisionClientScanner` |
-| `QuestConfig.lua` | Five-step Daily Quest pools, step rewards, 90-second skip cooldown, and UTC+7 daily reset. | `QuestService`, `DailyQuestUIController` |
+| `QuestConfig.lua` | Ten Daily Quest steps (24 sequentially claimed tasks), per-step task counts/rewards, 80/20 Food/gameplay selection, player actual-HP-damage targets, 90-second skip cooldown, and UTC+7 reset. | `QuestService`, `DailyQuestUIController` |
 | `RoundRewardConfig.lua` | Awaits countdown duration, solo FinalPhase threshold, and server-side GiftBox placement formula. | `RoundService`, `ProgressPointService` |
 | `RankConfig.lua` | Rank/leaderboard progression settings. | leaderboard/progression services |
 
@@ -282,32 +282,17 @@
 - `MockData` seeds 3 Bombs and 1 Gift Box in default and named mock inventories. `gift_box` currently has no opening effect and cannot be used; no reward odds, Pet temporary grant or Gift Box acquisition source has been implemented.
 - Current asset paths are Studio-authored and are not validated by source control. Confirm the Bomb Model's RootPart/Hitbox structure, ring mesh classes, and all visual timings in Roblox Studio before release. A dedicated explosion SoundId is not configured yet.
 
-## Daily Quest Chain (2026-11-10)
+## Daily Quest Chain (updated 2026-12-05)
 
-- Daily Quest replaces the old Daily/Main quest list. Each player has one active assignment at a time and completes up to five steps per Vietnam calendar day (reset at UTC+7 midnight).
-- QuestService owns quest selection, active step, progress snapshots, server-authoritative Claim/Skip, 90-second Skip cooldown, and cooldown completion after reconnect. A successful Claim grants the reward and assigns the next step in one PlayerDataService update; the fifth Claim ends the chain for that day.
-- PlayerDataService.QuestState.DailyChain persists step/completed count, active assignment (unique AssignmentId and progress baseline), next assignment timestamp, and completed-for-day state. DailySchemaVersion migrates the former Daily/Main list schema without changing Weekly ProgressPoints.
-- Daily Quest uses weighted pools: Food collection tasks have 80% of selection weight and active gameplay tasks have 20%. Five-step rewards are 50/80/120/180/250 Diamonds (10x previous rewards). Online-time, LaunchCount and generic damage tasks are retired; obsolete saved assignments are cleared without consuming a step or Skip cooldown.
-- Metrics are server-event driven: Food rarity/type collection (DailyQuestFoodCollected), player kills, participant RoundCompleted, successful hp_potion consumption (DailyQuestHpPotionUsed), and confirmed Bomb damage to another player (DailyQuestBombPlayerDamaged). Food touch and hit-to-destroy flows keep their existing single-count behavior. Each assignment stores a metric baseline so progress from an earlier task cannot complete a later task.
-- DailyQuestUIController and DailyQuestLogicService replace QuestUIController and QuestLogicService. QuestDaily uses RootBody/TaskDescriptionLabel, ClaimRewardBtn/DiamondIcon/DiamondCountText, ToggleDropdown/OpenIcon/ClosedIcon and NotificationIcon as documented in PROJECT_TREE.md. Progress is appended to TaskDescriptionLabel (for example, "Thu thập Common Food (50/100)"). ClaimRewardBtn is green and enabled only when Ready; otherwise the button and reward contents are muted gray and disabled. RootBody is anchored on its left edge and expands rightward from ToggleDropdown, collapsing toward the same origin. The controller re-resolves UI references after relevant descendants are added, removed or reparented.
-- QuestUpdate synchronizes snapshots/results; QuestClaim and QuestSkip carry the current AssignmentId. The server validates each request and rate-limits repeated requests. Weekly Points and weekly reward processing remain independent.
-- Validation note: static repository review only; Roblox Studio runtime and multi-client tests are still required. Runtime persistence remains limited by the currently configured MockProvider until a durable provider is selected.
-
-
-## Online Reward implementation (2026-11-12)
-
-- Online Reward uses `OnlineRewardService` on the Server and `OnlineRewardConfig` in Shared Config. It has 15 milestones over 30 minutes (1, 2, 3, 5, 7, 10, 13, 15, 18, 20, 23, 25, 27, 28, 30 minutes), with five Common, five Normal, and five Rare slots.
-- Reward sets contain Diamonds and valid `ItemConfig` consumables only; direct EXP rewards and `exp_card_500` are excluded. SetA/SetB/SetC are selected server-side and stored per cycle.
-- The server validates readiness and CycleId before `PlayerDataService:CommitOnlineRewardClaim` grants Diamonds/Items and records the slot claim in one profile mutation. A cycle resets only after all 15 slots have been claimed, then sends the Online Reward refresh toast.
-- OnlineRewardState is part of the PlayerDataService profile schema. `LastOnlineAt` is refreshed with a 20-second heartbeat so the next join can detect an interrupted session; offline gaps strictly greater than 30 minutes reset the cycle. `ResetTimeOnlineReward` completes all countdowns in Studio but does not claim rewards.
-- Client OnlineRewardLogicService receives server snapshots, submits claims, and sends the Studio-only `DebugCompleteCountdown` test action; it does not own timers or grant rewards. OnlineRewardUIController renders 15 slots, the simplified `OnlineRewardUI.Root.Content` / `Root.CloseButton` hierarchy, and optional `MainHUD.Root.LeftMenu.OnlineRewardButton.InfoIcon`.
-- Persistence limitation: current `PlayerDataService` still uses the in-memory `MockProvider`; the profile schema is ready for a durable provider but cannot survive a different server process until that provider is replaced. Runtime behavior has not yet been tested in Roblox Studio.
-
-
-## UI binding follow-up (2026-11-12)
-
-- `UnitTestUI.Root.ResetTimeOnlineReward` is an optional Studio-only path for the startup binder. `UIController` watches UnitTestUI like other ScreenGuis, retries references on descendant additions/removals and when the ScreenGui is cloned into PlayerGui, and falls back to a unique `GuiButton` named `ResetTimeOnlineReward` under UnitTestUI if the documented path differs. The click sends `DebugCompleteCountdown` through the already-used `OnlineRewardRequest` RemoteEvent; the server accepts it only in Studio, updates `OnlineRewardState.ElapsedSeconds` through `PlayerDataService:UpdateData`, then sends a snapshot that makes all 15 slots Ready without claiming them.
-- `InventoryUI.Root.BodyItems.RightPanel.Description` is optional. InventoryUIController resolves the canonical path when present, then falls back only to a unique TextLabel named `Description` under the current BodyItems.RightPanel. UIBinder does not treat this optional label as a required startup path.
+- Daily Quest has 10 Steps and 24 individually claimable tasks. Steps 1–6 require 2 claimed tasks each; Steps 7–10 require 3 each. Tasks within a Step are assigned and completed sequentially, one active assignment at a time, matching the existing `QuestDaily` single description/Claim/Skip UI. A Step is complete only after all its configured tasks are claimed.
+- `QuestService` owns weighted selection, Step/subtask progress, server-authoritative Claim/Skip, 90-second Skip cooldown and reconnect recovery. Every task claim grants the Diamond reward configured for that Step. Rewards per task are 50/80/120/180/250 Diamonds for Steps 1–5 (unchanged); Steps 6–10 each grant 250.
+- Food rarity classification remains unchanged. Food rarity/type tasks keep 80% of selection probability and gameplay tasks keep 20%. Gameplay tasks are player kills, completed rounds and `DealPlayerDamage`.
+- `DealPlayerDamage` measures actual HP lost by another Player, not raw incoming damage. QuestService consumes `DamageDealt` for direct player damage (including Bomb) and `DoTDamageDealt` for player-attributed DoT. Both events carry the actual victim HP delta after mitigation; absorbed shield damage and damage that never reduces HP are not counted. Self-damage and non-Player victims/sources are excluded. The profile metric is written only while the player's active assignment is a damage task, and stops updating once that assignment reaches its target.
+- The former HP Potion-use task and Bomb-hit-count task are retired. The previous `DailyQuestBombPlayerDamaged` event is removed; Bomb damage is already included in `DamageDealt`.
+- `PlayerDataService.QuestState.DailyChain` stores current Step, completed Steps, total completed tasks, completed tasks within the current Step, active assignment, next assignment timestamp, and assigned task IDs. `DailySchemaVersion = 2` migrates the former one-task-per-Step state by resetting Daily Quest metrics/progress once; Weekly ProgressPoints are preserved.
+- `DailyQuestUIController` reuses the existing MainHUD hierarchy. `TaskDescriptionLabel` includes Step and subtask position (for example, `B3/10 · 2/2: Thu thập Rare Food (4/10)`); the existing Claim/Skip buttons act on the current assignment only. Completion text reports the configured total of 24 tasks.
+- `QuestUpdate` synchronizes snapshots/results; QuestClaim and QuestSkip carry the current AssignmentId. The server validates each request and rate-limits repeated requests. Weekly Points and weekly reward processing remain independent.
+- Validation note: repository regression assertions cover the 10-step configuration and schema migration. Roblox Studio runtime and multi-client tests are still required. Runtime profile persistence remains limited by the in-memory MockProvider.
 
 ## Food spawn pivot refactor (2026-11-15)
 
@@ -325,3 +310,19 @@
 - The former four-corner Common layout and single-HP-per-marker behavior are superseded by the 3x3 cell layout above.
 - The obsolete MainHUD.Root.LeftMenu.QuestButton path was removed from ProjectTreeSpec and PROJECT_TREE. UIController no longer resolves it, watches its removal, or wires its click to expand Daily Quest. The unused DailyQuestUIController:SetExpanded API was also removed; QuestDaily remains controlled by its own ToggleDropdown.
 - Food position, nine-slot respawn, and overlap behavior must be validated in Roblox Studio.
+
+## RoundEnd control, MatchInfo and feedback update (2026-12-05)
+
+- `RoundService` no longer anchors arena players during `RoundEnd`; the 15-second result window remains. `LauncherService:_canControl` allows queued, alive Launcher-mode players to Move/Charge/Launch during `RoundEnd`, while the active-combat predicate remains limited to `EarlyGame`/`FinalPhase`.
+- `DamagePipelineService` rejects Player-to-Player DoT outside active combat phases as well as direct Player-sourced hit damage. Food damage remains in `FoodService`; during `RoundEnd`, Food can still be damaged, consumed and respawned, and HP Food can still heal, but Food consumption does not emit EXP/ProgressPoint or Daily Quest events and Food-kill rewards are suppressed.
+- Unicorn `AbsorbShield` reports the exact amount absorbed through the existing `PlayerService:ShowFloatingText` pipeline using the `Absorbed` style in `FloatingTextConfig`. Direct hits, DoT, and reflected damage all report absorption.
+- `MainHUD.Root.MatchInfo` is now the canonical code path for `AlivePlayersLabel` and `TimerLabel`. `MatchStatusLabel` handling and the old `MatchUI` ScreenGui binding were removed. The `MainHUD`/`MatchUI` authored instances are not present under `src/StarterGui` in this repository; Studio must reparent the existing MatchInfo Frame under `MainHUD.Root` and remove the old MatchUI ScreenGui to complete the visual migration.
+- `RankFrameUIController` prefixes the top-five names with `#1`–`#5` and applies gold/silver/bronze TextColor3 to the first three rows. Sorting remains Level descending, then UserId ascending.
+- Static repository changes are committed on a feature branch; Roblox Studio runtime/multi-client verification remains required.
+
+
+## Runtime bug follow-up (2026-12-05)
+
+- Fixed the stale `ProjectTreeSpec.UI.Match.ScreenGui` watcher in `UIController:_connectScopedUiRoots`. MatchInfo is nested under `MainHUD`, so the MainHUD scoped-root watcher now covers its descendants; there is no separate MatchUI ScreenGui reference in this controller.
+- Updated `ProgressionEconomyTests` to assert the current AbilityID-based stat multipliers: `MaxHPBoost` (1.10 / 1.25), `DamageBoost` (1.10 / 1.20), and `MoveSpeedBoost` (1.05 / 1.15) at Levels 1 / 50. The previous HealthCore/PowerCore/TurboModule flat-stat expectations were stale and did not match `PetAbilityProgressionConfig` / `PetStatResolver`.
+- Repository-level regression assertions were updated, but Roblox Studio runtime and the full TestService suite still need to be rerun to verify the fixes in the actual place file.
