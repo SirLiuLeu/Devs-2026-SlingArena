@@ -600,7 +600,7 @@ function DailyQuestUIController:_renderCurrentState()
 		setVisible(self._diamondCountText, false)
 		setVisible(self._descriptionLabel, true)
 		if self._descriptionLabel and self._descriptionLabel:IsA("TextLabel") then
-			self._descriptionLabel.Text = string.format("Bạn đã hoàn thành %d nhiệm vụ hôm nay!", math.max(1, math.floor(tonumber(daily.MaxSteps) or 5)))
+			self._descriptionLabel.Text = string.format("Bạn đã hoàn thành %d nhiệm vụ hôm nay!", math.max(1, math.floor(tonumber(daily.MaxQuests) or daily.MaxSteps or 10)))
 		end
 	else
 		local safeQuest = if hasQuest then quest else {}
@@ -630,8 +630,13 @@ function DailyQuestUIController:_renderCurrentState()
 		end
 		if self._descriptionLabel and self._descriptionLabel:IsA("TextLabel") then
 			local description = tostring(safeQuest.Desc or "Đang tải nhiệm vụ...")
+			local stepIndex = math.max(1, math.floor(tonumber(safeQuest.Step) or tonumber(daily.CurrentStep) or 1))
+			local maxSteps = math.max(1, math.floor(tonumber(daily.MaxSteps) or 10))
+			local questNumber = math.max(1, math.floor(tonumber(safeQuest.QuestNumber) or 1))
+			local questCount = math.max(1, math.floor(tonumber(safeQuest.QuestCount) or tonumber(daily.QuestsInCurrentStep) or 1))
+			local questPrefix = string.format("B%d/%d · %d/%d: ", stepIndex, maxSteps, questNumber, questCount)
 			local progressSuffix = if hasQuest then string.format(" (%d/%d)", progress, target) else ""
-			self._descriptionLabel.Text = (if isReady then "Hoàn thành! " else "") .. description .. progressSuffix
+			self._descriptionLabel.Text = (if isReady then "Hoàn thành! " else "") .. questPrefix .. description .. progressSuffix
 		end
 	end
 
