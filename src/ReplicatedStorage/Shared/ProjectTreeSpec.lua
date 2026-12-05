@@ -209,6 +209,7 @@ local ProjectTreeSpec = {
 			ShowStatsButton = "UnitTestUI.RootFrame.ShowStats", -- Optional debug-only stats button; absence is valid.
 			ResetTimeOnlineRewardButton = "UnitTestUI.Root.ResetTimeOnlineReward", -- Studio-only; UnitTestUI descendants may replicate after startup.
 			Plus24hButton = "UnitTestUI.RootFrame.Plus24h", -- Studio-only Daily Login virtual-clock test control; create under UnitTestUI.RootFrame.
+			CompleteQuestButton = "UnitTestUI.RootFrame.CompleteQuest", -- Studio-only Daily Quest progress test control.
 		},
 		Inventory = {
 			ItemsDescription = "InventoryUI.Root.BodyItems.RightPanel.Description", -- Optional label; controller also resolves a unique Description descendant.
@@ -233,6 +234,7 @@ local ProjectTreeSpec = {
 		ResetTimeOnlineReward = "LauncherArenaRemotes.ResetTimeOnlineReward",
 		ChangeTeam = "LauncherArenaRemotes.ChangeTeam", -- [PROJECT_TREE_SPEC]
 		DebugLevelUp5 = "LauncherArenaRemotes.DebugLevelUp5", -- [PROJECT_TREE_SPEC]
+		DebugCompleteQuest = "LauncherArenaRemotes.DebugCompleteQuest", -- Studio-only Daily Quest test hook.
 		MoveRequest = "LauncherArenaRemotes.MoveRequest", -- [PROJECT_TREE_SPEC]
 		StartCharge = "LauncherArenaRemotes.StartCharge", -- [PROJECT_TREE_SPEC]
 		ReleaseCharge = "LauncherArenaRemotes.ReleaseCharge", -- [PROJECT_TREE_SPEC]
