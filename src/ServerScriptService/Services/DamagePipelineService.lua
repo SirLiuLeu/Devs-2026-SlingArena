@@ -564,9 +564,6 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 			end
 
 			self._context.EventBus:Fire("DamageDealt", attacker, victim, actualDamage)
-			if isBombDamage then
-				self._context.EventBus:Fire("DailyQuestBombPlayerDamaged", attacker, victim, actualDamage)
-			end
 		end
 	end
 
