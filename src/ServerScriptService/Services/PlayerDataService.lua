@@ -121,10 +121,10 @@ function PlayerDataService:BuildDefaultData(player: Player): { [string]: any }
 			LastWeeklyRewardAt = 0,
 		},
 		QuestState = {
-			DailySchemaVersion = 1,
+			DailySchemaVersion = DAILY_QUEST_SCHEMA_VERSION,
 			DailyResetKey = 0,
 			Metrics = {},
-						DailyChain = buildDefaultDailyChain(),
+			DailyChain = buildDefaultDailyChain(),
 		},
 		Diamonds = 0,
 		OwnedItems = {},
