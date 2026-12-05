@@ -160,7 +160,7 @@ local function setSweepDebugVisible(visible: boolean, startPosition: Vector3?, e
 	local startBall = sweepDebugStart :: Part
 	local endBall = sweepDebugEnd :: Part
 
-	local transparency = visible and 0.25 or 1
+	local transparency = 1 --visible and 0.25 or 1
 	startBall.Transparency = transparency
 	endBall.Transparency = transparency
 

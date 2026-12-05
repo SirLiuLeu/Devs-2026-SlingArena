@@ -424,6 +424,7 @@ DataModel
 │  │     ├─ Plus1Minute
 │  │     ├─ Plus24h (TextButton; Studio-only Daily Login virtual-clock test control)
 │  │     ├─ LevelUp5
+│  │     ├─ CompleteQuest
 │  │     ├─ ShowStats (TextButton, optional debug control)
 │  │     ├─ EndRoundButton
 │  │     └─ StartSafeZoneButton
