@@ -99,6 +99,63 @@ local function playerName(player: Player?): string
 	return player and player.Name or "nil"
 end
 
+local function applyServerKnockbackImpulse(
+	victim: Player,
+	attacker: Player?,
+	root: BasePart,
+	direction: Vector3,
+	speed: number,
+	source: string
+): boolean
+	if root.Anchored then
+		warn(string.format("[DamagePipeline] Knockback rejected for %s: root is anchored", playerName(victim)))
+		return false
+	end
+
+	local mass = root.AssemblyMass
+	if mass <= 0 or mass == math.huge or mass ~= mass then
+		warn(string.format("[DamagePipeline] Knockback rejected for %s: invalid assembly mass %.3f", playerName(victim), mass))
+		return false
+	end
+
+	local ownerBefore = root:GetNetworkOwner()
+	local impulse = direction * speed * mass
+	local ownershipOk, ownershipError = pcall(function()
+		-- Keep the assembly server-owned for the complete Knockback state.
+		root:SetNetworkOwner(nil)
+	end)
+	if not ownershipOk then
+		warn(string.format("[DamagePipeline] Could not take server network ownership for %s (%s): %s", playerName(victim), source, tostring(ownershipError)))
+		return false
+	end
+
+	local velocityBefore = root.AssemblyLinearVelocity
+	local impulseOk, impulseError = pcall(function()
+		root:ApplyImpulse(impulse)
+	end)
+	if not impulseOk then
+		warn(string.format("[DamagePipeline] Could not apply server knockback impulse to %s (%s): %s", playerName(victim), source, tostring(impulseError)))
+		return false
+	end
+
+	local ownerAfter = root:GetNetworkOwner()
+	print(string.format(
+		"[KB_TRACE][DamagePipeline] stage=server_impulse_applied source=%s attacker=%s victim=%s direction=%s speed=%.3f mass=%.3f impulseMagnitude=%.3f ownerBefore=%s ownerAfter=%s velocityBefore=%s velocityAfter=%s",
+		source,
+		playerName(attacker),
+		playerName(victim),
+		tostring(direction),
+		speed,
+		mass,
+		impulse.Magnitude,
+		ownerBefore and ownerBefore.Name or "Server/None",
+		ownerAfter and ownerAfter.Name or "Server/None",
+		tostring(velocityBefore),
+		tostring(root.AssemblyLinearVelocity)
+	))
+	return true
+end
+
 local function damageLog(message: string)
 	print("[PET_ATTACK_TRACE][DamagePipeline] " .. message)
 end
@@ -132,6 +189,7 @@ function DamagePipelineService.new(context: Context)
 	local self = setmetatable({}, DamagePipelineService)
 	self._context = context
 	self._feedbackRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback) :: RemoteEvent
+	self._knockbackRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.KnockbackReplication) :: RemoteEvent
 	self._pendingSlowTokens = {} :: { [Player]: { [string]: number } }
 	self._absorbShieldStates = {} :: { [Player]: { capacity: number, remaining: number, refreshInterval: number, cycleStartedAt: number, refreshToken: number, refreshScheduled: boolean } }
 	return self
@@ -188,50 +246,14 @@ function DamagePipelineService:Init()
 			return
 		end
 
-		if victimRoot.Anchored then
-			warn(string.format("[DamagePipeline] Knockback rejected for %s: root is anchored", playerName(victim)))
-			return
-		end
-
-		local mass = victimRoot.AssemblyMass
-		if mass <= 0 or mass == math.huge then
-			warn(string.format("[DamagePipeline] Knockback rejected for %s: invalid assembly mass %.3f", playerName(victim), mass))
-			return
-		end
-
-		local impulse = knockbackDirection * knockbackSpeed * mass
-		local ownershipOk, ownershipError = pcall(function()
-			-- Keep the assembly server-owned for the complete Knockback state.
-			victimRoot:SetNetworkOwner(nil)
-		end)
-		if not ownershipOk then
-			warn(string.format("[DamagePipeline] Could not take server network ownership for knockback victim %s: %s", playerName(victim), tostring(ownershipError)))
-			return
-		end
-
-		local velocityBefore = victimRoot.AssemblyLinearVelocity
-		local impulseOk, impulseError = pcall(function()
-			victimRoot:ApplyImpulse(impulse)
-		end)
-		if not impulseOk then
-			warn(string.format("[DamagePipeline] Could not apply server knockback impulse to %s: %s", playerName(victim), tostring(impulseError)))
-			return
-		end
-
-		local ownerAfter = victimRoot:GetNetworkOwner()
-		print(string.format(
-			"[KB_TRACE][DamagePipeline] stage=server_impulse_applied attacker=%s victim=%s direction=%s speed=%.3f mass=%.3f impulseMagnitude=%.3f ownerBefore=%s ownerAfter=%s velocityBefore=%s velocityAfter=%s",
-			playerName(attacker),
-			playerName(victim),
-			tostring(knockbackDirection),
+		applyServerKnockbackImpulse(
+			victim,
+			attacker,
+			victimRoot,
+			knockbackDirection,
 			knockbackSpeed,
-			mass,
-			impulse.Magnitude,
-			victimOwner and victimOwner.Name or "Server/None",
-			ownerAfter and ownerAfter.Name or "Server/None",
-			tostring(velocityBefore),
-			tostring(victimRoot.AssemblyLinearVelocity)
-		))
+			"LauncherCollision"
+		)
 	end)
 
 	self._context.EventBus:On("CollisionPlayerHit", function(
@@ -640,14 +662,15 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 			local planarKnockback = Vector3.new(knockbackDirection.X, 0, knockbackDirection.Z)
 			local resolvedDirection, resolvedSpeed = resolveKnockbackDirectionAndSpeed(planarKnockback, options)
 			if resolvedDirection then
-				if amount > 0 and options and options.UseKnockbackState == true then
-					-- Only enter Knockback after this hit has passed validation and
-					-- actually applied damage. This keeps Invulnerable/rejected hits
-					-- from leaving the victim in a state without a matching impulse.
+				local useServerKnockback = amount > 0 and options and options.UseKnockbackState == true
+				if useServerKnockback then
+					-- Stateful knockback (including Bomb) uses the same server-owned
+					-- physics path as launcher collisions.
 					playerStateService:ForceSetMovementState(victim, GameStates.PlayerState.Knockback)
 					playerStateService:RecordKnockbackImpact(victim, resolvedDirection, os.clock(), resolvedSpeed)
-				end
-				if self._knockbackRemote then
+					applyServerKnockbackImpulse(victim, attacker, root, resolvedDirection, resolvedSpeed, options.SourceType or "Damage")
+				elseif self._knockbackRemote then
+					-- Preserve the legacy client impulse for non-stateful damage knockback.
 					self._knockbackRemote:FireClient(victim, resolvedDirection, resolvedSpeed)
 				end
 			end
