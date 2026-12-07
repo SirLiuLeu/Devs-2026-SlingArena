@@ -333,4 +333,4 @@
 
 ## Runtime knockback diagnostics (2026-12-08)
 
-The branch \`debug/knockback-runtime-diagnostics\` adds print-only \`[KB_TRACE]\` instrumentation for runtime diagnosis. It logs server collision resolution, DamagePipeline EventBus-to-RemoteEvent dispatch, client velocity immediately before/after \`ApplyImpulse\` and at 0.03/0.10/0.25/0.50 seconds, plus server-side LauncherService knockback decay/braking and CollisionService world-drag writes. These diagnostics do not change collision, impulse, movement, state, or rotation behavior. Compare traces by attacker/victim and timestamp.
+The branch `debug/knockback-runtime-diagnostics` adds print-only `[KB_TRACE]` instrumentation for runtime diagnosis. It logs server collision resolution, DamagePipeline EventBus-to-RemoteEvent dispatch, client velocity immediately before/after `ApplyImpulse` and at 0.03/0.10/0.25/0.50 seconds, plus server-side LauncherService knockback decay/braking and CollisionService world-drag writes. These diagnostics do not change collision, impulse, movement, state, or rotation behavior. Compare traces by attacker/victim and timestamp.
