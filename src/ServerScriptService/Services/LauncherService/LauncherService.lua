@@ -1050,6 +1050,8 @@ function LauncherService:_stepMovementStates(_dt: number)
 			-- Still complete the shared Knockback state lifecycle so it cannot stick.
 			if state.MovementState == MOVEMENT_STATE.Knockback then
 				self:_stepKnockbackState(player, state, now, MOVEMENT_STATE.Human)
+			else
+				self:_restorePlayerNetworkOwnership(player)
 			end
 			continue
 		end
