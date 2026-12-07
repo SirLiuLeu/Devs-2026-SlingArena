@@ -119,6 +119,21 @@ function CollisionService:_applyDragAndBounce(dt: number)
 			then
 				self._lastWallCollision[player] = now
 				root.AssemblyLinearVelocity = Vector3.new(horizontal.X, velocity.Y, horizontal.Z)
+				if movementState == "Knockback" and now - (self._lastKnockbackDragLogAt[player] or 0) >= 0.15 then
+					self._lastKnockbackDragLogAt[player] = now
+					local owner = root:GetNetworkOwner()
+					local afterVelocity = root.AssemblyLinearVelocity
+					print(string.format(
+						"[KB_TRACE][CollisionService] stage=server_world_wall_bounce player=%s root=%s before=%s after=%s beforePlanarSpeed=%.3f afterPlanarSpeed=%.3f owner=%s",
+						player.Name,
+						root:GetFullName(),
+						tostring(velocity),
+						tostring(afterVelocity),
+						Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
+						Vector3.new(afterVelocity.X, 0, afterVelocity.Z).Magnitude,
+						owner and owner.Name or "Server/None"
+					))
+				end
 				local soundCooldown = math.max(0.05, tonumber(PhysicsConfig.World.WallCollisionCooldown) or 0.2)
 				if not isLaunching and now - (self._lastWallSfxAt[player] or 0) >= soundCooldown then
 					self._lastWallSfxAt[player] = now
