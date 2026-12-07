@@ -663,40 +663,86 @@ function LauncherService:_setAutomaticRotation(root: BasePart, enabled: boolean)
 		return nil
 	end
 	alignOrientation.Enabled = enabled
+	if enabled then
+		alignOrientation.Responsiveness = PhysicsConfig.Movement.RotationResponsiveness
+	end
 	return alignOrientation
 end
 
-local function resolveKnockbackTwist(state: any, travelDirection: Vector3, now: number): number
+local function smoothstep(value: number): number
+	local clamped = math.clamp(value, 0, 1)
+	return clamped * clamped * (3 - 2 * clamped)
+end
+
+local function resolveKnockbackRotation(
+	state: any,
+	travelDirection: Vector3,
+	now: number
+): (number, number, number, number)
+	local impactSpeed = math.max(0, tonumber(state.KnockbackInitialSpeed) or 0)
+	local lowSpeed = PhysicsConfig.Collision.KnockbackRotationLowSpeed
+	local highSpeed = math.max(
+		PhysicsConfig.Collision.KnockbackRotationHighSpeed,
+		lowSpeed + 0.001
+	)
+	local intensity = smoothstep((impactSpeed - lowSpeed) / (highSpeed - lowSpeed))
+
+	local hitTimestamp = if typeof(state.KnockbackHitTimestamp) == "number" then state.KnockbackHitTimestamp else now
+	local decaySeconds = math.max(PhysicsConfig.Collision.KnockbackTwistDecaySeconds, 0.001)
+	local elapsed = math.max(0, now - hitTimestamp)
+	local settle = math.exp(-elapsed / decaySeconds)
+	local overshoot = 1 + (intensity * PhysicsConfig.Collision.KnockbackRotationOvershootScale)
+
+	local signedAngle = 0
 	local impactNormal = state.KnockbackImpactNormal
-	if typeof(impactNormal) ~= "Vector3" then
-		return 0
-	end
-
-	local planarNormal = Vector3.new(impactNormal.X, 0, impactNormal.Z)
 	local planarTravel = Vector3.new(travelDirection.X, 0, travelDirection.Z)
-	if planarNormal.Magnitude < PhysicsConfig.Movement.AimDeadzone or planarTravel.Magnitude < PhysicsConfig.Movement.AimDeadzone then
-		return 0
+	if typeof(impactNormal) == "Vector3" and planarTravel.Magnitude >= PhysicsConfig.Movement.AimDeadzone then
+		local planarNormal = Vector3.new(impactNormal.X, 0, impactNormal.Z)
+		if planarNormal.Magnitude >= PhysicsConfig.Movement.AimDeadzone then
+			local crossY = planarNormal.Unit:Cross(planarTravel.Unit).Y
+			local dot = math.clamp(planarNormal.Unit:Dot(planarTravel.Unit), -1, 1)
+			signedAngle = math.atan(crossY, dot)
+		end
 	end
 
-	local normalUnit = planarNormal.Unit
-	local travelUnit = planarTravel.Unit
-	local crossY = normalUnit:Cross(travelUnit).Y
-	local dot = math.clamp(normalUnit:Dot(travelUnit), -1, 1)
-	local signedAngle = math.atan(crossY, dot)
 	local glancingScale = math.abs(math.sin(signedAngle))
-	local clampedTwist = math.clamp(
+	local baseTwist = math.clamp(
 		signedAngle * glancingScale,
 		-PhysicsConfig.Collision.KnockbackMaxTwistRadians,
 		PhysicsConfig.Collision.KnockbackMaxTwistRadians
 	)
+	local twistScale = PhysicsConfig.Collision.KnockbackRotationMinTwistScale
+		+ ((1 - PhysicsConfig.Collision.KnockbackRotationMinTwistScale) * intensity)
+	local twist = baseTwist * twistScale * settle * overshoot
 
-	local hitTimestamp = if typeof(state.KnockbackHitTimestamp) == "number" then state.KnockbackHitTimestamp else now
-	local decaySeconds = math.max(PhysicsConfig.Collision.KnockbackTwistDecaySeconds, 0.001)
-	local alpha = math.clamp((now - hitTimestamp) / decaySeconds, 0, 1)
-	return clampedTwist * (1 - alpha)
+	-- A small backward pitch is present even on soft impacts; harder hits add a
+	-- stronger lean and glancing hits add a brief lateral roll before settling.
+	local leanScale = 0.2 + (0.8 * intensity)
+	local pitch = -PhysicsConfig.Collision.KnockbackRotationMaxPitchRadians * leanScale * settle * overshoot
+	local roll = -math.sin(signedAngle)
+		* PhysicsConfig.Collision.KnockbackRotationMaxRollRadians
+		* intensity
+		* settle
+		* overshoot
+
+	local targetResponsiveness = PhysicsConfig.Collision.KnockbackRotationMinResponsiveness
+		+ ((PhysicsConfig.Collision.KnockbackRotationMaxResponsiveness
+			- PhysicsConfig.Collision.KnockbackRotationMinResponsiveness) * intensity)
+	local defaultResponsiveness = PhysicsConfig.Movement.RotationResponsiveness
+	local responsiveness = defaultResponsiveness
+		+ ((targetResponsiveness - defaultResponsiveness) * settle)
+
+	return twist, pitch, roll, responsiveness
 end
 
-function LauncherService:_applyPlanarRotation(root: BasePart, direction: Vector3, twistRadians: number?)
+function LauncherService:_applyPlanarRotation(
+	root: BasePart,
+	direction: Vector3,
+	twistRadians: number?,
+	pitchRadians: number?,
+	rollRadians: number?,
+	responsiveness: number?
+)
 	-- Server-owned orientation path: this is the only code that updates AlignOrientation.CFrame.
 	local desiredPlanar = Vector3.new(direction.X, 0, direction.Z)
 	if desiredPlanar.Magnitude < PhysicsConfig.Movement.AimDeadzone then
@@ -708,7 +754,15 @@ function LauncherService:_applyPlanarRotation(root: BasePart, direction: Vector3
 		return
 	end
 	local baseCFrame = CFrame.lookAt(root.Position, root.Position + desiredPlanar.Unit, Vector3.yAxis)
-	alignOrientation.CFrame = baseCFrame * CFrame.Angles(0, twistRadians or 0, 0)
+	alignOrientation.Responsiveness = math.max(
+		0,
+		responsiveness or PhysicsConfig.Movement.RotationResponsiveness
+	)
+	alignOrientation.CFrame = baseCFrame * CFrame.Angles(
+		pitchRadians or 0,
+		twistRadians or 0,
+		rollRadians or 0
+	)
 end
 
 function LauncherService:_stepMovement(dt: number)
@@ -798,10 +852,6 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		return
 	end
 
-	if root:GetNetworkOwner() ~= player then
-		root:SetNetworkOwner(player)
-	end
-
 	local movementController = self:_getMovementController(player, root)
 	if not movementController then
 		return
@@ -820,6 +870,16 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		return
 	end
 	if state.MovementState == MOVEMENT_STATE.Knockback then
+		-- Knockback uses server network ownership so the impulse and decay have
+		-- a single physics authority throughout the state.
+		if root:GetNetworkOwner() ~= nil then
+			local ownershipOk, ownershipError = pcall(function()
+				root:SetNetworkOwner(nil)
+			end)
+			if not ownershipOk then
+				warn(string.format("[LauncherService] Could not retain server network ownership during knockback for %s: %s", player.Name, tostring(ownershipError)))
+			end
+		end
 		movementController:DisableLocomotion(true)
 		local velocity = root.AssemblyLinearVelocity
 		local planarVelocity = Vector3.new(velocity.X, 0, velocity.Z)
@@ -871,7 +931,8 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 
 			if newPlanarVelocity.Magnitude >= PhysicsConfig.Movement.AimDeadzone then
 				local knockbackDirection = newPlanarVelocity.Unit
-				self:_applyPlanarRotation(root, knockbackDirection, resolveKnockbackTwist(state, knockbackDirection, now))
+				local twist, pitch, roll, responsiveness = resolveKnockbackRotation(state, knockbackDirection, now)
+				self:_applyPlanarRotation(root, knockbackDirection, twist, pitch, roll, responsiveness)
 			else
 				self:_setAutomaticRotation(root, true)
 			end
@@ -896,6 +957,9 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		return
 	end
 
+	if root:GetNetworkOwner() ~= player then
+		root:SetNetworkOwner(player)
+	end
 
 	if moveDirection.Magnitude < PhysicsConfig.Movement.InputDeadzone then
 		movementController:SetSpeed(resolveMovementSpeed(state))
@@ -919,6 +983,21 @@ end
 	Launch motion remains client-impulse physics; knockback exits are forced only
 	after validated timeout or stop-speed evidence.
 ]]
+function LauncherService:_restorePlayerNetworkOwnership(player: Player)
+	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local root = playerService and playerService:GetRoot(player)
+	if not root or root.Anchored or root:GetNetworkOwner() == player then
+		return
+	end
+
+	local ownershipOk, ownershipError = pcall(function()
+		root:SetNetworkOwner(player)
+	end)
+	if not ownershipOk then
+		warn(string.format("[LauncherService] Could not restore network ownership for %s: %s", player.Name, tostring(ownershipError)))
+	end
+end
+
 function LauncherService:_stepKnockbackState(player: Player, state: any, now: number, resumeState: string)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	if not stateService then return end
@@ -926,6 +1005,7 @@ function LauncherService:_stepKnockbackState(player: Player, state: any, now: nu
 	if typeof(state.KnockbackMaxEndsAt) == "number" and state.KnockbackMaxEndsAt > 0 and now >= state.KnockbackMaxEndsAt then
 		warn(string.format("[LauncherService] Knockback timeout for %s", player.Name))
 		stateService:ForceSetMovementState(player, resumeState)
+		self:_restorePlayerNetworkOwnership(player)
 		return
 	end
 
@@ -950,6 +1030,7 @@ function LauncherService:_stepKnockbackState(player: Player, state: any, now: nu
 
 	if (state.KnockbackStopEvidenceFrames or 0) >= PhysicsConfig.Collision.KnockbackStopEvidenceFramesRequired then
 		stateService:ForceSetMovementState(player, resumeState)
+		self:_restorePlayerNetworkOwnership(player)
 	end
 end
 
