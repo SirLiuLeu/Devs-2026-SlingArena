@@ -354,6 +354,43 @@ function PlayerService:_applyTeamTexture(pawn: Model, teamId: string?)
 	end
 end
 
+local function getVisualBottomOffset(visualModel: Model, hitbox: BasePart): number
+	local boundsCFrame, boundsSize = visualModel:GetBoundingBox()
+	local visualBottomY = boundsCFrame.Position.Y - (boundsSize.Y * 0.5)
+	local hitboxBottomY = hitbox.Position.Y - (hitbox.Size.Y * 0.5)
+	return visualBottomY - hitboxBottomY
+end
+
+local function applyTitanVisualBottomAlignment(pawn: Model, equipped: Model, hitbox: BasePart, baseScale: number)
+	local baseBottomOffset = tonumber(equipped:GetAttribute("TitanBaseVisualBottomOffset"))
+	if baseBottomOffset == nil then
+		return
+	end
+
+	local targetOffset = baseBottomOffset * baseScale
+	local currentOffset = getVisualBottomOffset(equipped, hitbox)
+	local correction = targetOffset - currentOffset
+	if math.abs(correction) <= 0.001 then
+		return
+	end
+
+	local weld = pawn:FindFirstChild(HITBOX_ROOT_WELD_NAME)
+	local visualWeld = if weld and weld:IsA("WeldConstraint") then weld else nil
+	if visualWeld then
+		visualWeld.Enabled = false
+	end
+
+	equipped:PivotTo(equipped:GetPivot() + Vector3.new(0, correction, 0))
+
+	if visualWeld then
+		visualWeld.Enabled = true
+	end
+	equipped:SetAttribute(
+		"TitanVisualYOffset",
+		(tonumber(equipped:GetAttribute("TitanVisualYOffset")) or 0) + correction
+	)
+end
+
 function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 	local hitbox = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true)
 	if not (hitbox and hitbox:IsA("BasePart")) then return end
@@ -425,6 +462,7 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 				))
 			end
 		end
+		applyTitanVisualBottomAlignment(pawn, equipped, hitbox, baseScale)
 	end
 end
 
@@ -609,7 +647,10 @@ function PlayerService:_applyLauncherVisual(pawn: Model, launcherId: string): bo
 
 	local existingEquipped = self:_findEquippedLauncherModel(pawn)
 	local oldRoot = existingEquipped and (existingEquipped.PrimaryPart or existingEquipped:FindFirstChild(LAUNCHER_ROOT_PART_NAME))
-	local targetCFrame = if oldRoot and oldRoot:IsA("BasePart") then oldRoot.CFrame else hitbox.CFrame
+	local previousVisualYOffset = if existingEquipped then tonumber(existingEquipped:GetAttribute("TitanVisualYOffset")) or 0 else 0
+	local targetCFrame = if oldRoot and oldRoot:IsA("BasePart")
+		then oldRoot.CFrame + Vector3.new(0, -previousVisualYOffset, 0)
+		else hitbox.CFrame
 	local equipped = self:_cloneEquippedLauncherModel(pawn, launcherModel)
 	local visualRoot = self:_resolveLauncherVisualRoot(equipped)
 	if not visualRoot then
@@ -623,6 +664,16 @@ function PlayerService:_applyLauncherVisual(pawn: Model, launcherId: string): bo
 	self:_validateLauncherMotor6Ds(equipped, launcherId)
 	equipped:SetAttribute("LauncherId", launcherId)
 	equipped:SetAttribute("TitanBaseVisualScale", equipped:GetScale())
+	local basePawnScale = tonumber(pawn:GetAttribute("ScaleValue")) or pawn:GetScale()
+	local storedBaseHitboxSize = pawn:GetAttribute("TitanBaseHitboxSize")
+	local baseHitboxSize = if typeof(storedBaseHitboxSize) == "Vector3"
+		then storedBaseHitboxSize
+		else hitbox.Size / math.max(basePawnScale, 0.001)
+	local visualBoundsCFrame, visualBoundsSize = equipped:GetBoundingBox()
+	local visualBottomY = visualBoundsCFrame.Position.Y - (visualBoundsSize.Y * 0.5)
+	local baseHitboxBottomY = hitbox.Position.Y - (baseHitboxSize.Y * 0.5)
+	equipped:SetAttribute("TitanBaseVisualBottomOffset", visualBottomY - baseHitboxBottomY)
+	equipped:SetAttribute("TitanVisualYOffset", 0)
 	pawn:SetAttribute("LauncherId", launcherId)
 	self:_updateHitboxRootPartWeld(pawn, hitbox, visualRoot)
 	return true
