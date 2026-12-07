@@ -29,7 +29,7 @@ function CollisionService.new(context)
 	self._context = context
 	self._lastWallCollision = {}
 	self._lastWallSfxAt = {} :: { [Player]: number }
-	self._lastKnockbackDragLogAt = {} :: { [Player]: number }
+	self._lastKnockbackWallBounceLogAt = {} :: { [Player]: number }
 	return self
 end
 
@@ -42,7 +42,7 @@ function CollisionService:Init()
 	Players.PlayerRemoving:Connect(function(player)
 		self._lastWallCollision[player] = nil
 		self._lastWallSfxAt[player] = nil
-		self._lastKnockbackDragLogAt[player] = nil
+		self._lastKnockbackWallBounceLogAt[player] = nil
 	end)
 end
 
@@ -119,8 +119,8 @@ function CollisionService:_applyDragAndBounce(dt: number)
 			then
 				self._lastWallCollision[player] = now
 				root.AssemblyLinearVelocity = Vector3.new(horizontal.X, velocity.Y, horizontal.Z)
-				if movementState == "Knockback" and now - (self._lastKnockbackDragLogAt[player] or 0) >= 0.15 then
-					self._lastKnockbackDragLogAt[player] = now
+				if movementState == "Knockback" and now - (self._lastKnockbackWallBounceLogAt[player] or 0) >= 0.15 then
+					self._lastKnockbackWallBounceLogAt[player] = now
 					local owner = root:GetNetworkOwner()
 					local afterVelocity = root.AssemblyLinearVelocity
 					print(string.format(
@@ -158,28 +158,6 @@ function CollisionService:_applyDragAndBounce(dt: number)
 			horizontal = Vector3.zero
 		end
 		root.AssemblyLinearVelocity = Vector3.new(horizontal.X, velocity.Y, horizontal.Z)
-		if movementState == "Knockback" then
-			local now = os.clock()
-			if now - (self._lastKnockbackDragLogAt[player] or 0) >= 0.15 then
-				self._lastKnockbackDragLogAt[player] = now
-				local owner = root:GetNetworkOwner()
-				local linearVelocity = root:FindFirstChild("LinearVelocity")
-				local afterVelocity = root.AssemblyLinearVelocity
-				print(string.format(
-					"[KB_TRACE][CollisionService] stage=server_world_drag player=%s root=%s dt=%.4f before=%s after=%s beforePlanarSpeed=%.3f afterPlanarSpeed=%.3f dragFactor=%.5f owner=%s linearVelocityEnabled=%s",
-					player.Name,
-					root:GetFullName(),
-					dt,
-					tostring(velocity),
-					tostring(afterVelocity),
-					Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
-					Vector3.new(afterVelocity.X, 0, afterVelocity.Z).Magnitude,
-					dragFactor,
-					owner and owner.Name or "Server/None",
-					tostring(linearVelocity and linearVelocity:IsA("LinearVelocity") and linearVelocity.Enabled or false)
-				))
-			end
-		end
 	end
 end
 
