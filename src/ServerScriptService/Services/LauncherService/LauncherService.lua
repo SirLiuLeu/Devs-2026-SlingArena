@@ -91,7 +91,6 @@ function LauncherService.new(context)
 	self._warnedInvalidRoot = {}
 	self._warnedHumanLauncherInterference = {}
 	self._activeLaunches = {}
-	self._lastKnockbackTraceAt = {} :: { [Player]: number }
 	return self
 end
 
@@ -103,7 +102,6 @@ function LauncherService:ResetPlayerRuntime(player: Player)
 	self._activeLaunches[player] = nil
 	self._releaseCooldown[player] = nil
 	self._moveRateState[player] = nil
-	self._lastKnockbackTraceAt[player] = nil
 
 	local movementController = self._movementControllers[player]
 	if movementController then
@@ -852,6 +850,10 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		return
 	end
 
+	if root:GetNetworkOwner() ~= player then
+		root:SetNetworkOwner(player)
+	end
+
 	local movementController = self:_getMovementController(player, root)
 	if not movementController then
 		return
@@ -870,16 +872,8 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		return
 	end
 	if state.MovementState == MOVEMENT_STATE.Knockback then
-		-- Knockback uses server network ownership so the impulse and decay have
-		-- a single physics authority throughout the state.
-		if root:GetNetworkOwner() ~= nil then
-			local ownershipOk, ownershipError = pcall(function()
-				root:SetNetworkOwner(nil)
-			end)
-			if not ownershipOk then
-				warn(string.format("[LauncherService] Could not retain server network ownership during knockback for %s: %s", player.Name, tostring(ownershipError)))
-			end
-		end
+		-- The victim owns and simulates this assembly locally. Server applies only
+		-- the shared decay/brake rule; do not switch network ownership mid-impulse.
 		movementController:DisableLocomotion(true)
 		local velocity = root.AssemblyLinearVelocity
 		local planarVelocity = Vector3.new(velocity.X, 0, velocity.Z)
@@ -887,47 +881,16 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		if planarSpeed >= PhysicsConfig.Movement.AimDeadzone then
 			local decayPerSecond = PhysicsConfig.Knockback.PassiveDecayPerSecond
 			local now = os.clock()
-			local inputDot: number? = nil
-			local activeBrakeApplied = false
 			if now >= (state.KnockbackStunEndsAt or 0) and moveDirection.Magnitude >= PhysicsConfig.Knockback.MinBrakeInputMagnitude then
 				local dot = moveDirection.Unit:Dot(planarVelocity.Unit)
-				inputDot = dot
 				if dot < PhysicsConfig.Knockback.OpposingDotThreshold then
 					local opposition = math.clamp(-dot, 0, 1)
 					decayPerSecond += PhysicsConfig.Knockback.ActiveBrakeDecayPerSecond * opposition
-					activeBrakeApplied = true
 				end
 			end
 			local decay = math.exp(-math.max(decayPerSecond, 0) * math.max(dt, 0))
 			local newPlanarVelocity = planarVelocity * decay
 			root.AssemblyLinearVelocity = Vector3.new(newPlanarVelocity.X, velocity.Y, newPlanarVelocity.Z)
-
-			if now - (self._lastKnockbackTraceAt[player] or 0) >= 0.15 then
-				self._lastKnockbackTraceAt[player] = now
-				local owner = root:GetNetworkOwner()
-				local linearVelocity = root:FindFirstChild("LinearVelocity")
-				local alignOrientation = root:FindFirstChild("AlignOrientation")
-				local afterVelocity = root.AssemblyLinearVelocity
-				print(string.format(
-					"[KB_TRACE][LauncherService] stage=knockback_velocity_write player=%s root=%s dt=%.4f before=%s after=%s beforePlanarSpeed=%.3f afterPlanarSpeed=%.3f moveDirection=%s inputDot=%s activeBrake=%s decayPerSecond=%.3f decayFactor=%.5f owner=%s mass=%.3f linearVelocityEnabled=%s alignOrientationEnabled=%s",
-					player.Name,
-					root:GetFullName(),
-					dt,
-					tostring(velocity),
-					tostring(afterVelocity),
-					planarSpeed,
-					Vector3.new(afterVelocity.X, 0, afterVelocity.Z).Magnitude,
-					tostring(moveDirection),
-					tostring(inputDot),
-					tostring(activeBrakeApplied),
-					decayPerSecond,
-					decay,
-					owner and owner.Name or "Server/None",
-					root.AssemblyMass,
-					tostring(linearVelocity and linearVelocity:IsA("LinearVelocity") and linearVelocity.Enabled or false),
-					tostring(alignOrientation and alignOrientation:IsA("AlignOrientation") and alignOrientation.Enabled or false)
-				))
-			end
 
 			if newPlanarVelocity.Magnitude >= PhysicsConfig.Movement.AimDeadzone then
 				local knockbackDirection = newPlanarVelocity.Unit
@@ -937,30 +900,10 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 				self:_setAutomaticRotation(root, true)
 			end
 		else
-			local now = os.clock()
-			if now - (self._lastKnockbackTraceAt[player] or 0) >= 0.15 then
-				self._lastKnockbackTraceAt[player] = now
-				local owner = root:GetNetworkOwner()
-				print(string.format(
-					"[KB_TRACE][LauncherService] stage=knockback_zero_speed player=%s root=%s velocity=%s planarSpeed=%.3f moveDirection=%s owner=%s mass=%.3f",
-					player.Name,
-					root:GetFullName(),
-					tostring(velocity),
-					planarSpeed,
-					tostring(moveDirection),
-					owner and owner.Name or "Server/None",
-					root.AssemblyMass
-				))
-			end
 			self:_setAutomaticRotation(root, true)
 		end
 		return
 	end
-
-	if root:GetNetworkOwner() ~= player then
-		root:SetNetworkOwner(player)
-	end
-
 	if moveDirection.Magnitude < PhysicsConfig.Movement.InputDeadzone then
 		movementController:SetSpeed(resolveMovementSpeed(state))
 		movementController:Move(Vector3.zero, dt)
@@ -983,28 +926,6 @@ end
 	Launch motion remains client-impulse physics; knockback exits are forced only
 	after validated timeout or stop-speed evidence.
 ]]
-function LauncherService:_restorePlayerNetworkOwnership(player: Player)
-	local playerService = ServiceResolver.Get(self._context, "PlayerService")
-	local root = playerService and playerService:GetRoot(player)
-	if not root or root.Anchored or root:GetNetworkOwner() == player then
-		return
-	end
-
-	local ownershipOk, ownershipError = pcall(function()
-		root:SetNetworkOwner(player)
-	end)
-	if ownershipOk then
-		print(string.format(
-			"[KB_TRACE][LauncherService] stage=network_owner_restored player=%s root=%s owner=%s",
-			player.Name,
-			root:GetFullName(),
-			player.Name
-		))
-	else
-		warn(string.format("[LauncherService] Could not restore network ownership for %s: %s", player.Name, tostring(ownershipError)))
-	end
-end
-
 function LauncherService:_stepKnockbackState(player: Player, state: any, now: number, resumeState: string)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	if not stateService then return end
@@ -1012,7 +933,6 @@ function LauncherService:_stepKnockbackState(player: Player, state: any, now: nu
 	if typeof(state.KnockbackMaxEndsAt) == "number" and state.KnockbackMaxEndsAt > 0 and now >= state.KnockbackMaxEndsAt then
 		warn(string.format("[LauncherService] Knockback timeout for %s", player.Name))
 		stateService:ForceSetMovementState(player, resumeState)
-		self:_restorePlayerNetworkOwnership(player)
 		return
 	end
 
@@ -1057,8 +977,6 @@ function LauncherService:_stepMovementStates(_dt: number)
 			-- Still complete the shared Knockback state lifecycle so it cannot stick.
 			if state.MovementState == MOVEMENT_STATE.Knockback then
 				self:_stepKnockbackState(player, state, now, MOVEMENT_STATE.Human)
-			else
-				self:_restorePlayerNetworkOwnership(player)
 			end
 			continue
 		end
