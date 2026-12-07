@@ -993,7 +993,14 @@ function LauncherService:_restorePlayerNetworkOwnership(player: Player)
 	local ownershipOk, ownershipError = pcall(function()
 		root:SetNetworkOwner(player)
 	end)
-	if not ownershipOk then
+	if ownershipOk then
+		print(string.format(
+			"[KB_TRACE][LauncherService] stage=network_owner_restored player=%s root=%s owner=%s",
+			player.Name,
+			root:GetFullName(),
+			player.Name
+		))
+	else
 		warn(string.format("[LauncherService] Could not restore network ownership for %s: %s", player.Name, tostring(ownershipError)))
 	end
 end
