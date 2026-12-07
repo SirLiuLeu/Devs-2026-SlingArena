@@ -29,6 +29,7 @@ function CollisionService.new(context)
 	self._context = context
 	self._lastWallCollision = {}
 	self._lastWallSfxAt = {} :: { [Player]: number }
+	self._lastKnockbackDragLogAt = {} :: { [Player]: number }
 	return self
 end
 
@@ -41,6 +42,7 @@ function CollisionService:Init()
 	Players.PlayerRemoving:Connect(function(player)
 		self._lastWallCollision[player] = nil
 		self._lastWallSfxAt[player] = nil
+		self._lastKnockbackDragLogAt[player] = nil
 	end)
 end
 
@@ -140,6 +142,28 @@ function CollisionService:_applyDragAndBounce(dt: number)
 			horizontal = Vector3.zero
 		end
 		root.AssemblyLinearVelocity = Vector3.new(horizontal.X, velocity.Y, horizontal.Z)
+		if movementState == "Knockback" then
+			local now = os.clock()
+			if now - (self._lastKnockbackDragLogAt[player] or 0) >= 0.15 then
+				self._lastKnockbackDragLogAt[player] = now
+				local owner = root:GetNetworkOwner()
+				local linearVelocity = root:FindFirstChild("LinearVelocity")
+				local afterVelocity = root.AssemblyLinearVelocity
+				print(string.format(
+					"[KB_TRACE][CollisionService] stage=server_world_drag player=%s root=%s dt=%.4f before=%s after=%s beforePlanarSpeed=%.3f afterPlanarSpeed=%.3f dragFactor=%.5f owner=%s linearVelocityEnabled=%s",
+					player.Name,
+					root:GetFullName(),
+					dt,
+					tostring(velocity),
+					tostring(afterVelocity),
+					Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
+					Vector3.new(afterVelocity.X, 0, afterVelocity.Z).Magnitude,
+					dragFactor,
+					owner and owner.Name or "Server/None",
+					tostring(linearVelocity and linearVelocity:IsA("LinearVelocity") and linearVelocity.Enabled or false)
+				))
+			end
+		end
 	end
 end
 
@@ -280,6 +304,36 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local transferEnergy = math.max(0, attackerAbsoluteSpeed)
 	local shouldKnockback = defenderOut.Magnitude >= PhysicsConfig.Collision.KnockbackMinActivationSpeed
 
+	local victimOwner = targetRoot:GetNetworkOwner()
+	local victimLinearVelocity = targetRoot:FindFirstChild("LinearVelocity")
+	local victimAlignOrientation = targetRoot:FindFirstChild("AlignOrientation")
+	print(string.format(
+		"[KB_TRACE][CollisionService] stage=server_resolved attacker=%s victim=%s root=%s launchId=%s impactSpeed=%.3f closingSpeed=%.3f normalSpeed=%.3f angleFactor=%.3f attackerVelocity=%s defenderVelocity=%s defenderOutRaw=%s defenderOut=%s transferredSpeed=%.3f attackerWeight=%.3f defenderWeight=%.3f weightFactor=%.3f petOut=%.3f petIn=%.3f shouldKnockback=%s victimOwner=%s victimMass=%.3f victimVelocity=%s linearVelocityEnabled=%s alignOrientationEnabled=%s",
+		playerName(player),
+		playerName(defender),
+		targetRoot:GetFullName(),
+		tostring(payload.launchId),
+		impactSpeed,
+		collisionResult.ClosingSpeed,
+		collisionResult.NormalSpeed,
+		collisionResult.AngleFactor,
+		tostring(attackerVelocity),
+		tostring(defenderVelocity),
+		tostring(defenderOutRaw),
+		tostring(defenderOut),
+		defenderOut.Magnitude,
+		attackerWeight,
+		defenderWeight,
+		weightFactor,
+		outgoingKnockbackMultiplier,
+		incomingKnockbackMultiplier,
+		tostring(shouldKnockback),
+		victimOwner and victimOwner.Name or "Server/None",
+		targetRoot.AssemblyMass,
+		tostring(targetRoot.AssemblyLinearVelocity),
+		tostring(victimLinearVelocity and victimLinearVelocity:IsA("LinearVelocity") and victimLinearVelocity.Enabled or false),
+		tostring(victimAlignOrientation and victimAlignOrientation:IsA("AlignOrientation") and victimAlignOrientation.Enabled or false)
+	))
 
 	if shouldKnockback then
 		stateService:ForceSetMovementState(defender, "Knockback")
