@@ -331,6 +331,10 @@
 - Repository-level regression assertions were updated, but Roblox Studio runtime and the full TestService suite still need to be rerun to verify the fixes in the actual place file.
 
 
-## Runtime knockback diagnostics (2026-12-08)
+## Runtime knockback diagnostics and server-authoritative fix (2026-12-08)
 
-The branch `debug/knockback-runtime-diagnostics` adds print-only `[KB_TRACE]` instrumentation for runtime diagnosis. It logs server collision resolution, DamagePipeline EventBus-to-RemoteEvent dispatch, client velocity immediately before/after `ApplyImpulse` and at 0.03/0.10/0.25/0.50 seconds, plus server-side LauncherService knockback decay/braking and CollisionService world-drag writes. These diagnostics do not change collision, impulse, movement, state, or rotation behavior. Compare traces by attacker/victim and timestamp.
+The branch `debug/knockback-runtime-diagnostics` adds print-only `[KB_TRACE]` instrumentation for collision resolution, DamagePipeline dispatch, client impulse samples, LauncherService decay, and CollisionService drag writes.
+
+The follow-up branch `fix/knockback-rotation-response` makes Knockback server-authoritative: DamagePipeline takes server network ownership and applies the impulse; LauncherService retains server ownership while Knockback is active and is the only continuous passive-decay writer; CollisionService preserves arena-wall bounce but skips its generic drag write during Knockback. Player ownership is restored when the Knockback state exits, including the Human-state lifecycle. The legacy client replication listener no longer applies impulses.
+
+Launcher rotation remains aligned to planar travel. The impact response now uses the transferred defender speed to blend low- and high-speed profiles: lower impacts use softer responsiveness and smaller lean/twist, while stronger impacts respond faster with a brief pitch/side lean and small overshoot that exponentially settles. Rotation profile constants live in `PhysicsConfig.lua`.
