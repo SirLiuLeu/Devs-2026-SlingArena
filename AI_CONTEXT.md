@@ -329,3 +329,8 @@
 - Fixed the stale `ProjectTreeSpec.UI.Match.ScreenGui` watcher in `UIController:_connectScopedUiRoots`. MatchInfo is nested under `MainHUD`, so the MainHUD scoped-root watcher now covers its descendants; there is no separate MatchUI ScreenGui reference in this controller.
 - Updated `ProgressionEconomyTests` to assert the current AbilityID-based stat multipliers: `MaxHPBoost` (1.10 / 1.25), `DamageBoost` (1.10 / 1.20), and `MoveSpeedBoost` (1.05 / 1.15) at Levels 1 / 50. The previous HealthCore/PowerCore/TurboModule flat-stat expectations were stale and did not match `PetAbilityProgressionConfig` / `PetStatResolver`.
 - Repository-level regression assertions were updated, but Roblox Studio runtime and the full TestService suite still need to be rerun to verify the fixes in the actual place file.
+
+
+## Runtime knockback diagnostics (2026-12-08)
+
+The branch \`debug/knockback-runtime-diagnostics\` adds print-only \`[KB_TRACE]\` instrumentation for runtime diagnosis. It logs server collision resolution, DamagePipeline EventBus-to-RemoteEvent dispatch, client velocity immediately before/after \`ApplyImpulse\` and at 0.03/0.10/0.25/0.50 seconds, plus server-side LauncherService knockback decay/braking and CollisionService world-drag writes. These diagnostics do not change collision, impulse, movement, state, or rotation behavior. Compare traces by attacker/victim and timestamp.
