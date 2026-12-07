@@ -154,19 +154,52 @@ function DamagePipelineService:Init()
 	end)
 	self._context.EventBus:On("CollisionPlayerKnockback", function(
 		victim: Player,
-		_attacker: Player?,
+		attacker: Player?,
 		knockbackVelocity: Vector3,
 		collisionMeta: any
 	)
+		local playerService = ServiceResolver.Get(self._context, "PlayerService")
+		local victimRoot = playerService and playerService:GetRoot(victim)
+		local victimOwner = victimRoot and victimRoot:GetNetworkOwner()
+		local victimLinearVelocity = victimRoot and victimRoot:FindFirstChild("LinearVelocity")
+		print(string.format(
+			"[KB_TRACE][DamagePipeline] stage=event_received attacker=%s victim=%s vector=%s vectorSpeed=%.3f root=%s rootVelocity=%s mass=%s owner=%s linearVelocityEnabled=%s",
+			playerName(attacker),
+			playerName(victim),
+			tostring(knockbackVelocity),
+			if typeof(knockbackVelocity) == "Vector3" then knockbackVelocity.Magnitude else 0,
+			victimRoot and victimRoot:GetFullName() or "nil",
+			victimRoot and tostring(victimRoot.AssemblyLinearVelocity) or "nil",
+			victimRoot and tostring(victimRoot.AssemblyMass) or "nil",
+			victimOwner and victimOwner.Name or "Server/None",
+			tostring(victimLinearVelocity and victimLinearVelocity:IsA("LinearVelocity") and victimLinearVelocity.Enabled or false)
+		))
 		if not (self._knockbackRemote and typeof(knockbackVelocity) == "Vector3") then
+			print(string.format(
+				"[KB_TRACE][DamagePipeline] stage=event_rejected attacker=%s victim=%s reason=remote_missing_or_invalid_vector remoteExists=%s",
+				playerName(attacker), playerName(victim), tostring(self._knockbackRemote ~= nil)
+			))
 			return
 		end
 		local knockbackDirection, knockbackSpeed = resolveKnockbackDirectionAndSpeed(knockbackVelocity, collisionMeta)
 		if not knockbackDirection then
+			print(string.format(
+				"[KB_TRACE][DamagePipeline] stage=event_rejected attacker=%s victim=%s reason=direction_or_speed_zero vector=%s",
+				playerName(attacker), playerName(victim), tostring(knockbackVelocity)
+			))
 			return
 		end
 
+		print(string.format(
+			"[KB_TRACE][DamagePipeline] stage=before_fire_client attacker=%s victim=%s direction=%s speed=%.3f cap=%s",
+			playerName(attacker), playerName(victim), tostring(knockbackDirection),
+			knockbackSpeed, tostring(collisionMeta and (collisionMeta.KnockbackSpeedCap or collisionMeta.AttackerAbsoluteSpeed) or "default")
+		))
 		self._knockbackRemote:FireClient(victim, knockbackDirection, knockbackSpeed)
+		print(string.format(
+			"[KB_TRACE][DamagePipeline] stage=fire_client_called attacker=%s victim=%s direction=%s speed=%.3f",
+			playerName(attacker), playerName(victim), tostring(knockbackDirection), knockbackSpeed
+		))
 	end)
 
 	self._context.EventBus:On("CollisionPlayerHit", function(
