@@ -361,13 +361,28 @@ local function getVisualBottomOffset(visualModel: Model, hitbox: BasePart): numb
 	return visualBottomY - hitboxBottomY
 end
 
-local function applyTitanVisualBottomAlignment(pawn: Model, equipped: Model, hitbox: BasePart, baseScale: number)
+local function applyTitanVisualBottomAlignment(
+	pawn: Model,
+	equipped: Model,
+	hitbox: BasePart,
+	baseHitboxSize: Vector3,
+	baseScale: number,
+	visualMultiplier: number,
+	hitboxMultiplier: number
+)
 	local baseBottomOffset = tonumber(equipped:GetAttribute("TitanBaseVisualBottomOffset"))
 	if baseBottomOffset == nil then
 		return
 	end
 
-	local targetOffset = baseBottomOffset * baseScale
+	-- The visual and collision Hitbox can grow at different rates. Scale each
+	-- side of the original pivot-to-bottom offset independently so the visual
+	-- does not sink when Titan enlarges the body more than its Hitbox.
+	local baseVisualBottomFromPivot = baseBottomOffset - (baseHitboxSize.Y * 0.5)
+	local visualScaleRatio = baseScale * visualMultiplier
+	local hitboxScaleRatio = baseScale * hitboxMultiplier
+	local targetOffset = baseVisualBottomFromPivot * visualScaleRatio
+		+ (baseHitboxSize.Y * 0.5 * hitboxScaleRatio)
 	local currentOffset = getVisualBottomOffset(equipped, hitbox)
 	local correction = targetOffset - currentOffset
 	if math.abs(correction) <= 0.001 then
@@ -462,7 +477,15 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 				))
 			end
 		end
-		applyTitanVisualBottomAlignment(pawn, equipped, hitbox, baseScale)
+		applyTitanVisualBottomAlignment(
+			pawn,
+			equipped,
+			hitbox,
+			baseHitboxSize,
+			baseScale,
+			visualMultiplier,
+			hitboxMultiplier
+		)
 	end
 end
 
