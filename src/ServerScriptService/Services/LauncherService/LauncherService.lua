@@ -876,6 +876,21 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 				self:_setAutomaticRotation(root, true)
 			end
 		else
+			local now = os.clock()
+			if now - (self._lastKnockbackTraceAt[player] or 0) >= 0.15 then
+				self._lastKnockbackTraceAt[player] = now
+				local owner = root:GetNetworkOwner()
+				print(string.format(
+					"[KB_TRACE][LauncherService] stage=knockback_zero_speed player=%s root=%s velocity=%s planarSpeed=%.3f moveDirection=%s owner=%s mass=%.3f",
+					player.Name,
+					root:GetFullName(),
+					tostring(velocity),
+					planarSpeed,
+					tostring(moveDirection),
+					owner and owner.Name or "Server/None",
+					root.AssemblyMass
+				))
+			end
 			self:_setAutomaticRotation(root, true)
 		end
 		return
