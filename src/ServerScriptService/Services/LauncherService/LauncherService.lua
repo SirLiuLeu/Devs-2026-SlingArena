@@ -91,6 +91,7 @@ function LauncherService.new(context)
 	self._warnedInvalidRoot = {}
 	self._warnedHumanLauncherInterference = {}
 	self._activeLaunches = {}
+	self._lastKnockbackTraceAt = {} :: { [Player]: number }
 	return self
 end
 
@@ -102,6 +103,7 @@ function LauncherService:ResetPlayerRuntime(player: Player)
 	self._activeLaunches[player] = nil
 	self._releaseCooldown[player] = nil
 	self._moveRateState[player] = nil
+	self._lastKnockbackTraceAt[player] = nil
 
 	local movementController = self._movementControllers[player]
 	if movementController then
@@ -825,16 +827,48 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		if planarSpeed >= PhysicsConfig.Movement.AimDeadzone then
 			local decayPerSecond = PhysicsConfig.Knockback.PassiveDecayPerSecond
 			local now = os.clock()
+			local inputDot: number? = nil
+			local activeBrakeApplied = false
 			if now >= (state.KnockbackStunEndsAt or 0) and moveDirection.Magnitude >= PhysicsConfig.Knockback.MinBrakeInputMagnitude then
 				local dot = moveDirection.Unit:Dot(planarVelocity.Unit)
+				inputDot = dot
 				if dot < PhysicsConfig.Knockback.OpposingDotThreshold then
 					local opposition = math.clamp(-dot, 0, 1)
 					decayPerSecond += PhysicsConfig.Knockback.ActiveBrakeDecayPerSecond * opposition
+					activeBrakeApplied = true
 				end
 			end
 			local decay = math.exp(-math.max(decayPerSecond, 0) * math.max(dt, 0))
 			local newPlanarVelocity = planarVelocity * decay
 			root.AssemblyLinearVelocity = Vector3.new(newPlanarVelocity.X, velocity.Y, newPlanarVelocity.Z)
+
+			if now - (self._lastKnockbackTraceAt[player] or 0) >= 0.15 then
+				self._lastKnockbackTraceAt[player] = now
+				local owner = root:GetNetworkOwner()
+				local linearVelocity = root:FindFirstChild("LinearVelocity")
+				local alignOrientation = root:FindFirstChild("AlignOrientation")
+				local afterVelocity = root.AssemblyLinearVelocity
+				print(string.format(
+					"[KB_TRACE][LauncherService] stage=knockback_velocity_write player=%s root=%s dt=%.4f before=%s after=%s beforePlanarSpeed=%.3f afterPlanarSpeed=%.3f moveDirection=%s inputDot=%s activeBrake=%s decayPerSecond=%.3f decayFactor=%.5f owner=%s mass=%.3f linearVelocityEnabled=%s alignOrientationEnabled=%s",
+					player.Name,
+					root:GetFullName(),
+					dt,
+					tostring(velocity),
+					tostring(afterVelocity),
+					planarSpeed,
+					Vector3.new(afterVelocity.X, 0, afterVelocity.Z).Magnitude,
+					tostring(moveDirection),
+					tostring(inputDot),
+					tostring(activeBrakeApplied),
+					decayPerSecond,
+					decay,
+					owner and owner.Name or "Server/None",
+					root.AssemblyMass,
+					tostring(linearVelocity and linearVelocity:IsA("LinearVelocity") and linearVelocity.Enabled or false),
+					tostring(alignOrientation and alignOrientation:IsA("AlignOrientation") and alignOrientation.Enabled or false)
+				))
+			end
+
 			if newPlanarVelocity.Magnitude >= PhysicsConfig.Movement.AimDeadzone then
 				local knockbackDirection = newPlanarVelocity.Unit
 				self:_applyPlanarRotation(root, knockbackDirection, resolveKnockbackTwist(state, knockbackDirection, now))
