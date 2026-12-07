@@ -145,12 +145,13 @@ function CollisionService:_applyDragAndBounce(dt: number)
 			continue
 		end
 
-		-- Launching players remain client-owned; only uncontrolled movement gets server drag.
-		if isLaunching then
+		-- Launching remains client-owned. Knockback is server-owned and its
+		-- passive decay is applied by LauncherService, so do not write velocity here.
+		if isLaunching or movementState == "Knockback" then
 			continue
 		end
 
-		-- Drag is reserved for physics-driven states after locomotion releases velocity control.
+		-- Drag is reserved for other physics-driven states after locomotion releases velocity control.
 		local dragFactor = math.max(0, 1 - (PhysicsConfig.World.LinearDragPerSecond * dt))
 		horizontal = horizontal * dragFactor
 		if horizontal.Magnitude < PhysicsConfig.World.StopSpeed then
