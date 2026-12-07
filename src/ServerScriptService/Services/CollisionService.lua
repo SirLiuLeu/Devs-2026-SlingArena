@@ -29,7 +29,6 @@ function CollisionService.new(context)
 	self._context = context
 	self._lastWallCollision = {}
 	self._lastWallSfxAt = {} :: { [Player]: number }
-	self._lastKnockbackWallBounceLogAt = {} :: { [Player]: number }
 	return self
 end
 
@@ -42,7 +41,6 @@ function CollisionService:Init()
 	Players.PlayerRemoving:Connect(function(player)
 		self._lastWallCollision[player] = nil
 		self._lastWallSfxAt[player] = nil
-		self._lastKnockbackWallBounceLogAt[player] = nil
 	end)
 end
 
@@ -119,21 +117,7 @@ function CollisionService:_applyDragAndBounce(dt: number)
 			then
 				self._lastWallCollision[player] = now
 				root.AssemblyLinearVelocity = Vector3.new(horizontal.X, velocity.Y, horizontal.Z)
-				if movementState == "Knockback" and now - (self._lastKnockbackWallBounceLogAt[player] or 0) >= 0.15 then
-					self._lastKnockbackWallBounceLogAt[player] = now
-					local owner = root:GetNetworkOwner()
-					local afterVelocity = root.AssemblyLinearVelocity
-					print(string.format(
-						"[KB_TRACE][CollisionService] stage=server_world_wall_bounce player=%s root=%s before=%s after=%s beforePlanarSpeed=%.3f afterPlanarSpeed=%.3f owner=%s",
-						player.Name,
-						root:GetFullName(),
-						tostring(velocity),
-						tostring(afterVelocity),
-						Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
-						Vector3.new(afterVelocity.X, 0, afterVelocity.Z).Magnitude,
-						owner and owner.Name or "Server/None"
-					))
-				end
+
 				local soundCooldown = math.max(0.05, tonumber(PhysicsConfig.World.WallCollisionCooldown) or 0.2)
 				if not isLaunching and now - (self._lastWallSfxAt[player] or 0) >= soundCooldown then
 					self._lastWallSfxAt[player] = now
@@ -145,8 +129,8 @@ function CollisionService:_applyDragAndBounce(dt: number)
 			continue
 		end
 
-		-- Launching remains client-owned. Knockback is server-owned and its
-		-- passive decay is applied by LauncherService, so do not write velocity here.
+		-- Both Launching and Knockback remain client-owned; keep the server's
+		-- generic drag writer away from these client-simulated states.
 		if isLaunching or movementState == "Knockback" then
 			continue
 		end
