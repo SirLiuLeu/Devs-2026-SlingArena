@@ -17,6 +17,7 @@ PhysicalProperties = {
 		MaxPlanarAxisForce = 10000,
 		InputDeadzone = 0.001,
 		AimDeadzone = 0.01,
+		RotationResponsiveness = 20,
 		MoveRequestCooldown = 0.03,
 		MoveSendInterval = 0.05,
 		MobileDeadzone = 0.15,
@@ -125,6 +126,15 @@ PhysicalProperties = {
 		KnockbackStopEvidenceFramesRequired = 3,
 		KnockbackMaxTwistRadians = math.rad(15),
 		KnockbackTwistDecaySeconds = 0.6,
+		-- The transferred defender speed determines whether rotation is soft or forceful.
+		KnockbackRotationLowSpeed = 18,
+		KnockbackRotationHighSpeed = 80,
+		KnockbackRotationMinResponsiveness = 9,
+		KnockbackRotationMaxResponsiveness = 34,
+		KnockbackRotationMinTwistScale = 0.35,
+		KnockbackRotationMaxPitchRadians = math.rad(8),
+		KnockbackRotationMaxRollRadians = math.rad(6),
+		KnockbackRotationOvershootScale = 0.12,
 
 		-- Food collision response uses the same single-step model on client and server.
 		FoodRestitution = 0.55,
