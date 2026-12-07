@@ -132,7 +132,6 @@ function DamagePipelineService.new(context: Context)
 	local self = setmetatable({}, DamagePipelineService)
 	self._context = context
 	self._feedbackRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback) :: RemoteEvent
-	self._knockbackRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.KnockbackReplication) :: RemoteEvent
 	self._pendingSlowTokens = {} :: { [Player]: { [string]: number } }
 	self._absorbShieldStates = {} :: { [Player]: { capacity: number, remaining: number, refreshInterval: number, cycleStartedAt: number, refreshToken: number, refreshScheduled: boolean } }
 	return self
@@ -174,15 +173,14 @@ function DamagePipelineService:Init()
 			victimOwner and victimOwner.Name or "Server/None",
 			tostring(victimLinearVelocity and victimLinearVelocity:IsA("LinearVelocity") and victimLinearVelocity.Enabled or false)
 		))
-		if not (self._knockbackRemote and typeof(knockbackVelocity) == "Vector3") then
-			print(string.format(
-				"[KB_TRACE][DamagePipeline] stage=event_rejected attacker=%s victim=%s reason=remote_missing_or_invalid_vector remoteExists=%s",
-				playerName(attacker), playerName(victim), tostring(self._knockbackRemote ~= nil)
-			))
+
+		if not (victimRoot and victimRoot:IsA("BasePart") and typeof(knockbackVelocity) == "Vector3") then
+			warn(string.format("[DamagePipeline] Knockback rejected for %s: missing root or invalid velocity", playerName(victim)))
 			return
 		end
+
 		local knockbackDirection, knockbackSpeed = resolveKnockbackDirectionAndSpeed(knockbackVelocity, collisionMeta)
-		if not knockbackDirection then
+		if not knockbackDirection or knockbackSpeed <= 0 then
 			print(string.format(
 				"[KB_TRACE][DamagePipeline] stage=event_rejected attacker=%s victim=%s reason=direction_or_speed_zero vector=%s",
 				playerName(attacker), playerName(victim), tostring(knockbackVelocity)
@@ -190,15 +188,49 @@ function DamagePipelineService:Init()
 			return
 		end
 
+		if victimRoot.Anchored then
+			warn(string.format("[DamagePipeline] Knockback rejected for %s: root is anchored", playerName(victim)))
+			return
+		end
+
+		local mass = victimRoot.AssemblyMass
+		if mass <= 0 or mass == math.huge then
+			warn(string.format("[DamagePipeline] Knockback rejected for %s: invalid assembly mass %.3f", playerName(victim), mass))
+			return
+		end
+
+		local impulse = knockbackDirection * knockbackSpeed * mass
+		local ownershipOk, ownershipError = pcall(function()
+			-- Keep the assembly server-owned for the complete Knockback state.
+			victimRoot:SetNetworkOwner(nil)
+		end)
+		if not ownershipOk then
+			warn(string.format("[DamagePipeline] Could not take server network ownership for knockback victim %s: %s", playerName(victim), tostring(ownershipError)))
+			return
+		end
+
+		local velocityBefore = victimRoot.AssemblyLinearVelocity
+		local impulseOk, impulseError = pcall(function()
+			victimRoot:ApplyImpulse(impulse)
+		end)
+		if not impulseOk then
+			warn(string.format("[DamagePipeline] Could not apply server knockback impulse to %s: %s", playerName(victim), tostring(impulseError)))
+			return
+		end
+
+		local ownerAfter = victimRoot:GetNetworkOwner()
 		print(string.format(
-			"[KB_TRACE][DamagePipeline] stage=before_fire_client attacker=%s victim=%s direction=%s speed=%.3f cap=%s",
-			playerName(attacker), playerName(victim), tostring(knockbackDirection),
-			knockbackSpeed, tostring(collisionMeta and (collisionMeta.KnockbackSpeedCap or collisionMeta.AttackerAbsoluteSpeed) or "default")
-		))
-		self._knockbackRemote:FireClient(victim, knockbackDirection, knockbackSpeed)
-		print(string.format(
-			"[KB_TRACE][DamagePipeline] stage=fire_client_called attacker=%s victim=%s direction=%s speed=%.3f",
-			playerName(attacker), playerName(victim), tostring(knockbackDirection), knockbackSpeed
+			"[KB_TRACE][DamagePipeline] stage=server_impulse_applied attacker=%s victim=%s direction=%s speed=%.3f mass=%.3f impulseMagnitude=%.3f ownerBefore=%s ownerAfter=%s velocityBefore=%s velocityAfter=%s",
+			playerName(attacker),
+			playerName(victim),
+			tostring(knockbackDirection),
+			knockbackSpeed,
+			mass,
+			impulse.Magnitude,
+			victimOwner and victimOwner.Name or "Server/None",
+			ownerAfter and ownerAfter.Name or "Server/None",
+			tostring(velocityBefore),
+			tostring(victimRoot.AssemblyLinearVelocity)
 		))
 	end)
 
