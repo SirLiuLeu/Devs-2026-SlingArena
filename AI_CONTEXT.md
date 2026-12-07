@@ -331,10 +331,8 @@
 - Repository-level regression assertions were updated, but Roblox Studio runtime and the full TestService suite still need to be rerun to verify the fixes in the actual place file.
 
 
-## Runtime knockback diagnostics and server-authoritative fix (2026-12-08)
+## Knockback ownership and Titan visual alignment (2026-12-08)
 
-The branch `debug/knockback-runtime-diagnostics` adds print-only `[KB_TRACE]` instrumentation for collision resolution, DamagePipeline dispatch, client impulse samples, LauncherService decay, and CollisionService drag writes.
+Launcher-vs-Launcher and stateful Bomb knockback use client-owned physics: the server validates the hit, records the Knockback state/impact metadata, and sends the resolved planar direction/speed through `KnockbackReplication`; the victim client applies `ApplyImpulse`. During Launcher Knockback, LauncherService keeps the victim's network ownership on that player while continuing the existing server-side decay/brake calculation and rotation target updates. CollisionService skips generic drag writes during Knockback, while retaining arena-wall bounce handling. The knockback diagnostic `[KB_TRACE]` prints were removed; CollisionService keeps a single `[KnockbackForce]` print with Attacker Speed and transferred Defender Speed.
 
-The follow-up branch `fix/knockback-rotation-response` makes stateful Knockback server-authoritative: DamagePipeline takes server network ownership and applies the impulse for launcher collisions and Bomb hits; LauncherService retains server ownership while Knockback is active and is the only continuous passive-decay writer; CollisionService preserves arena-wall bounce but skips its generic drag write during Knockback. Player ownership is restored when the Knockback state exits, including the Human-state lifecycle. Non-stateful damage knockback retains the legacy client impulse route for compatibility.
-
-Launcher rotation remains aligned to planar travel. The impact response now uses the transferred defender speed to blend low- and high-speed profiles: lower impacts use softer responsiveness and smaller lean/twist, while stronger impacts respond faster with a brief pitch/side lean and small overshoot that exponentially settles. Rotation profile constants live in `PhysicsConfig.lua`.
+Titan visual scaling keeps the visual Launcher's bottom offset consistent with the Hitbox's base-scale relationship. After `ScaleTo`, PlayerService compares the visual model bounding-box bottom with the scaled Hitbox bottom and adjusts the visual weld offset so a larger visual does not sink relative to the collision body.
