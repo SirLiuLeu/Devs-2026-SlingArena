@@ -282,37 +282,17 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local transferEnergy = math.max(0, attackerAbsoluteSpeed)
 	local shouldKnockback = defenderOut.Magnitude >= PhysicsConfig.Collision.KnockbackMinActivationSpeed
 
+	print(string.format(
+		"[KnockbackForce] attacker=%s attackerSpeed=%.3f defender=%s transferredSpeed=%.3f",
+		player.Name,
+		attackerAbsoluteSpeed,
+		defender.Name,
+		defenderOut.Magnitude
+	))
+
 	local victimOwner = targetRoot:GetNetworkOwner()
 	local victimLinearVelocity = targetRoot:FindFirstChild("LinearVelocity")
 	local victimAlignOrientation = targetRoot:FindFirstChild("AlignOrientation")
-	print(string.format(
-		"[KB_TRACE][CollisionService] stage=server_resolved attacker=%s victim=%s root=%s launchId=%s impactSpeed=%.3f closingSpeed=%.3f normalSpeed=%.3f angleFactor=%.3f attackerVelocity=%s defenderVelocity=%s defenderOutRaw=%s defenderOut=%s transferredSpeed=%.3f attackerWeight=%.3f defenderWeight=%.3f weightFactor=%.3f petOut=%.3f petIn=%.3f shouldKnockback=%s victimOwner=%s victimMass=%.3f victimVelocity=%s linearVelocityEnabled=%s alignOrientationEnabled=%s",
-		playerName(player),
-		playerName(defender),
-		targetRoot:GetFullName(),
-		tostring(payload.launchId),
-		impactSpeed,
-		collisionResult.ClosingSpeed,
-		collisionResult.NormalSpeed,
-		collisionResult.AngleFactor,
-		tostring(attackerVelocity),
-		tostring(defenderVelocity),
-		tostring(defenderOutRaw),
-		tostring(defenderOut),
-		defenderOut.Magnitude,
-		attackerWeight,
-		defenderWeight,
-		weightFactor,
-		outgoingKnockbackMultiplier,
-		incomingKnockbackMultiplier,
-		tostring(shouldKnockback),
-		victimOwner and victimOwner.Name or "Server/None",
-		targetRoot.AssemblyMass,
-		tostring(targetRoot.AssemblyLinearVelocity),
-		tostring(victimLinearVelocity and victimLinearVelocity:IsA("LinearVelocity") and victimLinearVelocity.Enabled or false),
-		tostring(victimAlignOrientation and victimAlignOrientation:IsA("AlignOrientation") and victimAlignOrientation.Enabled or false)
-	))
-
 	if shouldKnockback then
 		stateService:ForceSetMovementState(defender, "Knockback")
 		if typeof(stateService.RecordKnockbackImpact) == "function" then
