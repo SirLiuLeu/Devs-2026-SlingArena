@@ -27,7 +27,7 @@ function CombatCollision.SafeUnit(vector: Vector3, fallback: Vector3): Vector3
 	return Vector3.new(0, 0, -1)
 end
 
-function CombatCollision.ResolveAttackerBounce(attackerVelocity: Vector3, targetVelocity: Vector3, impactNormal: Vector3): BounceResult
+function CombatCollision.ResolvePlayerCollision(attackerVelocity: Vector3, targetVelocity: Vector3, impactNormal: Vector3): BounceResult
 	return VelocityDecay.ResolvePlayerCollision(attackerVelocity, targetVelocity, impactNormal, {
 		MinSpeed = PhysicsConfig.Collision.MinPostCollisionSpeed,
 		MaxSpeed = PhysicsConfig.Collision.MaxPostCollisionSpeed,
