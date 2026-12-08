@@ -244,15 +244,11 @@ function DamagePipelineService:ComputeCollisionDamage(attackerState: any, veloci
 	local speedDecayRatio = if initialImpactSpeed > 0 then math.clamp(speed / initialImpactSpeed, 0.3, 1) else 0.3
 	local energy = collisionMeta and math.max(0, collisionMeta.LaunchEnergy or 0) or 0
 	local energyScalar = energy / math.max(PhysicsConfig.Launch.EnergyMax, 1)
-	local angleFactor = collisionMeta and math.clamp(collisionMeta.AngleFactor or 1, 0, 1) or 1
-	local angleExponent = math.max(0, PhysicsConfig.Collision.CollisionAngleReductionExponent or 1)
-	local angleScalar = angleFactor ^ angleExponent
 	local damage = baseDamage
 		* (1 + energyScalar)
 		* chainPenalty
 		* intensity
 		* speedDecayRatio
-		* angleScalar
 		* PhysicsConfig.Damage.BaseMultiplier
 	return math.max(0, damage)
 end
@@ -583,18 +579,24 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 			local planarKnockback = Vector3.new(knockbackDirection.X, 0, knockbackDirection.Z)
 			local resolvedDirection, resolvedSpeed = resolveKnockbackDirectionAndSpeed(planarKnockback, options)
 			if resolvedDirection then
-				if amount > 0 and options and options.UseKnockbackState == true then
-					-- Stateful knockback (including Bomb) shares the client-owned
-					-- physics path while the server remains authoritative for state.
-					playerStateService:ForceSetMovementState(victim, GameStates.PlayerState.Knockback)
-					playerStateService:RecordKnockbackImpact(victim, resolvedDirection, os.clock(), resolvedSpeed)
+				local useKnockbackState = options and options.UseKnockbackState == true
+				local remainingHP = tonumber(victimStateAfter and victimStateAfter.CurrentHP) or 0
+				local canApplyStatefulKnockback = actualDamage > 0 and remainingHP > 0
+
+				-- Stateful impacts (Bomb) require a real, non-lethal HP hit. This keeps
+				-- an absorbed or lethal hit from leaving a stale Knockback state behind.
+				if not useKnockbackState or canApplyStatefulKnockback then
+					if useKnockbackState then
+						playerStateService:ForceSetMovementState(victim, GameStates.PlayerState.Knockback)
+						playerStateService:RecordKnockbackImpact(victim, resolvedDirection, os.clock(), resolvedSpeed)
+					end
+					if self._knockbackRemote then
+						self._knockbackRemote:FireClient(victim, resolvedDirection, resolvedSpeed)
+					end
+					if not suppressFeedback then
+						self:_sendFeedback(victim, "Impact", { Direction = planarKnockback })
+					end
 				end
-				if self._knockbackRemote then
-					self._knockbackRemote:FireClient(victim, resolvedDirection, resolvedSpeed)
-				end
-			end
-			if not suppressFeedback then
-				self:_sendFeedback(victim, "Impact", { Direction = planarKnockback })
 			end
 		end
 	end
