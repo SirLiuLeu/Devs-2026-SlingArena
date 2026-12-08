@@ -5,8 +5,8 @@
 local PetAbilityProgressionConfig = {}
 
 PetAbilityProgressionConfig.MaxLevel = 50
-PetAbilityProgressionConfig.TitanVisualGrowthPerPlayerLevel = 0.04
-PetAbilityProgressionConfig.TitanVisualMultiplierCap = 2
+PetAbilityProgressionConfig.TitanGeometryGrowthPerPlayerLevel = 0.04
+PetAbilityProgressionConfig.TitanGeometryGrowthMultiplierCap = 2
 PetAbilityProgressionConfig.Milestones = { 1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 }
 
 PetAbilityProgressionConfig.Abilities = {
@@ -16,12 +16,12 @@ PetAbilityProgressionConfig.Abilities = {
 		Level50 = { expBonus = 0.55 },
 	},
 	Titan = {
-		[1] = { weightMultiplier = 1.00, hitboxMultiplier = 1.00, incomingKnockbackMultiplier = 0.90, outgoingKnockbackMultiplier = 1.10 },
-		[5] = { weightMultiplier = 1.06, hitboxMultiplier = 1.08, incomingKnockbackMultiplier = 0.86, outgoingKnockbackMultiplier = 1.14 },
-		[10] = { weightMultiplier = 1.135, hitboxMultiplier = 1.18, incomingKnockbackMultiplier = 0.81, outgoingKnockbackMultiplier = 1.19 },
-		[15] = { weightMultiplier = 1.21, hitboxMultiplier = 1.28, incomingKnockbackMultiplier = 0.76, outgoingKnockbackMultiplier = 1.24 },
-		[20] = { weightMultiplier = 1.29, hitboxMultiplier = 1.38, incomingKnockbackMultiplier = 0.71, outgoingKnockbackMultiplier = 1.29 },
-		Level50 = { weightMultiplier = 1.3625, hitboxMultiplier = 1.475, incomingKnockbackMultiplier = 0.6625, outgoingKnockbackMultiplier = 1.3375 },
+		[1] = { weightMultiplier = 1.00, geometryMultiplier = 1.00, incomingKnockbackMultiplier = 0.90, outgoingKnockbackMultiplier = 1.10 },
+		[5] = { weightMultiplier = 1.06, geometryMultiplier = 1.08, incomingKnockbackMultiplier = 0.86, outgoingKnockbackMultiplier = 1.14 },
+		[10] = { weightMultiplier = 1.135, geometryMultiplier = 1.18, incomingKnockbackMultiplier = 0.81, outgoingKnockbackMultiplier = 1.19 },
+		[15] = { weightMultiplier = 1.21, geometryMultiplier = 1.28, incomingKnockbackMultiplier = 0.76, outgoingKnockbackMultiplier = 1.24 },
+		[20] = { weightMultiplier = 1.29, geometryMultiplier = 1.38, incomingKnockbackMultiplier = 0.71, outgoingKnockbackMultiplier = 1.29 },
+		Level50 = { weightMultiplier = 1.3625, geometryMultiplier = 1.475, incomingKnockbackMultiplier = 0.6625, outgoingKnockbackMultiplier = 1.3375 },
 	},
 	LauncherBoost = {
 		[1] = { launcherStatMultiplier = 1.10 }, [5] = { launcherStatMultiplier = 1.10 },
