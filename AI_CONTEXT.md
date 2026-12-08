@@ -98,7 +98,7 @@
 | `LauncherAnimationIds.lua` | Per-Launcher idle, move, launch, and knockback animation asset IDs. Blank values intentionally leave the track disabled until configured. | `PlayerService/AnimationController` |
 | `LauncherConfig.lua` | Current five Duck Launcher definitions (`Normalduck`, `Kingduck`, `Witchduck`, `Drakeduck`, `Shielduck`), default ID, combat stats, weight, reflect damage, and lookup helpers. Future catalog size is not fixed. | `PlayerStateService`, `LauncherStatResolver`, launcher inventory/shop and mock data |
 | `RarityConfig.lua` | Launcher rarity/star tiers (Common → Normal → Rare → Epic → Legendary), star lookup, next-tier lookup, display colors, and per-tier stat multipliers. | `PlayerDataService`, `InventoryDataProvider`, `LauncherStatResolver`, `LauncherInventoryUIController` |
-| `TrapConfig.lua` | Lava contact detection padding, 0.3s damage ramp (100 per stack, capped and maintained at 2,000 per tick), 0.45s contact-exit grace that keeps the ramp ticking through transient missed scans, and contact-slow tuning. | `TrapService` |
+| `TrapConfig.lua` | Lava 3D Root-bounds overlap and swept-path contact scan (0.05s), 0.3s damage ramp (100 per stack, capped at 2,000 per tick), and 0.45s contact-exit grace. Lava is damage-only: no Burn, Slow, popup, or contact VFX. | `TrapService` |
 | `PhysicsConfig.lua` | Centralized movement, launch, collision and physics thresholds. | `LauncherService`, `CollisionService`, `DamagePipelineService` |
 | `SafeZoneConfig.lua` | Safe Zone radius, shrink, relocation and replicated attribute names. | `SafeZoneService`, `SafeZoneVisualizer.client.lua` |
 | `TeamConfig.lua` | Team IDs, colors, capacity, change cooldown and Rage timing. | `TeamService`, team selection UI, `RoundService` |
@@ -225,7 +225,7 @@
 
 - Bomb placement plays two spatial `SFX_Beep` cues; detonation plays spatial `SFX_ExplosionBomb`. The client preloads Explosion/Hurt/Reward one-shots through `SoundManager.Preload` to avoid first-play asset loading delay; the explosion SFX remains aligned to the actual fuse/detonation time.
 - `SFX_Hurt` is driven by authoritative `GameplayFeedback.DamageTaken`, not HP snapshot differences, so initial profile/spawn reconciliation cannot emit a false hurt sound. Successful item use no longer triggers generic `SFX_Success`; HP Potion retains its dedicated sound. Server `RewardReceived` feedback plays `SFX_Success`, excluding Shop purchases and Quest claims that already have their own success feedback; Daily Login and Online Reward mock claims retain their existing single UI success cue.
-- Bomb-hit Players (including Human mode) enter the shared `Knockback` state and receive the client-owned impulse only when Bomb damage actually reduces HP and the victim survives the hit. The initial stun/control lock is 1.0 second for both Launcher custom controls and Human native PlayerModule controls; the physical Knockback state can continue beyond that lock until velocity settles or its server timeout is reached. Food receives Bomb area damage only and is not knocked back.
+- Bomb-hit Players (including Human mode) enter the shared `Knockback` state and receive the client-owned impulse only when Bomb damage actually reduces HP and the victim survives the hit. Bomb disables active braking and locks controls for the entire Knockback state (not only the 1.0-second initial stun); state exit is server-controlled by stop evidence or timeout. Food receives Bomb area damage only and is not knocked back.
 - Gift Box reward feedback reports the rolled Diamonds or Item in the inventory panel. Legendary Food last-hits grant one Gift Box.
 
 ## Audio collision SFX update (2026-10-29)
@@ -345,4 +345,5 @@
 
 - `CollisionService` resolves authoritative Player collision events, separates Human knockback-only collisions from PvP damage events, and emits the shared `CollisionPlayerKnockback` event only when transferred speed reaches the activation threshold.
 - Damage calculations now receive normal closing speed as their speed input; attacker absolute speed remains separate metadata for diagnostics and transfer caps.
-- `PlayerStateService` remains the single owner of movement state and Knockback lifecycle timing. `InputController` consumes `StateUpdate` to apply the initial local control lock consistently across Launcher and Human modes.
+- `PlayerStateService` remains the single owner of movement state and Knockback lifecycle timing. `InputController` consumes `StateUpdate` to apply the initial local control lock, hold Bomb controls until state exit, and place Human Humanoids in `Physics` state throughout Knockback. Ordinary Launcher Knockback can active-brake only after a server-observed release followed by a new input press.
+- Food collision damage uses `CombatCollision.ResolveClosingSpeed` against the validated collision normal; tangential movement no longer contributes full damage speed.

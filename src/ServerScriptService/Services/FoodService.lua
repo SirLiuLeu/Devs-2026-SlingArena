@@ -942,7 +942,7 @@ function FoodService:ApplyAreaDamageToFood(center: Vector3, radius: number, amou
 	return damagedCount
 end
 
-function FoodService:_applyLauncherDamage(entry: any, player: Player, velocity: number)
+function FoodService:_applyLauncherDamage(entry: any, player: Player, closingSpeed: number, attackerAbsoluteSpeed: number)
 	local rule = FoodConfig.Foods[entry.FoodType]
 	if not rule or entry.CurrentHP <= 0 then
 		return
@@ -950,12 +950,13 @@ function FoodService:_applyLauncherDamage(entry: any, player: Player, velocity: 
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local damagePipeline = ServiceResolver.Get(self._context, "DamagePipelineService")
 	local attackerState = stateService and stateService:GetState(player) or {}
+	local impactSpeed = math.max(0, closingSpeed)
 	local damage = if damagePipeline and typeof(damagePipeline.ComputeCollisionDamage) == "function"
-		then damagePipeline:ComputeCollisionDamage(attackerState, velocity, {
+		then damagePipeline:ComputeCollisionDamage(attackerState, impactSpeed, {
 			SourceType = "FoodLauncherCollision",
-			InitialImpactSpeed = velocity,
-			AttackerAbsoluteSpeed = velocity,
-			LaunchEnergy = velocity,
+			InitialImpactSpeed = impactSpeed,
+			AttackerAbsoluteSpeed = math.max(0, attackerAbsoluteSpeed),
+			LaunchEnergy = impactSpeed,
 			LauncherMaxSpeed = attackerState and attackerState.LaunchSpeed or PhysicsConfig.Launch.SpeedMin,
 			CollisionCount = 0,
 			AngleFactor = 1,
@@ -1017,7 +1018,7 @@ function FoodService:Start()
 			return
 		end
 
-		local valid, reason, details = self:_validateFoodHit(player, entry, payload)
+		local valid, reason, details, validation = self:_validateFoodHit(player, entry, payload)
 		if not valid then
 			self:_rejectFoodHit(player, reason or "validation_failed", payload, details)
 			if feedbackRemote and feedbackRemote:IsA("RemoteEvent") then
@@ -1048,12 +1049,22 @@ function FoodService:Start()
 				self:_rejectFoodHit(player, "missing_player_or_target_root", payload, nil)
 				return
 			end
-			local serverHorizontalSpeed = flattenXZ(root.AssemblyLinearVelocity).Magnitude
-			local clientObservedSpeed = if typeof(payload.observedSpeed) == "number" then payload.observedSpeed else 0
-			local horizontalSpeed = math.max(serverHorizontalSpeed, clientObservedSpeed)
+			if not validation then
+				self:_rejectFoodHit(player, "missing_collision_validation", payload, { foodId = entry.Id })
+				return
+			end
 
-			self._context.EventBus:Fire("CollisionDetected", "Food", player, entry.Instance, { FoodId = entry.Id })
-			self:_applyLauncherDamage(entry, player, horizontalSpeed)
+			local closingSpeed = CombatCollision.ResolveClosingSpeed(
+				validation.ReportVelocity,
+				Vector3.zero,
+				validation.Normal
+			)
+
+			self._context.EventBus:Fire("CollisionDetected", "Food", player, entry.Instance, {
+				FoodId = entry.Id,
+				ClosingSpeed = closingSpeed,
+			})
+			self:_applyLauncherDamage(entry, player, closingSpeed, validation.ReportVelocity.Magnitude)
 		end
 	end)
 end

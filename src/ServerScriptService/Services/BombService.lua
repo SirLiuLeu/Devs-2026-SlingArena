@@ -342,6 +342,10 @@ function BombService:_applyBlast(owner: Player, center: Vector3, config: any)
 					AllowFriendlyFire = true,
 					KnockbackSpeedCap = knockbackSpeed,
 					UseKnockbackState = true,
+					KnockbackPolicy = {
+						AllowActiveBrake = false,
+						LockControlsUntilExit = true,
+					},
 				})
 			end
 		end

@@ -18,6 +18,8 @@ local PetDisplayFormatter = require(ReplicatedStorage.Shared.Utils.PetDisplayFor
 local DamagePipelineService = require(script.Parent.Parent.Services.DamagePipelineService)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local VelocityDecay = require(ReplicatedStorage.Shared.Utils.VelocityDecay)
+local CombatCollision = require(ReplicatedStorage.Shared.Utils.CombatCollision)
+local PlayerStateService = require(script.Parent.Parent.Services.PlayerStateService)
 local TitanAbility = require(script.Parent.Parent.Services.PetAbilityService.PetAbilities.Titan)
 local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
@@ -354,6 +356,33 @@ end)
 
 runTest("Knockback_Uses_One_Second_Initial_Stun", function()
 	assertNear(PhysicsConfig.Knockback.InitialStunSeconds, 1.0, "Shared Knockback initial control lock")
+end)
+
+runTest("Knockback_BombPolicy_DisablesActiveBrake_AndLocksUntilExit", function()
+	local mockPlayer: any = {}
+	local state: any = {}
+	local service: any = setmetatable({ _states = { [mockPlayer] = state } }, PlayerStateService)
+	function service:PublishState(_player: any) end
+
+	service:RecordKnockbackImpact(mockPlayer, Vector3.new(1, 0, 0), os.clock(), 45, {
+		AllowActiveBrake = false,
+		LockControlsUntilExit = true,
+	})
+	assertEqual(state.KnockbackAllowActiveBrake, false, "Bomb impact disables active braking")
+	assertEqual(state.KnockbackLockControlsUntilExit, true, "Bomb locks controls through Knockback exit")
+
+	service:RecordKnockbackImpact(mockPlayer, Vector3.new(1, 0, 0), os.clock(), 45)
+	assertEqual(state.KnockbackAllowActiveBrake, true, "Ordinary collision retains deliberate active braking")
+	assertEqual(state.KnockbackLockControlsUntilExit, false, "Ordinary collision uses the initial control lock")
+end)
+
+runTest("Food_ClosingSpeed_Uses_Only_Normal_ImpactVelocity", function()
+	local direct = CombatCollision.ResolveClosingSpeed(Vector3.new(100, 0, 0), Vector3.zero, Vector3.new(1, 0, 0))
+	local glancing = CombatCollision.ResolveClosingSpeed(Vector3.new(100, 0, 0), Vector3.zero, Vector3.new(0.5, 0, math.sqrt(0.75)))
+	local tangent = CombatCollision.ResolveClosingSpeed(Vector3.new(100, 0, 0), Vector3.zero, Vector3.new(0, 0, 1))
+	assertNear(direct, 100, "Food direct collision uses full normal speed")
+	assertNear(glancing, 50, "Food glancing collision uses normal projection")
+	assertNear(tangent, 0, "Food tangential movement contributes no impact speed")
 end)
 
 runTest("Collision_Uses_Normal_Closing_Speed_And_Single_Angle_Projection", function()

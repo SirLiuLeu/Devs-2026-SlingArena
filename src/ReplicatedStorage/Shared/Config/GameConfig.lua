@@ -21,12 +21,6 @@ local GameConfig = {
 		HPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, MaxHPBonusPercent = 30 },
 		LuckBoosted = { Duration = 300, Stackable = false, MaxStack = 1, DiamondDropChanceBonusPercent = 30 },
 
-		LavaTrap = {
-			Duration = 0.75,
-			Stackable = false,
-			MaxStack = 1,
-			SourceScoped = true,
-		},
 	},
 
 	FlagVisualConfig = {
@@ -35,7 +29,6 @@ local GameConfig = {
 		Burn = { Effect = "Burn", Attachment = "EffectOrigin" },
 		Poison = { Effect = "Poison", Attachment = "EffectOrigin" },
 		PoisonTrap = { Effect = "Poison", Attachment = "EffectOrigin" },
-		LavaTrap = { Effect = "Burn", Attachment = "EffectOrigin" },
 	},
 }
 

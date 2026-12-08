@@ -54,6 +54,9 @@ local nativeControlsEnabled: boolean? = nil
 local currentMovementState = GameStates.PlayerState.Idle
 local lastReportedKnockbackStunEndsAt = 0
 local knockbackControlLockEndsAt = 0
+local knockbackLockUntilExit = false
+local humanKnockbackHumanoid: Humanoid? = nil
+local previousHumanKnockbackAutoRotate: boolean? = nil
 local printedHumanAssignment = false
 local printedHumanInput = false
 local printedHumanPhysics = false
@@ -130,14 +133,49 @@ local function isLauncherMode(): boolean
 end
 
 local function isKnockbackControlLocked(): boolean
-	return os.clock() < knockbackControlLockEndsAt
+	return knockbackLockUntilExit or os.clock() < knockbackControlLockEndsAt
+end
+
+local function setHumanKnockbackPhysics(active: boolean)
+	if active then
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not humanoid then return end
+		if humanKnockbackHumanoid ~= humanoid then
+			humanKnockbackHumanoid = humanoid
+			previousHumanKnockbackAutoRotate = humanoid.AutoRotate
+		end
+		humanoid.AutoRotate = false
+		if humanoid:GetState() ~= Enum.HumanoidStateType.Physics then
+			humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+		end
+		return
+	end
+
+	local previousHumanoid = humanKnockbackHumanoid
+	if previousHumanoid and previousHumanoid.Parent and previousHumanoid.Health > 0 then
+		local restoreAutoRotate = true
+		if previousHumanKnockbackAutoRotate ~= nil then
+			restoreAutoRotate = previousHumanKnockbackAutoRotate
+		end
+		previousHumanoid.AutoRotate = restoreAutoRotate
+		previousHumanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+	humanKnockbackHumanoid = nil
+	previousHumanKnockbackAutoRotate = nil
 end
 
 local function syncNativeControls()
-	-- Launcher controls are custom; Human uses Roblox's native PlayerModule.
-	-- The native controller must remain disabled while either Launcher mode or
-	-- the shared initial Knockback stun is active.
-	setNativeControlsEnabled(not isLauncherMode() and not isKnockbackControlLocked())
+	-- Keep the Human Humanoid controller out of the physics simulation until the
+	-- server exits Knockback. Launcher uses its separate initial/release policy.
+	local humanKnockbackActive = not isLauncherMode()
+		and currentMovementState == GameStates.PlayerState.Knockback
+	setHumanKnockbackPhysics(humanKnockbackActive)
+	setNativeControlsEnabled(
+		not isLauncherMode()
+			and not humanKnockbackActive
+			and not isKnockbackControlLocked()
+	)
 end
 
 local function resetLauncherInput()
@@ -310,6 +348,7 @@ stateUpdateRemote.OnClientEvent:Connect(function(state)
 
 	if currentMovementState == GameStates.PlayerState.Knockback then
 		local serverStunEndsAt = tonumber(state.KnockbackStunEndsAt) or 0
+		knockbackLockUntilExit = state.KnockbackLockControlsUntilExit == true
 		if previousMovementState ~= GameStates.PlayerState.Knockback
 			or serverStunEndsAt > lastReportedKnockbackStunEndsAt then
 			knockbackControlLockEndsAt = math.max(
@@ -318,9 +357,12 @@ stateUpdateRemote.OnClientEvent:Connect(function(state)
 			)
 			resetLauncherInput()
 		end
+		if knockbackLockUntilExit then resetLauncherInput() end
 		lastReportedKnockbackStunEndsAt = math.max(lastReportedKnockbackStunEndsAt, serverStunEndsAt)
 	else
 		lastReportedKnockbackStunEndsAt = 0
+		knockbackLockUntilExit = false
+		knockbackControlLockEndsAt = 0
 	end
 
 	syncNativeControls()

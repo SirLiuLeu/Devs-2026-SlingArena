@@ -27,6 +27,12 @@ function CombatCollision.SafeUnit(vector: Vector3, fallback: Vector3): Vector3
 	return Vector3.new(0, 0, -1)
 end
 
+function CombatCollision.ResolveClosingSpeed(attackerVelocity: Vector3, targetVelocity: Vector3, impactNormal: Vector3): number
+	local relativeVelocity = CombatCollision.FlattenXZ(attackerVelocity - targetVelocity)
+	local normal = CombatCollision.SafeUnit(impactNormal, relativeVelocity)
+	return math.max(0, relativeVelocity:Dot(normal))
+end
+
 function CombatCollision.ResolvePlayerCollision(attackerVelocity: Vector3, targetVelocity: Vector3, impactNormal: Vector3): BounceResult
 	return VelocityDecay.ResolvePlayerCollision(attackerVelocity, targetVelocity, impactNormal, {
 		MinSpeed = PhysicsConfig.Collision.MinPostCollisionSpeed,

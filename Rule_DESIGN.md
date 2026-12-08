@@ -186,7 +186,7 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 | `Burn` | 4s | 250 dmg/tick every 1s, 1.5s post-knockback tail |
 | `Poison` | 5s | 150 dmg/tick every 1s, plus a 25% slow for 3s scheduled after knockback resolves |
 | `PoisonTrap` | 5s, stacks to 5 | Source-scoped (per source) |
-| `LavaTrap` | Contact-scoped, source-scoped | Starts at 100 damage and rises by 100 every 0.3s, capped at 2,000 per tick; 25% contact slow is refreshed while inside |
+
 | `HPRecovering` | 3s | 500 heal/tick every 0.5s (used by HP Potion, see §7.2) |
 | `EXPBoosted` | 300s | +100% EXP |
 | `DamageBoosted` | 30s | +100% damage |
@@ -211,6 +211,7 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 * Common Food and HP-based Food (Uncommon/Rare/Epic/Legendary) can coexist around the same pivot. Common Food keeps the marker's Y coordinate; HP-based Food receives an additional 1 stud of world-space Y height.
 * Each slot respawns independently using its selected Food definition's `RespawnTime` (Common is 10s; current HP-based Food is 30s). Its selected Food type and cell assignment remain fixed across respawns; only its random position within that cell changes. The scheduler continues to process ready HP-based slots before Common slots.
 * FoodService does not raycast for ground support or perform general obstacle avoidance. Map authors must position FoodSpawn pivots clear of walls, traps, and other obstructions.
+* HP-based Food collision damage uses validated `ClosingSpeed = max(0, (V_attacker - V_food) · Normal)`; tangential travel speed does not inflate damage.
 
 ## 7.2 Food Types
 
@@ -287,7 +288,7 @@ Only **LavaTrap** is supported by the current runtime. `TrapService` detects con
 
 | Trap | Behavior | Details |
 |---|---|---|
-| LavaTrap | Contact-ramp damage | First tick deals 100 damage; each 0.3s contact interval adds 100 damage, capped at 2,000 per tick and held at that cap for every later tick. A brief missed contact scan does not interrupt the damage ramp; contact must remain absent for 0.45s before the ramp stops and resets. Detection padding is 1 stud; the existing 25% contact slow is refreshed while inside. |
+| LavaTrap | Contact-ramp damage | First tick deals 100 damage; each 0.3s contact interval adds 100 damage, capped at 2,000 per tick and held at that cap for every later tick. The server checks full 3D Root bounds and sweeps the previous-to-current Root path every 0.05s; contact must remain absent for 0.45s before the ramp stops and resets. Detection padding is 1 stud. Lava applies damage only: no Burn flag/VFX, Slow, or popup. |
 
 `LavaTextureAnimator.client.lua` moves the `LavaTexture` offsets locally and slowly, without server-side texture replication.
 ---
@@ -329,7 +330,7 @@ Verified legal transitions (`MovementStateTransitions`):
 * `Launching → {Idle, Knockback, Dead, Human}`
 * `Human → {Idle, Dead}` for normal player-initiated transitions — a Human-mode player cannot Charge/Launch directly from Human. The server may force `Human → Knockback` for eligible Bomb or Launcher impacts; the only normal exit from that forced Knockback is server-side `ForceSetMovementState(..., Human)` after stop evidence or timeout.
 * `Dead → {Idle, Human}`
-* `Knockback → {}` — a player cannot self-exit Knockback; only a server-side `ForceSetMovementState` (verified stop/timeout) can end it. For Human victims, the server restores `Human`; for Launcher victims, it restores `Idle`.
+* `Knockback → {}` — a player cannot self-exit Knockback; only a server-side `ForceSetMovementState` (verified stop/timeout) can end it. For Human victims, the server restores `Human`; for Launcher victims, it restores `Idle`. Human native controls and Humanoid locomotion stay disabled until this transition. Bomb disables active braking and keeps Launcher controls locked for the full Knockback state; ordinary Launcher collision Knockback permits active braking only after the server observes a release followed by a new press.
 
 `Human` sits alongside the combat states as a distinct `MovementState` value (not merely a `PlayerMode` label) — when `ActivePlayerMode = Human`, `MovementState` is also forced to `Human`.
 

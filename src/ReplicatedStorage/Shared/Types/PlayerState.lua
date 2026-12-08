@@ -90,6 +90,8 @@ export type PlayerState = {
 	KnockbackStunEndsAt: number?,
 	KnockbackInitialSpeed: number?,
 	KnockbackMaxEndsAt: number?,
+	KnockbackAllowActiveBrake: boolean,
+	KnockbackLockControlsUntilExit: boolean,
 	IsVisible: boolean,
 	StunnedUntil: number,
 	ScaleMultiplier: number,

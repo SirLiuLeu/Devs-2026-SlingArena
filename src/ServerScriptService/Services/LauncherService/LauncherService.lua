@@ -81,6 +81,7 @@ function LauncherService.new(context)
 	self._context = context
 	self._input = {}
 	self._moveRateState = {}
+	self._knockbackBrakeInput = {}
 	self._chargeState = {}
 	self._releaseCooldown = {}
 	self._movementControllers = {}
@@ -98,6 +99,7 @@ end
 function LauncherService:ResetPlayerRuntime(player: Player)
 	SoundManager.StopLoop(chargeLoopKey(player))
 	self._input[player] = nil
+	self._knockbackBrakeInput[player] = nil
 	self._chargeState[player] = nil
 	self._activeLaunches[player] = nil
 	self._releaseCooldown[player] = nil
@@ -231,6 +233,7 @@ function LauncherService:Init()
 	Players.PlayerRemoving:Connect(function(player)
 		SoundManager.StopLoop(chargeLoopKey(player))
 		self._input[player] = nil
+		self._knockbackBrakeInput[player] = nil
 		self._moveRateState[player] = nil
 		self._chargeState[player] = nil
 		self._releaseCooldown[player] = nil
@@ -423,6 +426,17 @@ function LauncherService:_canControl(player: Player): boolean
 	return true
 end
 
+function LauncherService:_getKnockbackBrakeGate(player: Player, state: any): any
+	local hitTimestamp = tonumber(state.KnockbackHitTimestamp) or tonumber(state.KnockbackStartTime) or 0
+	local gate = self._knockbackBrakeInput[player]
+	if not gate or gate.HitTimestamp ~= hitTimestamp then
+		gate = { HitTimestamp = hitTimestamp, Armed = false }
+		self._knockbackBrakeInput[player] = gate
+		self._input[player] = Vector3.zero
+	end
+	return gate
+end
+
 function LauncherService:HandleMoveRequest(player: Player, moveInput: Vector3, _aimDirection: Vector3?)
 	if typeof(moveInput) ~= "Vector3" then
 		return
@@ -441,7 +455,22 @@ function LauncherService:HandleMoveRequest(player: Player, moveInput: Vector3, _
 	local planar = Vector3.new(moveInput.X, 0, moveInput.Z)
 	local storedInput = if planar.Magnitude > 1 then planar.Unit else planar
 	if state and state.MovementState == MOVEMENT_STATE.Knockback then
-		self._input[player] = storedInput
+		if state.KnockbackAllowActiveBrake ~= false then
+			local gate = self:_getKnockbackBrakeGate(player, state)
+			if storedInput.Magnitude <= PhysicsConfig.Movement.InputDeadzone then
+				gate.Armed = true
+				self._input[player] = Vector3.zero
+			elseif gate.Armed then
+				self._input[player] = storedInput
+			else
+				-- Ignore input that was already held when Knockback began.
+				self._input[player] = Vector3.zero
+			end
+		else
+			-- Bomb knockback cannot be shortened or redirected by movement input.
+			self._knockbackBrakeInput[player] = nil
+			self._input[player] = Vector3.zero
+		end
 		self._moveRateState[player] = now
 		return
 	end
@@ -881,8 +910,18 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		if planarSpeed >= PhysicsConfig.Movement.AimDeadzone then
 			local decayPerSecond = PhysicsConfig.Knockback.PassiveDecayPerSecond
 			local now = os.clock()
-			if now >= (state.KnockbackStunEndsAt or 0) and moveDirection.Magnitude >= PhysicsConfig.Knockback.MinBrakeInputMagnitude then
-				local dot = moveDirection.Unit:Dot(planarVelocity.Unit)
+			local brakeInput = Vector3.zero
+			if state.KnockbackAllowActiveBrake ~= false then
+				local gate = self:_getKnockbackBrakeGate(player, state)
+				if gate.Armed then
+					brakeInput = self._input[player] or Vector3.zero
+				end
+			else
+				self._knockbackBrakeInput[player] = nil
+				self._input[player] = Vector3.zero
+			end
+			if now >= (state.KnockbackStunEndsAt or 0) and brakeInput.Magnitude >= PhysicsConfig.Knockback.MinBrakeInputMagnitude then
+				local dot = brakeInput.Unit:Dot(planarVelocity.Unit)
 				if dot < PhysicsConfig.Knockback.OpposingDotThreshold then
 					local opposition = math.clamp(-dot, 0, 1)
 					decayPerSecond += PhysicsConfig.Knockback.ActiveBrakeDecayPerSecond * opposition
@@ -932,6 +971,8 @@ function LauncherService:_stepKnockbackState(player: Player, state: any, now: nu
 
 	if typeof(state.KnockbackMaxEndsAt) == "number" and state.KnockbackMaxEndsAt > 0 and now >= state.KnockbackMaxEndsAt then
 		warn(string.format("[LauncherService] Knockback timeout for %s", player.Name))
+		self._input[player] = Vector3.zero
+		self._knockbackBrakeInput[player] = nil
 		stateService:ForceSetMovementState(player, resumeState)
 		return
 	end
@@ -956,6 +997,8 @@ function LauncherService:_stepKnockbackState(player: Player, state: any, now: nu
 	end
 
 	if (state.KnockbackStopEvidenceFrames or 0) >= PhysicsConfig.Collision.KnockbackStopEvidenceFramesRequired then
+		self._input[player] = Vector3.zero
+		self._knockbackBrakeInput[player] = nil
 		stateService:ForceSetMovementState(player, resumeState)
 		self:_restorePlayerNetworkOwnership(player)
 	end

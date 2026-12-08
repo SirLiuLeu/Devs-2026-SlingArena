@@ -166,6 +166,8 @@ local function buildDefaultState(player: Player): PlayerState
 		KnockbackStunEndsAt = 0,
 		KnockbackInitialSpeed = 0,
 		KnockbackMaxEndsAt = 0,
+		KnockbackAllowActiveBrake = true,
+		KnockbackLockControlsUntilExit = false,
 		IsVisible = true,
 		StunnedUntil = 0,
 		ScaleMultiplier = 1,
@@ -402,6 +404,8 @@ function PlayerStateService:SetActivePlayerMode(player: Player, modeName: string
 	state.KnockbackStunEndsAt = 0
 	state.KnockbackInitialSpeed = 0
 	state.KnockbackMaxEndsAt = 0
+state.KnockbackAllowActiveBrake = true
+state.KnockbackLockControlsUntilExit = false
 	if forced == true and modeName == GameStates.PlayerMode.Human then
 		state.ForcedHuman = true
 	end
@@ -829,6 +833,8 @@ function PlayerStateService:ResetForNewRound(player: Player)
 	state.KnockbackStunEndsAt = 0
 	state.KnockbackInitialSpeed = 0
 	state.KnockbackMaxEndsAt = 0
+state.KnockbackAllowActiveBrake = true
+state.KnockbackLockControlsUntilExit = false
 	state.DeathCountThisMatch = 0
 	state.RespawnCountThisMatch = 0
 	state.ForcedHuman = false
@@ -858,6 +864,8 @@ function PlayerStateService:ResetForRespawn(player: Player)
 	state.KnockbackStunEndsAt = 0
 	state.KnockbackInitialSpeed = 0
 	state.KnockbackMaxEndsAt = 0
+state.KnockbackAllowActiveBrake = true
+state.KnockbackLockControlsUntilExit = false
 	local flagService = getFlagService(self._context)
 	state.ActiveFlags = if flagService then flagService:ResetPlayer(player) else {}
 	self._launcherRuntime[player] = {}
@@ -954,6 +962,8 @@ function PlayerStateService:_applyMovementState(player: Player, state: PlayerSta
 		state.KnockbackStartTime = now
 		state.KnockbackStunEndsAt = now + PhysicsConfig.Knockback.InitialStunSeconds
 		state.KnockbackStopEvidenceFrames = 0
+		state.KnockbackAllowActiveBrake = true
+		state.KnockbackLockControlsUntilExit = false
 	elseif previousState == MOVEMENT_STATE.Knockback and movementState ~= MOVEMENT_STATE.Knockback then
 		state.KnockbackStartTime = 0
 		state.KnockbackStunEndsAt = 0
@@ -962,6 +972,8 @@ function PlayerStateService:_applyMovementState(player: Player, state: PlayerSta
 		state.KnockbackHitTimestamp = 0
 		state.KnockbackInitialSpeed = 0
 		state.KnockbackMaxEndsAt = 0
+state.KnockbackAllowActiveBrake = true
+state.KnockbackLockControlsUntilExit = false
 	end
 	self:PublishState(player)
 end
@@ -1004,7 +1016,13 @@ function PlayerStateService:SetMovementState(player: Player, movementState: stri
 	return self:TrySetMovementState(player, movementState)
 end
 
-function PlayerStateService:RecordKnockbackImpact(player: Player, impactNormal: Vector3, hitTimestamp: number?, initialSpeed: number?)
+function PlayerStateService:RecordKnockbackImpact(
+	player: Player,
+	impactNormal: Vector3,
+	hitTimestamp: number?,
+	initialSpeed: number?,
+	knockbackPolicy: { AllowActiveBrake: boolean?, LockControlsUntilExit: boolean? }?
+)
 	local state = self._states[player]
 	if not state then return end
 	local now = os.clock()
@@ -1020,6 +1038,8 @@ function PlayerStateService:RecordKnockbackImpact(player: Player, impactNormal: 
 	state.KnockbackHitTimestamp = hitTimestamp or now
 	state.KnockbackInitialSpeed = speed
 	state.KnockbackMaxEndsAt = now + maxDuration
+	state.KnockbackAllowActiveBrake = knockbackPolicy == nil or knockbackPolicy.AllowActiveBrake ~= false
+	state.KnockbackLockControlsUntilExit = knockbackPolicy ~= nil and knockbackPolicy.LockControlsUntilExit == true
 	self:PublishState(player)
 end
 

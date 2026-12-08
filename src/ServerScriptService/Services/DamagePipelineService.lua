@@ -32,6 +32,7 @@ type DamageOptions = {
 	SourceType: string?,
 	AllowFriendlyFire: boolean?,
 	UseKnockbackState: boolean?,
+	KnockbackPolicy: { AllowActiveBrake: boolean?, LockControlsUntilExit: boolean? }?,
 	BypassAbsorbShield: boolean?,
 }
 
@@ -588,7 +589,18 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 				if not useKnockbackState or canApplyStatefulKnockback then
 					if useKnockbackState then
 						playerStateService:ForceSetMovementState(victim, GameStates.PlayerState.Knockback)
-						playerStateService:RecordKnockbackImpact(victim, resolvedDirection, os.clock(), resolvedSpeed)
+						local knockbackPolicy = if options and options.KnockbackPolicy
+							then options.KnockbackPolicy
+							else if sourceType == "Bomb"
+								then { AllowActiveBrake = false, LockControlsUntilExit = true }
+								else nil
+						playerStateService:RecordKnockbackImpact(
+							victim,
+							resolvedDirection,
+							os.clock(),
+							resolvedSpeed,
+							knockbackPolicy
+						)
 					end
 					if self._knockbackRemote then
 						self._knockbackRemote:FireClient(victim, resolvedDirection, resolvedSpeed)

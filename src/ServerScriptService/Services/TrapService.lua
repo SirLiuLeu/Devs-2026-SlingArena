@@ -6,7 +6,6 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local TrapConfig = require(ReplicatedStorage.Shared.Config.TrapConfig)
-local SoundManager = require(ReplicatedStorage.Shared.Utils.SoundManager)
 local ServiceResolver = require(script.Parent.Infrastructure.ServiceResolver)
 local TrapService = {}
 TrapService.__index = TrapService
@@ -62,27 +61,52 @@ local function getTrapInfo(trapPart: BasePart): (string?, any?, Model?)
 	return nil, nil, nil
 end
 
-local function getDetectionRadius(trapPart: BasePart, trapConfig: any): number
-	local explicitRadius = tonumber(trapConfig.DetectionRadius)
-	if explicitRadius and explicitRadius > 0 then
-		return explicitRadius
+local function segmentIntersectsAabb(startPoint: Vector3, endPoint: Vector3, halfSize: Vector3): boolean
+	local minimumT = 0
+	local maximumT = 1
+	local function clipAxis(origin: number, delta: number, extent: number): boolean
+		if math.abs(delta) < 1e-6 then
+			return origin >= -extent and origin <= extent
+		end
+		local inverseDelta = 1 / delta
+		local firstT = (-extent - origin) * inverseDelta
+		local secondT = (extent - origin) * inverseDelta
+		if firstT > secondT then firstT, secondT = secondT, firstT end
+		minimumT = math.max(minimumT, firstT)
+		maximumT = math.min(maximumT, secondT)
+		return minimumT <= maximumT
 	end
-	local padding = math.max(0, tonumber(trapConfig.DetectionPadding) or 3)
-	return (math.max(trapPart.Size.X, trapPart.Size.Y, trapPart.Size.Z) * 0.5) + padding
+	return clipAxis(startPoint.X, endPoint.X - startPoint.X, halfSize.X)
+		and clipAxis(startPoint.Y, endPoint.Y - startPoint.Y, halfSize.Y)
+		and clipAxis(startPoint.Z, endPoint.Z - startPoint.Z, halfSize.Z)
 end
 
-local function isRootInTrapRange(root: BasePart, trapPart: BasePart, trapConfig: any): boolean
-	local localPosition = trapPart.CFrame:PointToObjectSpace(root.Position)
-	local halfSize = trapPart.Size * 0.5
-	local closest = Vector3.new(
-		math.clamp(localPosition.X, -halfSize.X, halfSize.X),
-		math.clamp(localPosition.Y, -halfSize.Y, halfSize.Y),
-		math.clamp(localPosition.Z, -halfSize.Z, halfSize.Z)
-	)
-	local distance = (localPosition - closest).Magnitude
-	local rootRadius = math.max(root.Size.X, root.Size.Z) * 0.5
-	local padding = math.max(0, tonumber(trapConfig.DetectionPadding) or 3)
-	return distance <= rootRadius + padding
+local function isRootInTrapRange(root: BasePart, trapPart: BasePart, trapConfig: any, previousRootPosition: Vector3?): boolean
+	local padding = math.max(0, tonumber(trapConfig.DetectionPadding) or 1)
+	local trapHalfSize = trapPart.Size * 0.5 + Vector3.new(padding, padding, padding)
+	local rootHalfSize = root.Size * 0.5
+	local minimum = Vector3.new(math.huge, math.huge, math.huge)
+	local maximum = Vector3.new(-math.huge, -math.huge, -math.huge)
+	for xSign = -1, 1, 2 do
+		for ySign = -1, 1, 2 do
+			for zSign = -1, 1, 2 do
+				local rootCorner = root.CFrame:PointToWorldSpace(Vector3.new(xSign * rootHalfSize.X, ySign * rootHalfSize.Y, zSign * rootHalfSize.Z))
+				local localCorner = trapPart.CFrame:PointToObjectSpace(rootCorner)
+				minimum = Vector3.new(math.min(minimum.X, localCorner.X), math.min(minimum.Y, localCorner.Y), math.min(minimum.Z, localCorner.Z))
+				maximum = Vector3.new(math.max(maximum.X, localCorner.X), math.max(maximum.Y, localCorner.Y), math.max(maximum.Z, localCorner.Z))
+			end
+		end
+	end
+	local overlaps = minimum.X <= trapHalfSize.X and maximum.X >= -trapHalfSize.X
+		and minimum.Y <= trapHalfSize.Y and maximum.Y >= -trapHalfSize.Y
+		and minimum.Z <= trapHalfSize.Z and maximum.Z >= -trapHalfSize.Z
+	if overlaps then return true end
+	if not previousRootPosition then return false end
+	local sweepRadius = root.Size.Magnitude * 0.5 + padding
+	local sweepHalfSize = trapPart.Size * 0.5 + Vector3.new(sweepRadius, sweepRadius, sweepRadius)
+	local sweepStart = trapPart.CFrame:PointToObjectSpace(previousRootPosition)
+	local sweepEnd = trapPart.CFrame:PointToObjectSpace(root.Position)
+	return segmentIntersectsAabb(sweepStart, sweepEnd, sweepHalfSize)
 end
 
 local function getTrapSourceId(sourceRoot: Model, trapType: string): string
@@ -104,15 +128,19 @@ function TrapService.new(context)
 	self._contactCounts = {} :: { [string]: number }
 	self._activeTrapParts = {} :: { BasePart }
 	self._contactTrapParts = {} :: { [string]: BasePart }
+	self._lastRootPositions = {} :: { [Player]: { Root: BasePart, Position: Vector3 } }
 	self._scanAccumulator = 0
 	return self
 end
 
 function TrapService:Init()
-	-- TrapService owns trap collision exclusively through server-side distance checks.
+	-- Contact is resolved from oriented Root bounds and swept Root movement.
 	table.insert(self._trapConnections, RunService.Heartbeat:Connect(function(dt)
 		self:_scanTrapContacts(dt)
 	end))
+	Players.PlayerRemoving:Connect(function(player: Player)
+		self._lastRootPositions[player] = nil
+	end)
 end
 
 function TrapService:GetActiveTrapParts(): { BasePart }
@@ -148,6 +176,7 @@ function TrapService:_disconnectTrapResources()
 	table.clear(self._contactCounts)
 	table.clear(self._activeTrapParts)
 	table.clear(self._contactTrapParts)
+	table.clear(self._lastRootPositions)
 end
 
 function TrapService:_refreshActiveTrapParts()
@@ -187,67 +216,17 @@ function TrapService:_getContactKey(player: Player, trapType: string, sourceRoot
 	return `{player.UserId}:{getTrapSourceId(sourceRoot, trapType)}`
 end
 
-function TrapService:_emitPopup(player: Player, trapConfig: any)
-	local popup = self._context.Remotes:FindFirstChild("PopupMessage")
-	if popup and popup:IsA("RemoteEvent") and trapConfig.PopupText then
-		popup:FireClient(player, { Type = "Trap", Text = trapConfig.PopupText })
-	end
-end
-
-function TrapService:_applyLavaContactTick(
-	player: Player,
-	trapPart: BasePart,
-	trapType: string,
-	trapConfig: any,
-	sourceRoot: Model,
-	damageAmount: number
-)
-	local flagName = trapConfig.Flag
+function TrapService:_applyLavaContactTick(player: Player, trapPart: BasePart, damageAmount: number)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local damagePipeline = ServiceResolver.Get(self._context, "DamagePipelineService")
-	if not (flagName and stateService and damagePipeline) then
-		return
-	end
-
+	if not (stateService and damagePipeline) then return end
 	local state = stateService:GetState(player)
-	if not state or not state.IsAlive then
-		return
-	end
-
-	local sourceId = getTrapSourceId(sourceRoot, trapType)
-	local tickInterval = math.max(0.05, tonumber(trapConfig.DamageInterval) or 0.3)
-	local duration = math.max(tickInterval + 0.25, tonumber(trapConfig.ContactSlowDuration) or 0)
-	stateService:ApplyFlag(player, flagName, duration, sourceRoot, {
-		SourceId = sourceId,
-		Stackable = false,
-		MaxStack = 1,
-	})
-
-	local slowAmount = math.max(0, tonumber(trapConfig.ContactSlowAmount) or 0)
-	if slowAmount > 0 then
-		stateService:ApplyFlag(player, "Slow", duration, sourceRoot, {
-			SourceId = `${sourceId}:Slow`,
-			SlowAmount = slowAmount,
-		})
-	end
-
-	damagePipeline:ApplyDoTDamage(player, damageAmount, trapPart, flagName, {
+	if not state or not state.IsAlive then return end
+	-- Lava applies damage only; it does not add Burn, Slow, popup, or status VFX.
+	damagePipeline:ApplyDoTDamage(player, damageAmount, trapPart, "LavaTrap", {
 		SourceType = "Trap",
 		BypassAbsorbShield = true,
 	})
-end
-
-function TrapService:_stopLavaContact(player: Player, trapType: string, trapConfig: any, sourceRoot: Model)
-	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
-	if not stateService then
-		return
-	end
-
-	local sourceId = getTrapSourceId(sourceRoot, trapType)
-	if trapConfig.Flag then
-		stateService:RemoveFlag(player, trapConfig.Flag, sourceRoot, { SourceId = sourceId })
-	end
-	stateService:RemoveFlag(player, "Slow", sourceRoot, { SourceId = `${sourceId}:Slow` })
 end
 
 TrapService._behaviorHandlers = {
@@ -259,9 +238,6 @@ TrapService._behaviorHandlers = {
 
 			self._activeContacts[contactKey] = true
 			self._contactDamageStacks[contactKey] = 0
-			SoundManager.Play("SFX_TrapHit", trapPart.Position)
-			self:_emitPopup(player, trapConfig)
-
 			local damageInterval = math.max(0.05, tonumber(trapConfig.DamageInterval) or 0.3)
 			local damagePerStack = math.max(1, tonumber(trapConfig.DamagePerStack) or 100)
 			local maxDamage = math.max(damagePerStack, tonumber(trapConfig.MaxDamagePerTick) or 2000)
@@ -272,16 +248,15 @@ TrapService._behaviorHandlers = {
 					local damageStack = math.min((self._contactDamageStacks[contactKey] or 0) + 1, maxStacks)
 					self._contactDamageStacks[contactKey] = damageStack
 					local damageAmount = math.min(damageStack * damagePerStack, maxDamage)
-					self:_applyLavaContactTick(player, trapPart, trapType, trapConfig, sourceRoot, damageAmount)
+					self:_applyLavaContactTick(player, trapPart, damageAmount)
 					task.wait(damageInterval)
 				end
 			end)
 		end,
-		End = function(self, player: Player, _trapPart: BasePart, trapType: string, trapConfig: any, sourceRoot: Model, contactKey: string)
+		End = function(self, _player: Player, _trapPart: BasePart, _trapType: string, _trapConfig: any, _sourceRoot: Model, contactKey: string)
 			self._activeContacts[contactKey] = nil
 			self._contactMissedAt[contactKey] = nil
 			self._contactDamageStacks[contactKey] = nil
-			self:_stopLavaContact(player, trapType, trapConfig, sourceRoot)
 		end,
 	},
 }
@@ -303,8 +278,13 @@ function TrapService:_scanTrapContacts(dt: number)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local root = playerService:GetRoot(player)
 		if not (root and playerService:IsAlive(player)) then
+			self._lastRootPositions[player] = nil
 			continue
 		end
+
+		local previousRootState = self._lastRootPositions[player]
+		local previousRootPosition = if previousRootState and previousRootState.Root == root then previousRootState.Position else nil
+
 		for _, trapPart in ipairs(self._activeTrapParts) do
 			if not trapPart.Parent then
 				continue
@@ -313,10 +293,7 @@ function TrapService:_scanTrapContacts(dt: number)
 			if not (trapType and trapConfig and sourceRoot) then
 				continue
 			end
-			if (root.Position - trapPart.Position).Magnitude > getDetectionRadius(trapPart, trapConfig) then
-				continue
-			end
-			if isRootInTrapRange(root, trapPart, trapConfig) then
+			if isRootInTrapRange(root, trapPart, trapConfig, previousRootPosition) then
 				local contactKey = self:_getContactKey(player, trapType, sourceRoot)
 				observedContacts[contactKey] = true
 				self._contactMissedAt[contactKey] = nil
@@ -326,6 +303,7 @@ function TrapService:_scanTrapContacts(dt: number)
 				end
 			end
 		end
+		self._lastRootPositions[player] = { Root = root, Position = root.Position }
 	end
 
 	local now = os.clock()

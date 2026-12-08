@@ -111,7 +111,6 @@ local function isSourceScopedFlag(flagName: string, defaults: any?): boolean
 		or flagName == "Poison"
 		or flagName == "Slow"
 		or flagName == "PoisonTrap"
-		or flagName == "LavaTrap"
 		or (defaults and defaults.SourceScoped == true)
 end
 

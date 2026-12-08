@@ -837,13 +837,15 @@ Notes:
 ## Audio and item SFX update (2026-11-09)
 
 - Bomb placement plays two spatial `SFX_Beep` cues; detonation plays spatial `SFX_ExplosionBomb`. The client preloads Explosion/Hurt/Reward one-shots through `SoundManager.Preload` to avoid first-play asset loading delay. Bomb is allowed to damage teammates and ignores walls; damage scales down by at most 20% across the blast radius.
-- Bomb-hit Players (including Human mode) enter the shared `Knockback` movement state and receive the client-owned impulse only when Bomb damage reduces HP and the victim survives. Both Launcher and Human controls are locked for the 1.0-second initial stun. Human returns to `Human` after Knockback settles or times out. Food receives area damage only, not knockback.
+- Bomb-hit Players (including Human mode) enter the shared `Knockback` movement state and receive the client-owned impulse only when Bomb damage reduces HP and the victim survives. Bomb disables active braking and locks Launcher/Human controls for the entire Knockback state. Human returns to `Human` after Knockback settles or times out. Food receives area damage only, not knockback.
 - `SFX_Hurt` is driven by authoritative `DamageTaken` feedback rather than HP snapshot differences. Server-granted rewards emit `RewardReceived` feedback and play `SFX_Success`, excluding Shop purchases and Quest claims that already have their own success feedback; Daily Login and Online Reward mock claims retain their existing single UI success cue. Successful `hp_potion` consumption retains `SFX_Item_HealthPotion`, while other item use remains quiet.
 - Gift Box rewards are server-rolled from `GiftBoxConfig.lua` and grant either Diamonds or an item defined in `ItemConfig.lua`. Last-hitting Legendary Food grants one Gift Box.
 
 ## Audio collision SFX update (2026-10-29)
 
 - `CollisionClientScanner.client.lua` plays `SFX_Wall_Hit` locally when a launch spherecast detects explicitly tagged wall geometry. A contact episode plays once; the scanner rearms after 0.12 seconds without detecting a tagged Wall. No server report or validation is involved in this cosmetic cue. `CollisionClassifier.lua` resolves the closest collision tag on the hit Instance or its ancestors, with a child tag overriding a Model-level tag. Ground is skipped during spherecast scanning so it cannot hide a Wall ahead; Food, Lava, Trap, and unclassified parts remain silent. Existing server arena-boundary bounce is a separate audio path.
+- `TrapService` checks oriented Root bounds against the full 3D Lava hitbox and sweeps previous-to-current Root movement to catch fast crossings. The server scans every 0.05 seconds; Lava only applies contact-ramp damage and no longer adds Burn/Slow flags or status VFX.
+- HP-based Food collision damage uses validated `ClosingSpeed` along the collision normal, not full horizontal travel speed.
 
 
 ## Launcher inventory combine and rarity (2026-11-01)
