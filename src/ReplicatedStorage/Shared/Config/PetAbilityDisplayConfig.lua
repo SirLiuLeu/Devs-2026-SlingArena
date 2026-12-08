@@ -7,8 +7,8 @@ local PetAbilityDisplayConfig = {}
 
 PetAbilityDisplayConfig.Descriptions = {
 	Titan = {
-		vi = "Titan: tăng trọng lượng Launcher lên {weight}, hitbox lên {hitbox}, knockback gây ra {outgoingKnockbackBonus} và giảm knockback nhận vào {incomingKnockbackReduction}. Launcher tăng kích thước 4% mỗi cấp người chơi, tối đa 2x.",
-		en = "Titan: increases Launcher weight to {weight}, hitbox to {hitbox}, outgoing knockback by {outgoingKnockbackBonus}, and reduces incoming knockback by {incomingKnockbackReduction}. Launcher size grows 4% per player level, up to 2x.",
+		vi = "Titan: tăng trọng lượng Launcher lên {weight}, tăng hình học chung của visual và hitbox lên {geometry}, knockback gây ra {outgoingKnockbackBonus} và giảm knockback nhận vào {incomingKnockbackReduction}. Hình học tiếp tục tăng 4% mỗi cấp người chơi khi Titan được trang bị, tối đa 2x cho phần tăng trưởng này.",
+		en = "Titan: increases Launcher weight to {weight}, scales visual and hitbox geometry together to {geometry}, increases outgoing knockback by {outgoingKnockbackBonus}, and reduces incoming knockback by {incomingKnockbackReduction}. Geometry gains a further 4% per player level while Titan is equipped, up to a 2x earned-growth factor.",
 	},
 	LastStand = {
 		vi = "Last Stand: tăng tối đa {lastStandDamageBonus} sát thương khi HP giảm xuống 20% hoặc thấp hơn. Hiệu ứng bắt đầu tăng khi HP dưới 80%.",
