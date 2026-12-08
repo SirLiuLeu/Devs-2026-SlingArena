@@ -16,6 +16,8 @@ local PetStatResolver = require(ReplicatedStorage.Shared.Utils.PetStatResolver)
 local PetProgression = require(ReplicatedStorage.Shared.Utils.PetProgression)
 local PetDisplayFormatter = require(ReplicatedStorage.Shared.Utils.PetDisplayFormatter)
 local DamagePipelineService = require(script.Parent.Parent.Services.DamagePipelineService)
+local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
+local VelocityDecay = require(ReplicatedStorage.Shared.Utils.VelocityDecay)
 local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local FoodConfig = require(script.Parent.Parent.Config.FoodConfig)
@@ -349,13 +351,68 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Depleted AbsorbShield publishes an inactive visual state")
 end)
 
+runTest("Knockback_Uses_One_Second_Initial_Stun", function()
+	assertNear(PhysicsConfig.Knockback.InitialStunSeconds, 1.0, "Shared Knockback initial control lock")
+end)
+
+runTest("Collision_Uses_Normal_Closing_Speed_And_Single_Angle_Projection", function()
+	local direct = VelocityDecay.ResolvePlayerCollision(
+		Vector3.new(100, 0, 0),
+		Vector3.zero,
+		Vector3.new(1, 0, 0)
+	)
+	local glancing = VelocityDecay.ResolvePlayerCollision(
+		Vector3.new(100, 0, 0),
+		Vector3.zero,
+		Vector3.new(0.5, 0, math.sqrt(0.75))
+	)
+
+	assertNear(direct.ClosingSpeed, 100, "Direct hit normal closing speed")
+	assertNear(glancing.ClosingSpeed, 50, "Glancing hit normal closing speed")
+	assertNear(direct.DefenderVelocity.Magnitude, 70, "Direct hit transfer speed")
+	assertNear(glancing.DefenderVelocity.Magnitude, 35, "Glancing transfer uses normal projection once")
+	assertNear(glancing.AngleFactor, 0.5, "Glancing angle factor")
+
+	local attackerState = { BaseDamage = 1000, LaunchSpeed = 110 }
+	local directDamage = DamagePipelineService:ComputeCollisionDamage(attackerState, direct.ClosingSpeed, {
+		LauncherMaxSpeed = 110,
+		InitialImpactSpeed = 100,
+		LaunchEnergy = 100,
+		AngleFactor = direct.AngleFactor,
+	})
+	local glancingDamage = DamagePipelineService:ComputeCollisionDamage(attackerState, glancing.ClosingSpeed, {
+		LauncherMaxSpeed = 110,
+		InitialImpactSpeed = 100,
+		LaunchEnergy = 50,
+		AngleFactor = glancing.AngleFactor,
+	})
+	assertEqual(glancingDamage < directDamage, true, "Glancing damage is lower than direct impact")
+
+	local sameSpeedFullAngle = DamagePipelineService:ComputeCollisionDamage(attackerState, 50, {
+		LauncherMaxSpeed = 110,
+		InitialImpactSpeed = 100,
+		LaunchEnergy = 50,
+		AngleFactor = 1,
+	})
+	local sameSpeedGlancingAngle = DamagePipelineService:ComputeCollisionDamage(attackerState, 50, {
+		LauncherMaxSpeed = 110,
+		InitialImpactSpeed = 100,
+		LaunchEnergy = 50,
+		AngleFactor = 0.25,
+	})
+	assertNear(sameSpeedFullAngle, sameSpeedGlancingAngle, "Normal closing speed is not angle-reduced twice")
+end)
+
 runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	local titan20 = PetAbilityProgressionConfig.GetParams("Titan", 20)
 	local titan50 = PetAbilityProgressionConfig.GetParams("Titan", 50)
 	assertNear(titan20.weightMultiplier, 1.29, "Titan level-20 weight retained")
-	assertNear(titan20.hitboxMultiplier, 1.38, "Titan level-20 hitbox retained")
+	assertNear(titan20.geometryMultiplier, 1.38, "Titan level-20 geometry retained")
 	assertNear(titan50.weightMultiplier, 1.3625, "Titan level-50 weight target")
-	assertNear(titan50.hitboxMultiplier, 1.475, "Titan level-50 hitbox target")
+	assertNear(titan50.geometryMultiplier, 1.475, "Titan level-50 geometry target")
+	assertEqual(PetAbilityProgressionConfig.Abilities.Titan[20].hitboxMultiplier, nil, "Legacy Titan hitbox multiplier is removed")
+	assertNear(PetAbilityProgressionConfig.TitanGeometryGrowthPerPlayerLevel, 0.04, "Titan Player Level geometry growth")
+	assertNear(PetAbilityProgressionConfig.TitanGeometryGrowthMultiplierCap, 2, "Titan Player Level geometry growth cap")
 	assertNear(titan50.incomingKnockbackMultiplier, 0.6625, "Titan level-50 incoming knockback target")
 
 	local burn1 = PetAbilityProgressionConfig.GetParams("Burn", 1)
