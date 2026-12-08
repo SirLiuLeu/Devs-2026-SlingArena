@@ -68,13 +68,13 @@ function CollisionService:_applyDragAndBounce(dt: number)
 		return
 	end
 
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	for _, player in Players:GetPlayers() do
 		local root = playerService:GetRoot(player)
 		if not (root and playerService:IsAlive(player)) then
 			continue
 		end
 
-		local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 		if stateService and stateService.IsHuman and stateService:IsHuman(player) then
 			continue
 		end
@@ -192,50 +192,24 @@ function CollisionService:_validatePlayerReport(
 end
 
 function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
-	print(`[Server Received] attacker={playerName(player)} targetUserId={tostring(payload and payload.targetUserId)}`)
 	local launcherService = ServiceResolver.Get(self._context, "LauncherService")
-	local launchOk = false
-	local launchReason = "missing_launcher_service"
-	if launcherService and typeof(launcherService.ValidateLaunchReport) == "function" then
-		local ok, _launchState, reason = launcherService:ValidateLaunchReport(player, payload)
-		launchOk = ok
-		launchReason = reason
-	end
-	if not launchOk then
-		logValidation(false, launchReason)
+	if not (launcherService and typeof(launcherService.ValidateLaunchReport) == "function") then
+		logValidation(false, "missing_launcher_service")
 		return
 	end
+
+	local launchOk, launchState, launchReason = launcherService:ValidateLaunchReport(player, payload)
+	if not launchOk or not launchState then
+		logValidation(false, launchReason or "invalid_launch")
+		return
+	end
+
 	local validation = self:_validatePlayerReport(player, payload)
 	local defender = validation.TargetPlayer
-	local root = validation.Root
-	local targetRoot = validation.TargetPart
-	local normal = validation.Normal
-	local reportedVelocity = validation.ReportVelocity
-	if not (validation.Ok and defender and root and targetRoot) then
+	local attackerRoot = validation.Root
+	local defenderRoot = validation.TargetPart
+	if not (validation.Ok and defender and attackerRoot and defenderRoot) then
 		logValidation(false, validation.Reason or "validation_failed")
-		return
-	end
-	local damagePipelineService = ServiceResolver.Get(self._context, "DamagePipelineService")
-	if damagePipelineService and typeof(damagePipelineService.CanDamagePlayer) == "function"
-		and not damagePipelineService:CanDamagePlayer(player, defender) then
-		logValidation(false, "friendly_fire_blocked")
-		return
-	end
-	logValidation(true, "sweep_intersects_hitbox")
-	local now = os.clock()
-	local dedupeService = ServiceResolver.Get(self._context, "HitCooldownDedupe")
-	local hitKey = `{payload.launchId}:{defender.UserId}`
-	if dedupeService and not dedupeService:TryAcquire("LaunchPlayerHit", hitKey, math.max(PhysicsConfig.Launch.MaxLaunchDuration, PhysicsConfig.Collision.Cooldown), now) then
-		logValidation(false, "duplicate_launch_target")
-		return
-	end
-	local launcherService2 = ServiceResolver.Get(self._context, "LauncherService")
-	if launcherService2 and not launcherService2:RegisterLaunchDamageTarget(player, tostring(defender.UserId)) then
-		logValidation(false, "launch_target_limit_or_duplicate")
-		return
-	end
-	if launcherService2 and not launcherService2:RegisterLaunchKnockbackTarget(player, tostring(defender.UserId)) then
-		logValidation(false, "launch_knockback_target_limit_or_duplicate")
 		return
 	end
 
@@ -245,43 +219,99 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		return
 	end
 	if stateService.IsHuman and stateService:IsHuman(player) then
-		logValidation(false, "blocked_participant_state")
+		logValidation(false, "blocked_human_attacker")
 		return
 	end
 
-	local attackerVelocity = reportedVelocity.Magnitude > 0 and reportedVelocity or getHorizontalVelocity(root)
-	local defenderVelocity = getHorizontalVelocity(targetRoot)
-	local collisionResult = CombatCollision.ResolveAttackerBounce(attackerVelocity, defenderVelocity, normal)
-	local impactSpeed = math.max(collisionResult.ClosingSpeed, math.max(attackerVelocity.Magnitude, payload.observedSpeed or 0))
+	local damagePipelineService = ServiceResolver.Get(self._context, "DamagePipelineService")
+	if damagePipelineService and typeof(damagePipelineService.CanDamagePlayer) == "function"
+		and not damagePipelineService:CanDamagePlayer(player, defender) then
+		logValidation(false, "friendly_fire_blocked")
+		return
+	end
+
+	local attackerVelocity = validation.ReportVelocity.Magnitude > 0
+		and validation.ReportVelocity
+		or getHorizontalVelocity(attackerRoot)
+	local defenderVelocity = getHorizontalVelocity(defenderRoot)
+	local collisionResult = CombatCollision.ResolvePlayerCollision(attackerVelocity, defenderVelocity, validation.Normal)
+
+	-- Damage and knockback are both based on normal closing speed, not total travel speed.
+	local impactSpeed = collisionResult.ClosingSpeed
 	if impactSpeed < PhysicsConfig.Collision.RealHitMinClosingSpeed then
 		logValidation(false, "impact_speed_below_threshold")
 		return
 	end
+	logValidation(true, "sweep_intersects_hitbox")
 
-	local attackerAbsoluteSpeed = attackerVelocity.Magnitude
 	local attackerState = stateService:GetState(player)
 	local defenderState = stateService:GetState(defender)
+	if not attackerState or not defenderState then
+		logValidation(false, "missing_participant_state")
+		return
+	end
+
+	local attackerAbsoluteSpeed = attackerVelocity.Magnitude
 	local attackerWeightMultiplier = math.clamp(tonumber(player:GetAttribute("PetTitanWeightMultiplier")) or 1, 1, 1.5)
 	local defenderWeightMultiplier = math.clamp(tonumber(defender:GetAttribute("PetTitanWeightMultiplier")) or 1, 1, 1.5)
-	local attackerWeight = math.max(1, tonumber(attackerState and attackerState.Weight) or 100) * attackerWeightMultiplier
-	local defenderWeight = math.max(1, tonumber(defenderState and defenderState.Weight) or 100) * defenderWeightMultiplier
+	local attackerWeight = math.max(1, tonumber(attackerState.Weight) or 100) * attackerWeightMultiplier
+	local defenderWeight = math.max(1, tonumber(defenderState.Weight) or 100) * defenderWeightMultiplier
 	local weightFactor = math.min(1.4, attackerWeight / defenderWeight)
-	local defenderOutRaw = collisionResult.DefenderVelocity
-	local defenderOutRawSpeed = defenderOutRaw.Magnitude
+
+	local defenderOut = collisionResult.DefenderVelocity
 	local maxDefenderOutSpeed = attackerAbsoluteSpeed * PhysicsConfig.Collision.DefenderVelocityTransferScale
-	local defenderOut = if defenderOutRawSpeed <= maxDefenderOutSpeed
-		then defenderOutRaw
-		elseif maxDefenderOutSpeed <= 0
-		then Vector3.zero
-		else defenderOutRaw.Unit * maxDefenderOutSpeed
+	if defenderOut.Magnitude > maxDefenderOutSpeed then
+		defenderOut = if maxDefenderOutSpeed > 0 then defenderOut.Unit * maxDefenderOutSpeed else Vector3.zero
+	end
+
 	local outgoingKnockbackMultiplier = tonumber(player:GetAttribute("PetOutgoingKnockbackMultiplier")) or 1
 	local incomingKnockbackMultiplier = tonumber(defender:GetAttribute("PetIncomingKnockbackMultiplier")) or 1
 	defenderOut *= math.max(0, outgoingKnockbackMultiplier) * math.max(0, incomingKnockbackMultiplier) * weightFactor
-	if defenderOut.Magnitude > BalanceConfig.MaxVelocity then defenderOut = defenderOut.Unit * BalanceConfig.MaxVelocity end
-	local attackerOut = collisionResult.AttackerVelocity
-	local transferEnergy = math.max(0, attackerAbsoluteSpeed)
-	local shouldKnockback = defenderOut.Magnitude >= PhysicsConfig.Collision.KnockbackMinActivationSpeed
+	if defenderOut.Magnitude > BalanceConfig.MaxVelocity then
+		defenderOut = defenderOut.Unit * BalanceConfig.MaxVelocity
+	end
 
+	local isHumanDefender = stateService.IsHuman and stateService:IsHuman(defender)
+	local shouldKnockback = defenderOut.Magnitude >= PhysicsConfig.Collision.KnockbackMinActivationSpeed
+	local now = os.clock()
+
+	local dedupeService = ServiceResolver.Get(self._context, "HitCooldownDedupe")
+	local hitKey = `${payload.launchId}:${defender.UserId}`
+	if dedupeService and not dedupeService:TryAcquire(
+		"LaunchPlayerHit",
+		hitKey,
+		math.max(PhysicsConfig.Launch.MaxLaunchDuration, PhysicsConfig.Collision.Cooldown),
+		now
+	) then
+		logValidation(false, "duplicate_launch_target")
+		return
+	end
+
+	-- Human is a knockback-only target. It must not consume the launch's PvP damage quota.
+	if not isHumanDefender and not launcherService:RegisterLaunchDamageTarget(player, tostring(defender.UserId)) then
+		logValidation(false, "launch_damage_target_limit_or_duplicate")
+		return
+	end
+	if shouldKnockback and not launcherService:RegisterLaunchKnockbackTarget(player, tostring(defender.UserId)) then
+		logValidation(false, "launch_knockback_target_limit_or_duplicate")
+		return
+	end
+
+	if shouldKnockback then
+		stateService:ForceSetMovementState(defender, "Knockback")
+		if typeof(stateService.RecordKnockbackImpact) == "function" then
+			stateService:RecordKnockbackImpact(defender, validation.Normal, now, defenderOut.Magnitude)
+		end
+	end
+
+	local launcherMaxSpeed = math.max(PhysicsConfig.Launch.SpeedMin, tonumber(attackerState.LaunchSpeed) or 0)
+	local initialImpactSpeed = math.max(
+		impactSpeed,
+		type(launchState.initialSpeed) == "number" and launchState.initialSpeed or launcherMaxSpeed
+	)
+	local transferEnergy = impactSpeed
+
+	-- Keep only the requested comparison log for a resolved physical knockback.
 	print(string.format(
 		"[KnockbackForce] attacker=%s attackerSpeed=%.3f defender=%s transferredSpeed=%.3f",
 		player.Name,
@@ -290,18 +320,6 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		defenderOut.Magnitude
 	))
 
-	local victimOwner = targetRoot:GetNetworkOwner()
-	local victimLinearVelocity = targetRoot:FindFirstChild("LinearVelocity")
-	local victimAlignOrientation = targetRoot:FindFirstChild("AlignOrientation")
-	if shouldKnockback then
-		stateService:ForceSetMovementState(defender, "Knockback")
-		if typeof(stateService.RecordKnockbackImpact) == "function" then
-			stateService:RecordKnockbackImpact(defender, normal, now, defenderOut.Magnitude)
-		end
-	end
-
-	local launcherMaxSpeed = attackerState and attackerState.LaunchSpeed or PhysicsConfig.Launch.SpeedMin
-	print(`[PET_ATTACK_TRACE][CollisionService] collision accepted; firing hooks attacker={playerName(player)} victim={playerName(defender)} impactSpeed={impactSpeed} transferredVelocity={defenderOut.Magnitude} launchId={tostring(payload.launchId)}`)
 	local gameplayFeedbackRemote = self._context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback)
 	if gameplayFeedbackRemote and gameplayFeedbackRemote:IsA("RemoteEvent") then
 		gameplayFeedbackRemote:FireClient(defender, {
@@ -310,47 +328,51 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 				ImpactSpeed = impactSpeed,
 				AngleFactor = collisionResult.AngleFactor,
 				NormalSpeed = collisionResult.NormalSpeed,
-				ImpactNormal = normal,
+				ImpactNormal = validation.Normal,
 			},
 		})
 	end
+
 	self._context.EventBus:Fire("CollisionDetected", "Launcher", player, defender, {
 		Speed = impactSpeed,
-		ImpactNormal = normal,
+		ImpactNormal = validation.Normal,
 		AngleFactor = collisionResult.AngleFactor,
 		NormalSpeed = collisionResult.NormalSpeed,
 		TangentialSpeed = collisionResult.TangentialSpeed,
 		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
 		LauncherMaxSpeed = launcherMaxSpeed,
 	})
-	self._context.EventBus:Fire("CollisionPlayerHit", defender, player, impactSpeed, normal, {
-		SourceType = "PhysicalLauncherCollision",
-		ImpactNormal = normal,
-		ImpactSpeed = impactSpeed,
-		AngleFactor = collisionResult.AngleFactor,
-		NormalSpeed = collisionResult.NormalSpeed,
-		TangentialSpeed = collisionResult.TangentialSpeed,
-		InitialImpactSpeed = math.max(attackerAbsoluteSpeed, impactSpeed),
-		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
-		CollisionCount = 0,
-		LaunchEnergy = transferEnergy,
-		LauncherMaxSpeed = launcherMaxSpeed,
-		TransferredEnergy = transferEnergy,
-		TransferredVelocity = defenderOut.Magnitude,
-		TransferredVelocityVector = defenderOut,
-	})
+
+	if not isHumanDefender then
+		self._context.EventBus:Fire("CollisionPlayerHit", defender, player, impactSpeed, validation.Normal, {
+			SourceType = "PhysicalLauncherCollision",
+			ImpactNormal = validation.Normal,
+			ImpactSpeed = impactSpeed,
+			AngleFactor = collisionResult.AngleFactor,
+			NormalSpeed = collisionResult.NormalSpeed,
+			TangentialSpeed = collisionResult.TangentialSpeed,
+			InitialImpactSpeed = initialImpactSpeed,
+			AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
+			CollisionCount = 0,
+			LaunchEnergy = transferEnergy,
+			LauncherMaxSpeed = launcherMaxSpeed,
+			TransferredEnergy = transferEnergy,
+			TransferredVelocity = defenderOut.Magnitude,
+			TransferredVelocityVector = defenderOut,
+		})
+	end
+
 	if shouldKnockback then
 		self._context.EventBus:Fire("CollisionPlayerKnockback", defender, player, defenderOut, {
-			ImpactNormal = normal,
+			ImpactNormal = validation.Normal,
 			ImpactSpeed = impactSpeed,
-			InitialImpactSpeed = math.max(attackerAbsoluteSpeed, impactSpeed),
+			InitialImpactSpeed = initialImpactSpeed,
 			AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
 			TransferredEnergy = transferEnergy,
 			WeightFactor = weightFactor,
 			KnockbackSpeedCap = BalanceConfig.MaxVelocity,
 		})
 	end
-	print(`[Knockback Status] attacker={playerName(player)} defender={playerName(defender)} applied={tostring(shouldKnockback)} impactSpeed={impactSpeed}`)
 end
 
 function CollisionService:_bindClientCollisionReports()
