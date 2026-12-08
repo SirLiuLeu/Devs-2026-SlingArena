@@ -14,7 +14,6 @@ local ProjectTreeSpec = require(ReplicatedStorage.Shared.ProjectTreeSpec)
 local LauncherConfig = require(ReplicatedStorage.Shared.Config.LauncherConfig)
 local LauncherTextureConfig = require(ReplicatedStorage.Shared.Config.LauncherTextureConfig)
 local TeamConfig = require(ReplicatedStorage.Shared.Config.TeamConfig)
-local PetAbilityProgressionConfig = require(ReplicatedStorage.Shared.Config.PetAbilityProgressionConfig)
 local Teams = game:GetService("Teams")
 local StatusEffectVfx = require(ReplicatedStorage.Shared.Utils.StatusEffectVfx)
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
@@ -24,6 +23,15 @@ local LEGACY_EQUIPMENT_SLOT_NAMES = { "EquipmentSlot1", "EquipmentSlot2", "Equip
 local MOTION_TRAIL_SPECS = {
 	{ Name = "MotionTrail1", Attachment0 = "TrailStart_A", Attachment1 = "TrailEnd_A" },
 	{ Name = "MotionTrail2", Attachment0 = "TrailStart_B", Attachment1 = "TrailEnd_B" },
+}
+local TITAN_GEOMETRY_ATTACHMENT_NAMES = {
+	"TailAttachment",
+	"EffectHead",
+	"EffectOrigin",
+	"TrailStart_A",
+	"TrailEnd_A",
+	"TrailStart_B",
+	"TrailEnd_B",
 }
 local MOVEMENT_EFFECT_STATES = {
 	[GameStates.PlayerState.Moving] = true,
@@ -78,6 +86,7 @@ function PlayerService.new(context)
 	self._launcherToPlayer = {}
 	self._animationControllers = {}
 	self._titanConnections = {}
+	self._titanAttachmentBaseCFrames = {}
 	if not self._pawnsFolder then
 		self._pawnsFolder = Instance.new("Folder")
 		self._pawnsFolder.Name = "LauncherPawns"
@@ -365,24 +374,17 @@ local function applyTitanVisualBottomAlignment(
 	pawn: Model,
 	equipped: Model,
 	hitbox: BasePart,
-	baseHitboxSize: Vector3,
 	baseScale: number,
-	visualMultiplier: number,
-	hitboxMultiplier: number
+	geometryMultiplier: number
 )
 	local baseBottomOffset = tonumber(equipped:GetAttribute("TitanBaseVisualBottomOffset"))
 	if baseBottomOffset == nil then
 		return
 	end
 
-	-- The visual and collision Hitbox can grow at different rates. Scale each
-	-- side of the original pivot-to-bottom offset independently so the visual
-	-- does not sink when Titan enlarges the body more than its Hitbox.
-	local baseVisualBottomFromPivot = baseBottomOffset - (baseHitboxSize.Y * 0.5)
-	local visualScaleRatio = baseScale * visualMultiplier
-	local hitboxScaleRatio = baseScale * hitboxMultiplier
-	local targetOffset = baseVisualBottomFromPivot * visualScaleRatio
-		+ (baseHitboxSize.Y * 0.5 * hitboxScaleRatio)
+	-- Visual and collider now use the same geometry factor, so their original
+	-- pivot-to-bottom relationship scales uniformly.
+	local targetOffset = baseBottomOffset * baseScale * geometryMultiplier
 	local currentOffset = getVisualBottomOffset(equipped, hitbox)
 	local correction = targetOffset - currentOffset
 	if math.abs(correction) <= 0.001 then
@@ -406,19 +408,43 @@ local function applyTitanVisualBottomAlignment(
 	)
 end
 
+function PlayerService:_applyTitanAttachmentGeometryScale(pawn: Model, hitbox: BasePart, geometryMultiplier: number)
+	local baseCFrames = self._titanAttachmentBaseCFrames[pawn]
+	if not baseCFrames then
+		baseCFrames = {}
+		self._titanAttachmentBaseCFrames[pawn] = baseCFrames
+	end
+
+	for _, attachmentName in ipairs(TITAN_GEOMETRY_ATTACHMENT_NAMES) do
+		local attachment = hitbox:FindFirstChild(attachmentName)
+		if attachment and attachment:IsA("Attachment") then
+			local baseCFrame = baseCFrames[attachment]
+			if not baseCFrame then
+				baseCFrame = attachment.CFrame
+				baseCFrames[attachment] = baseCFrame
+			end
+			attachment.CFrame = CFrame.new(baseCFrame.Position * geometryMultiplier) * baseCFrame.Rotation
+		end
+	end
+end
+
 function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 	local hitbox = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true)
 	if not (hitbox and hitbox:IsA("BasePart")) then return end
+
 	local baseScale = tonumber(pawn:GetAttribute("ScaleValue")) or pawn:GetScale()
-	local visualMultiplier = math.clamp(tonumber(player:GetAttribute("PetTitanVisualMultiplier")) or 1, 1, 2)
-	local hitboxMultiplier = math.clamp(tonumber(player:GetAttribute("PetTitanHitboxMultiplier")) or 1, 1, 1.5)
+	local geometryMultiplier = math.clamp(tonumber(player:GetAttribute("PetTitanGeometryMultiplier")) or 1, 1, 3)
 	local weightMultiplier = math.clamp(tonumber(player:GetAttribute("PetTitanWeightMultiplier")) or 1, 1, 1.5)
 	local baseHitboxSize = pawn:GetAttribute("TitanBaseHitboxSize")
 	if typeof(baseHitboxSize) ~= "Vector3" then
 		baseHitboxSize = hitbox.Size / math.max(baseScale, 0.001)
 		pawn:SetAttribute("TitanBaseHitboxSize", baseHitboxSize)
 	end
-	hitbox.Size = baseHitboxSize * baseScale * hitboxMultiplier
+
+	-- The exact same effective scale drives both collision geometry and the visible Launcher.
+	hitbox.Size = baseHitboxSize * baseScale * geometryMultiplier
+	self:_applyTitanAttachmentGeometryScale(pawn, hitbox, geometryMultiplier)
+
 	local baseDensity = tonumber(pawn:GetAttribute("TitanBaseDensity"))
 	local baseFriction = tonumber(pawn:GetAttribute("TitanBaseFriction"))
 	local baseElasticity = tonumber(pawn:GetAttribute("TitanBaseElasticity"))
@@ -437,13 +463,16 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 		pawn:SetAttribute("TitanBaseFrictionWeight", baseFrictionWeight)
 		pawn:SetAttribute("TitanBaseElasticityWeight", baseElasticityWeight)
 	end
+
+	-- Preserve the configured Titan weight while compensating for geometric volume growth.
 	hitbox.CustomPhysicalProperties = PhysicalProperties.new(
-		math.max(0.01, (baseDensity or 1) * weightMultiplier / math.max(hitboxMultiplier ^ 3, 0.001)),
+		math.max(0.01, (baseDensity or 1) * weightMultiplier / math.max(geometryMultiplier ^ 3, 0.001)),
 		baseFriction or 0.3,
 		baseElasticity or 0.5,
 		baseFrictionWeight or 1,
 		baseElasticityWeight or 1
 	)
+
 	local equipped = self:_findEquippedLauncherModel(pawn)
 	if equipped then
 		local baseVisualScale = tonumber(equipped:GetAttribute("TitanBaseVisualScale"))
@@ -451,48 +480,29 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 			baseVisualScale = equipped:GetScale()
 			equipped:SetAttribute("TitanBaseVisualScale", baseVisualScale)
 		end
-		local targetScale = math.max(0.001, baseVisualScale * baseScale * visualMultiplier)
+		local targetScale = math.max(0.001, baseVisualScale * baseScale * geometryMultiplier)
 		local currentScale = equipped:GetScale()
 		if math.abs(currentScale - targetScale) > 0.001 then
 			equipped:ScaleTo(targetScale)
-			-- Avoid Titan-tagged logs for ordinary launcher rescaling when Titan is not equipped.
-			if player:GetAttribute("PetTitanVisualMultiplier") ~= nil then
-				local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
-				local playerState = stateService and stateService:GetState(player)
-				local playerLevel = math.max(1, math.floor(tonumber(playerState and playerState.Level) or 1))
-				local growthLevels = math.max(0, math.floor(tonumber(player:GetAttribute("PetTitanVisualGrowthLevels")) or 0))
+			if player:GetAttribute("PetTitanGeometryMultiplier") ~= nil then
 				print(string.format(
-					"[TITAN_VISUAL_SCALE_CHANGED] player=%s playerLevel=%d earnedLevels=%d increment=%.4f factor=%.4fx basePawnScale=%.4f baseLauncherScale=%.4f previousScale=%.4f targetScale=%.4f hitboxFactor=%.4fx weightFactor=%.4fx",
+					"[TITAN_GEOMETRY_SCALE_CHANGED] player=%s previousScale=%.4f targetScale=%.4f geometryFactor=%.4fx weightFactor=%.4fx",
 					player.Name,
-					playerLevel,
-					growthLevels,
-					PetAbilityProgressionConfig.TitanVisualGrowthPerPlayerLevel,
-					visualMultiplier,
-					baseScale,
-					baseVisualScale,
 					currentScale,
 					targetScale,
-					hitboxMultiplier,
+					geometryMultiplier,
 					weightMultiplier
 				))
 			end
 		end
-		applyTitanVisualBottomAlignment(
-			pawn,
-			equipped,
-			hitbox,
-			baseHitboxSize,
-			baseScale,
-			visualMultiplier,
-			hitboxMultiplier
-		)
+		applyTitanVisualBottomAlignment(pawn, equipped, hitbox, baseScale, geometryMultiplier)
 	end
 end
 
 function PlayerService:_bindTitanAttributes(player: Player)
 	if self._titanConnections[player] then return end
 	local connections = {}
-	for _, attributeName in ipairs({ "PetTitanWeightMultiplier", "PetTitanHitboxMultiplier", "PetTitanVisualMultiplier" }) do
+	for _, attributeName in ipairs({ "PetTitanWeightMultiplier", "PetTitanGeometryMultiplier" }) do
 		table.insert(connections, player:GetAttributeChangedSignal(attributeName):Connect(function()
 			local pawn = self:GetPawn(player)
 			if pawn then self:_applyTitanModifiers(player, pawn) end
@@ -1188,6 +1198,7 @@ function PlayerService:_destroyPawn(player)
 	if pawn then
 		self:_destroyLauncherAnimationController(pawn)
 		self._launcherToPlayer[pawn] = nil
+		self._titanAttachmentBaseCFrames[pawn] = nil
 		pawn:Destroy()
 	end
 	self._playerToLauncher[player] = nil
