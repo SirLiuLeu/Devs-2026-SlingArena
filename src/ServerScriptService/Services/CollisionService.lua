@@ -305,10 +305,9 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	end
 
 	local launcherMaxSpeed = math.max(PhysicsConfig.Launch.SpeedMin, tonumber(attackerState.LaunchSpeed) or 0)
-	local initialImpactSpeed = math.max(
-		impactSpeed,
-		type(launchState.initialSpeed) == "number" and launchState.initialSpeed or launcherMaxSpeed
-	)
+	-- The first collision's reference speed is its normal impact speed. Using
+	-- total launch speed here would re-apply the glancing-angle penalty in DamagePipeline.
+	local initialImpactSpeed = impactSpeed
 	local transferEnergy = impactSpeed
 
 	-- Keep only the requested comparison log for a resolved physical knockback.
