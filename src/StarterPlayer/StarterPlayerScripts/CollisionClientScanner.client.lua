@@ -433,22 +433,32 @@ local function reportWallHit(part: Instance, hitType: string, sweepStart: Vector
 end
 
 
+local cachedFilterCharacter: Model? = nil
+local cachedRaycastParams: RaycastParams? = nil
+local cachedOverlapParams: OverlapParams? = nil
+
 local function buildCollisionFilterParams(): (RaycastParams, OverlapParams)
 	local activeCharacter = getActiveCharacter()
-	local filterDescendants = if activeCharacter then { activeCharacter } else {}
+	if not cachedRaycastParams then
+		cachedRaycastParams = RaycastParams.new()
+		cachedRaycastParams.FilterType = Enum.RaycastFilterType.Exclude
+		cachedRaycastParams.IgnoreWater = true
+		cachedRaycastParams.RespectCanCollide = false
+	end
+	if not cachedOverlapParams then
+		cachedOverlapParams = OverlapParams.new()
+		cachedOverlapParams.FilterType = Enum.RaycastFilterType.Exclude
+		cachedOverlapParams.RespectCanCollide = false
+	end
 
-	local raycastParams = RaycastParams.new()
-	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
-	raycastParams.FilterDescendantsInstances = filterDescendants
-	raycastParams.IgnoreWater = true
-	raycastParams.RespectCanCollide = false
+	if activeCharacter ~= cachedFilterCharacter then
+		local filterDescendants = if activeCharacter then { activeCharacter } else {}
+		cachedRaycastParams.FilterDescendantsInstances = filterDescendants
+		cachedOverlapParams.FilterDescendantsInstances = filterDescendants
+		cachedFilterCharacter = activeCharacter
+	end
 
-	local overlapParams = OverlapParams.new()
-	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-	overlapParams.FilterDescendantsInstances = filterDescendants
-	overlapParams.RespectCanCollide = false
-
-	return raycastParams, overlapParams
+	return cachedRaycastParams, cachedOverlapParams
 end
 
 local function approximateOverlapNormal(castStart: Vector3, part: BasePart, fallbackDirection: Vector3): Vector3
