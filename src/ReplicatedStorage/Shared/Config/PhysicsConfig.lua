@@ -50,7 +50,7 @@ PhysicalProperties = {
 	},
 
 	Knockback = {
-		InitialStunSeconds = 0.18,
+		InitialStunSeconds = 1.0,
 		PassiveDecayPerSecond = 0.65,
 		ActiveBrakeDecayPerSecond = 3.5,
 		OpposingDotThreshold = 0,
