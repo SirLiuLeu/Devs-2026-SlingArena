@@ -15,6 +15,7 @@ local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("LauncherArenaRemotes")
 local moveRequestRemote = remotes:WaitForChild(RemoteContracts.Names.MoveRequest) :: RemoteEvent
+local stateUpdateRemote = remotes:WaitForChild(RemoteContracts.Names.StateUpdate) :: RemoteEvent
 local launcherPawns = Workspace:WaitForChild("LauncherPawns")
 
 local PLAYER_MODULE_TIMEOUT_SECONDS = 10
@@ -49,6 +50,10 @@ local actionDirections = {
 local lastSentAt = 0
 local launcherInputActive = false
 local controls: any = nil
+local nativeControlsEnabled: boolean? = nil
+local currentMovementState = GameStates.PlayerState.Idle
+local lastReportedKnockbackStunEndsAt = 0
+local knockbackControlLockEndsAt = 0
 local printedHumanAssignment = false
 local printedHumanInput = false
 local printedHumanPhysics = false
@@ -81,6 +86,9 @@ local function getPlayerControls(): any
 end
 
 local function setNativeControlsEnabled(enabled: boolean)
+	if nativeControlsEnabled == enabled then
+		return
+	end
 	local playerControls = getPlayerControls()
 	if not playerControls then
 		return
@@ -91,6 +99,7 @@ local function setNativeControlsEnabled(enabled: boolean)
 	else
 		playerControls:Disable()
 	end
+	nativeControlsEnabled = enabled
 end
 
 
@@ -118,6 +127,17 @@ end
 
 local function isLauncherMode(): boolean
 	return PlayerModeState.IsLauncherMode(player, nil)
+end
+
+local function isKnockbackControlLocked(): boolean
+	return os.clock() < knockbackControlLockEndsAt
+end
+
+local function syncNativeControls()
+	-- Launcher controls are custom; Human uses Roblox's native PlayerModule.
+	-- The native controller must remain disabled while either Launcher mode or
+	-- the shared initial Knockback stun is active.
+	setNativeControlsEnabled(not isLauncherMode() and not isKnockbackControlLocked())
 end
 
 local function resetLauncherInput()
@@ -178,6 +198,9 @@ local function onLauncherAction(actionName: string, state: Enum.UserInputState):
 	if not launcherInputActive then
 		return Enum.ContextActionResult.Pass
 	end
+	if isKnockbackControlLocked() then
+		return Enum.ContextActionResult.Sink
+	end
 
 	local directionName = actionDirections[actionName]
 	if directionName then
@@ -213,7 +236,7 @@ end
 
 local function deactivateLauncherInput()
 	if not launcherInputActive then
-		setNativeControlsEnabled(true)
+		syncNativeControls()
 		setHumanoidAutoRotateEnabled(true)
 		return
 	end
@@ -221,7 +244,7 @@ local function deactivateLauncherInput()
 	unbindLauncherActions()
 	resetLauncherInput()
 	player:SetAttribute("CameraRotateHeld", false)
-	setNativeControlsEnabled(true)
+	syncNativeControls()
 	setHumanoidAutoRotateEnabled(true)
 end
 
@@ -234,6 +257,7 @@ local function syncInputMode()
 	else
 		deactivateLauncherInput()
 	end
+	syncNativeControls()
 end
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -244,7 +268,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then
 		return
 	end
-	if launcherInputActive and keyboardState[input.KeyCode] ~= nil then
+	if launcherInputActive and not isKnockbackControlLocked() and keyboardState[input.KeyCode] ~= nil then
 		keyboardState[input.KeyCode] = true
 	end
 end)
@@ -273,16 +297,59 @@ player.CharacterAdded:Connect(function()
 	task.defer(syncInputMode)
 end)
 
+stateUpdateRemote.OnClientEvent:Connect(function(state)
+	if type(state) ~= "table" then
+		return
+	end
+
+	local previousMovementState = currentMovementState
+	local nextMovementState = state.MovementState
+	if type(nextMovementState) == "string" then
+		currentMovementState = nextMovementState
+	end
+
+	if currentMovementState == GameStates.PlayerState.Knockback then
+		local serverStunEndsAt = tonumber(state.KnockbackStunEndsAt) or 0
+		if previousMovementState ~= GameStates.PlayerState.Knockback
+			or serverStunEndsAt > lastReportedKnockbackStunEndsAt then
+			knockbackControlLockEndsAt = math.max(
+				knockbackControlLockEndsAt,
+				os.clock() + PhysicsConfig.Knockback.InitialStunSeconds
+			)
+			resetLauncherInput()
+		end
+		lastReportedKnockbackStunEndsAt = math.max(lastReportedKnockbackStunEndsAt, serverStunEndsAt)
+	else
+		lastReportedKnockbackStunEndsAt = 0
+	end
+
+	syncNativeControls()
+end)
+
 PlayerModeState.BindSettled(player, function()
 	syncInputMode()
 end)
 
 RunService.RenderStepped:Connect(function()
+	local now = os.clock()
 	if not launcherInputActive then
+		if knockbackControlLockEndsAt > 0 and now >= knockbackControlLockEndsAt then
+			knockbackControlLockEndsAt = 0
+			syncNativeControls()
+		end
 		return
 	end
 
-	local now = os.clock()
+	if isKnockbackControlLocked() then
+		-- Clear any previously held server movement intent while the initial stun
+		-- is active. Inputs pressed during the lock are ignored until it expires.
+		if now - lastSentAt >= PhysicsConfig.Movement.MoveSendInterval then
+			moveRequestRemote:FireServer(Vector3.zero)
+			lastSentAt = now
+		end
+		return
+	end
+
 	if now - lastSentAt < PhysicsConfig.Movement.MoveSendInterval then
 		return
 	end
