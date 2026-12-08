@@ -517,22 +517,30 @@ end
 local MAX_GROUND_CAST_SKIPS = 8
 
 local function sphereCastSkippingGround(castStart: Vector3, radius: number, castVector: Vector3, raycastParams: RaycastParams): RaycastResult?
-	local excludedInstances = table.clone(raycastParams.FilterDescendantsInstances)
+	-- The cached params always retain the active-character filter. Ground parts
+	-- are added only for this sweep and must not leak into the next RenderStepped.
+	local baseExcludedInstances = raycastParams.FilterDescendantsInstances
+	local excludedInstances = table.clone(baseExcludedInstances)
 	local excludedSet: { [Instance]: boolean } = {}
 	for _, instance in ipairs(excludedInstances) do
 		excludedSet[instance] = true
+	end
+
+	local function finish(result: RaycastResult?): RaycastResult?
+		raycastParams.FilterDescendantsInstances = baseExcludedInstances
+		return result
 	end
 
 	for _ = 1, MAX_GROUND_CAST_SKIPS do
 		raycastParams.FilterDescendantsInstances = excludedInstances
 		local result = workspace:Spherecast(castStart, radius, castVector, raycastParams)
 		if not result then
-			return nil
+			return finish(nil)
 		end
 
 		local collisionType, taggedInstance = CollisionClassifier.GetType(result.Instance)
 		if collisionType ~= "Ground" then
-			return result
+			return finish(result)
 		end
 
 		-- Exclude the tagged Ground Model/Part and repeat the same sweep so the
@@ -544,7 +552,7 @@ local function sphereCastSkippingGround(castStart: Vector3, radius: number, cast
 		if excludedSet[ignoreInstance] then
 			ignoreInstance = result.Instance
 			if excludedSet[ignoreInstance] then
-				return nil
+				return finish(nil)
 			end
 		end
 
@@ -552,9 +560,8 @@ local function sphereCastSkippingGround(castStart: Vector3, radius: number, cast
 		table.insert(excludedInstances, ignoreInstance)
 	end
 
-	return nil
+	return finish(nil)
 end
-
 local function sphereCastLaunching(root: BasePart, dt: number, previousPosition: Vector3?)
     local currentPos = root.Position
     local castStart = previousPosition or currentPos
