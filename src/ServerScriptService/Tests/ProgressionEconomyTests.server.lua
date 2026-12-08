@@ -18,6 +18,7 @@ local PetDisplayFormatter = require(ReplicatedStorage.Shared.Utils.PetDisplayFor
 local DamagePipelineService = require(script.Parent.Parent.Services.DamagePipelineService)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local VelocityDecay = require(ReplicatedStorage.Shared.Utils.VelocityDecay)
+local TitanAbility = require(script.Parent.Parent.Services.PetAbilityService.PetAbilities.Titan)
 local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local FoodConfig = require(script.Parent.Parent.Config.FoodConfig)
@@ -401,6 +402,37 @@ runTest("Collision_Uses_Normal_Closing_Speed_And_Single_Angle_Projection", funct
 		AngleFactor = 0.25,
 	})
 	assertNear(sameSpeedFullAngle, sameSpeedGlancingAngle, "Normal closing speed is not angle-reduced twice")
+end)
+
+runTest("Titan_Visual_And_Hitbox_Share_One_Geometry_Multiplier", function()
+	local attributes: { [string]: any } = {}
+	local mockPlayer: any = { Name = "TitanGeometryTest" }
+	function mockPlayer:GetAttribute(attributeName: string): any
+		return attributes[attributeName]
+	end
+	function mockPlayer:SetAttribute(attributeName: string, value: any)
+		attributes[attributeName] = value
+	end
+
+	local context = {
+		player = mockPlayer,
+		progression = {
+			abilityParams = {
+				weightMultiplier = 1.3625,
+				geometryMultiplier = 1.475,
+				incomingKnockbackMultiplier = 0.6625,
+				outgoingKnockbackMultiplier = 1.3375,
+			},
+		},
+	}
+	TitanAbility.OnInit(context)
+	assertNear(attributes.PetTitanGeometryMultiplier, 1.475, "Pet-level geometry multiplier is published")
+	TitanAbility.OnLevelUp(context, 10)
+	assertNear(attributes.PetTitanGeometryMultiplier, 1.475 * 1.04, "Player Level growth multiplies shared geometry")
+	TitanAbility.OnRoundReset(context)
+	assertNear(attributes.PetTitanGeometryMultiplier, 1.475, "Round reset preserves pet-level geometry and clears earned growth")
+	TitanAbility.OnDestroy(context)
+	assertEqual(attributes.PetTitanGeometryMultiplier, nil, "Titan cleanup clears unified geometry attribute")
 end)
 
 runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
