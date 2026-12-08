@@ -37,12 +37,11 @@ local function getBoxAxes(boxCFrame: CFrame): { Vector3 }
 	return { boxCFrame.RightVector, boxCFrame.UpVector, boxCFrame.LookVector }
 end
 
-local function projectBoxRadius(boxCFrame: CFrame, boxSize: Vector3, axis: Vector3): number
+local function projectBoxRadius(boxAxes: { Vector3 }, boxSize: Vector3, axis: Vector3): number
 	local halfSize = boxSize * 0.5
-	local axes = getBoxAxes(boxCFrame)
-	return halfSize.X * math.abs(axes[1]:Dot(axis))
-		+ halfSize.Y * math.abs(axes[2]:Dot(axis))
-		+ halfSize.Z * math.abs(axes[3]:Dot(axis))
+	return halfSize.X * math.abs(boxAxes[1]:Dot(axis))
+		+ halfSize.Y * math.abs(boxAxes[2]:Dot(axis))
+		+ halfSize.Z * math.abs(boxAxes[3]:Dot(axis))
 end
 
 function CombatCollision.IntersectsOrientedBoxes(
@@ -63,8 +62,8 @@ function CombatCollision.IntersectsOrientedBoxes(
 			return true
 		end
 		local unitAxis = axis / magnitude
-		local firstRadius = projectBoxRadius(firstCFrame, firstSize, unitAxis)
-		local secondRadius = projectBoxRadius(secondCFrame, secondSize, unitAxis)
+		local firstRadius = projectBoxRadius(firstAxes, firstSize, unitAxis)
+		local secondRadius = projectBoxRadius(secondAxes, secondSize, unitAxis)
 		return math.abs(offset:Dot(unitAxis)) <= firstRadius + secondRadius + extraPadding
 	end
 
