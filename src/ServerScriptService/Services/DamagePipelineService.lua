@@ -115,7 +115,7 @@ local function getDamageBoostMultiplier(playerStateService: any, attacker: Playe
 end
 
 local function isHumanDamageAllowed(sourceType: string?): boolean
-	return sourceType == "Environment" or sourceType == "PhysicalLauncherCollision" or sourceType == "Trap" or sourceType == "SafeZone" or sourceType == "Bomb"
+	return sourceType == "Environment" or sourceType == "Trap" or sourceType == "SafeZone" or sourceType == "Bomb"
 end
 
 local function isCombatDamageAllowed(context: Context): boolean
