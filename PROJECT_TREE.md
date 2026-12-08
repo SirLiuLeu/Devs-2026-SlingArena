@@ -844,7 +844,7 @@ Notes:
 ## Audio collision SFX update (2026-10-29)
 
 - `CollisionClientScanner.client.lua` plays `SFX_Wall_Hit` locally when a launch spherecast detects explicitly tagged wall geometry. A contact episode plays once; the scanner rearms after 0.12 seconds without detecting a tagged Wall. No server report or validation is involved in this cosmetic cue. `CollisionClassifier.lua` resolves the closest collision tag on the hit Instance or its ancestors, with a child tag overriding a Model-level tag. Ground is skipped during spherecast scanning so it cannot hide a Wall ahead; Food, Lava, Trap, and unclassified parts remain silent. Existing server arena-boundary bounce is a separate audio path.
-- `TrapService` checks oriented Root bounds against the full 3D Lava hitbox and sweeps previous-to-current Root movement to catch fast crossings. The server scans every 0.05 seconds; Lava only applies contact-ramp damage and no longer adds Burn/Slow flags or status VFX.
+- `TrapService` uses exact OBB/SAT intersection between the Root and the full 3D Lava hitbox, plus a sweep expanded by the Root's projected extents (not its diagonal radius). Detection tolerance is 0.15 studs, contact-exit grace is 0.12 seconds, and scans run every 0.05 seconds. Lava only applies contact-ramp damage and no longer adds Burn/Slow flags or status VFX.
 - HP-based Food collision damage uses validated `ClosingSpeed` along the collision normal, not full horizontal travel speed.
 
 

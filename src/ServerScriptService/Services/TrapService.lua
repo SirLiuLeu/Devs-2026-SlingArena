@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local TrapConfig = require(ReplicatedStorage.Shared.Config.TrapConfig)
+local CombatCollision = require(ReplicatedStorage.Shared.Utils.CombatCollision)
 local ServiceResolver = require(script.Parent.Infrastructure.ServiceResolver)
 local TrapService = {}
 TrapService.__index = TrapService
@@ -61,52 +62,36 @@ local function getTrapInfo(trapPart: BasePart): (string?, any?, Model?)
 	return nil, nil, nil
 end
 
-local function segmentIntersectsAabb(startPoint: Vector3, endPoint: Vector3, halfSize: Vector3): boolean
-	local minimumT = 0
-	local maximumT = 1
-	local function clipAxis(origin: number, delta: number, extent: number): boolean
-		if math.abs(delta) < 1e-6 then
-			return origin >= -extent and origin <= extent
-		end
-		local inverseDelta = 1 / delta
-		local firstT = (-extent - origin) * inverseDelta
-		local secondT = (extent - origin) * inverseDelta
-		if firstT > secondT then firstT, secondT = secondT, firstT end
-		minimumT = math.max(minimumT, firstT)
-		maximumT = math.min(maximumT, secondT)
-		return minimumT <= maximumT
+local function isRootInTrapRange(
+	root: BasePart,
+	trapPart: BasePart,
+	trapConfig: any,
+	previousRootCFrame: CFrame?
+): boolean
+	local padding = math.max(0, tonumber(trapConfig.DetectionPadding) or 0.15)
+	if CombatCollision.IntersectsOrientedBoxes(
+		root.CFrame,
+		root.Size,
+		trapPart.CFrame,
+		trapPart.Size,
+		padding
+	) then
+		return true
 	end
-	return clipAxis(startPoint.X, endPoint.X - startPoint.X, halfSize.X)
-		and clipAxis(startPoint.Y, endPoint.Y - startPoint.Y, halfSize.Y)
-		and clipAxis(startPoint.Z, endPoint.Z - startPoint.Z, halfSize.Z)
-end
 
-local function isRootInTrapRange(root: BasePart, trapPart: BasePart, trapConfig: any, previousRootPosition: Vector3?): boolean
-	local padding = math.max(0, tonumber(trapConfig.DetectionPadding) or 1)
-	local trapHalfSize = trapPart.Size * 0.5 + Vector3.new(padding, padding, padding)
-	local rootHalfSize = root.Size * 0.5
-	local minimum = Vector3.new(math.huge, math.huge, math.huge)
-	local maximum = Vector3.new(-math.huge, -math.huge, -math.huge)
-	for xSign = -1, 1, 2 do
-		for ySign = -1, 1, 2 do
-			for zSign = -1, 1, 2 do
-				local rootCorner = root.CFrame:PointToWorldSpace(Vector3.new(xSign * rootHalfSize.X, ySign * rootHalfSize.Y, zSign * rootHalfSize.Z))
-				local localCorner = trapPart.CFrame:PointToObjectSpace(rootCorner)
-				minimum = Vector3.new(math.min(minimum.X, localCorner.X), math.min(minimum.Y, localCorner.Y), math.min(minimum.Z, localCorner.Z))
-				maximum = Vector3.new(math.max(maximum.X, localCorner.X), math.max(maximum.Y, localCorner.Y), math.max(maximum.Z, localCorner.Z))
-			end
-		end
+	if not previousRootCFrame then
+		return false
 	end
-	local overlaps = minimum.X <= trapHalfSize.X and maximum.X >= -trapHalfSize.X
-		and minimum.Y <= trapHalfSize.Y and maximum.Y >= -trapHalfSize.Y
-		and minimum.Z <= trapHalfSize.Z and maximum.Z >= -trapHalfSize.Z
-	if overlaps then return true end
-	if not previousRootPosition then return false end
-	local sweepRadius = root.Size.Magnitude * 0.5 + padding
-	local sweepHalfSize = trapPart.Size * 0.5 + Vector3.new(sweepRadius, sweepRadius, sweepRadius)
-	local sweepStart = trapPart.CFrame:PointToObjectSpace(previousRootPosition)
-	local sweepEnd = trapPart.CFrame:PointToObjectSpace(root.Position)
-	return segmentIntersectsAabb(sweepStart, sweepEnd, sweepHalfSize)
+
+	return CombatCollision.SweptBoxIntersectsOrientedBox(
+		previousRootCFrame.Position,
+		root.Position,
+		root.CFrame,
+		root.Size,
+		trapPart.CFrame,
+		trapPart.Size,
+		padding
+	)
 end
 
 local function getTrapSourceId(sourceRoot: Model, trapType: string): string
@@ -128,7 +113,7 @@ function TrapService.new(context)
 	self._contactCounts = {} :: { [string]: number }
 	self._activeTrapParts = {} :: { BasePart }
 	self._contactTrapParts = {} :: { [string]: BasePart }
-	self._lastRootPositions = {} :: { [Player]: { Root: BasePart, Position: Vector3 } }
+	self._lastRootPositions = {} :: { [Player]: { Root: BasePart, CFrame: CFrame } }
 	self._scanAccumulator = 0
 	return self
 end
@@ -283,7 +268,7 @@ function TrapService:_scanTrapContacts(dt: number)
 		end
 
 		local previousRootState = self._lastRootPositions[player]
-		local previousRootPosition = if previousRootState and previousRootState.Root == root then previousRootState.Position else nil
+		local previousRootCFrame = if previousRootState and previousRootState.Root == root then previousRootState.CFrame else nil
 
 		for _, trapPart in ipairs(self._activeTrapParts) do
 			if not trapPart.Parent then
@@ -293,7 +278,7 @@ function TrapService:_scanTrapContacts(dt: number)
 			if not (trapType and trapConfig and sourceRoot) then
 				continue
 			end
-			if isRootInTrapRange(root, trapPart, trapConfig, previousRootPosition) then
+			if isRootInTrapRange(root, trapPart, trapConfig, previousRootCFrame) then
 				local contactKey = self:_getContactKey(player, trapType, sourceRoot)
 				observedContacts[contactKey] = true
 				self._contactMissedAt[contactKey] = nil
@@ -303,7 +288,7 @@ function TrapService:_scanTrapContacts(dt: number)
 				end
 			end
 		end
-		self._lastRootPositions[player] = { Root = root, Position = root.Position }
+		self._lastRootPositions[player] = { Root = root, CFrame = root.CFrame }
 	end
 
 	local now = os.clock()

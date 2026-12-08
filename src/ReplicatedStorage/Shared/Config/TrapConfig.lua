@@ -8,8 +8,8 @@ return {
 			DamageInterval = 0.3,
 			DamagePerStack = 100,
 			MaxDamagePerTick = 2000,
-			ContactExitGraceDuration = 0.45,
-			DetectionPadding = 1,
+			ContactExitGraceDuration = 0.12,
+			DetectionPadding = 0.15,
 		},
 	},
 }

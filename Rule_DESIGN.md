@@ -288,7 +288,7 @@ Only **LavaTrap** is supported by the current runtime. `TrapService` detects con
 
 | Trap | Behavior | Details |
 |---|---|---|
-| LavaTrap | Contact-ramp damage | First tick deals 100 damage; each 0.3s contact interval adds 100 damage, capped at 2,000 per tick and held at that cap for every later tick. The server checks full 3D Root bounds and sweeps the previous-to-current Root path every 0.05s; contact must remain absent for 0.45s before the ramp stops and resets. Detection padding is 1 stud. Lava applies damage only: no Burn flag/VFX, Slow, or popup. |
+| LavaTrap | Contact-ramp damage | First tick deals 100 damage; each 0.3s contact interval adds 100 damage, capped at 2,000 per tick and held at that cap for every later tick. The server checks exact oriented-box intersection and sweeps the previous-to-current Root path every 0.05s using projected Root extents. Detection tolerance is 0.15 studs; contact must remain absent for 0.12s before the ramp stops and resets. Lava applies damage only: no Burn flag/VFX, Slow, or popup. |
 
 `LavaTextureAnimator.client.lua` moves the `LavaTexture` offsets locally and slowly, without server-side texture replication.
 ---

@@ -24,6 +24,7 @@ local TitanAbility = require(script.Parent.Parent.Services.PetAbilityService.Pet
 local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local FoodConfig = require(script.Parent.Parent.Config.FoodConfig)
+local TrapConfig = require(ReplicatedStorage.Shared.Config.TrapConfig)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.QuestConfig)
 local PlayerDataService = require(script.Parent.Parent.Services.PlayerDataService)
 local MockProvider = require(script.Parent.Parent.Services.DataProviders.MockProvider)
@@ -383,6 +384,61 @@ runTest("Food_ClosingSpeed_Uses_Only_Normal_ImpactVelocity", function()
 	assertNear(direct, 100, "Food direct collision uses full normal speed")
 	assertNear(glancing, 50, "Food glancing collision uses normal projection")
 	assertNear(tangent, 0, "Food tangential movement contributes no impact speed")
+end)
+
+runTest("LavaContact_Uses_ExactOrientedBounds_AndTightSweep", function()
+	local identity = CFrame.new()
+	local unitBox = Vector3.new(2, 2, 2)
+	local smallBox = Vector3.new(0.2, 0.2, 0.2)
+
+	assertEqual(CombatCollision.IntersectsOrientedBoxes(
+		identity,
+		unitBox,
+		CFrame.new(1.9, 0, 0),
+		unitBox,
+		0.15
+	), true, "Lava contact includes actual box overlap with small tolerance")
+
+	assertEqual(CombatCollision.IntersectsOrientedBoxes(
+		identity,
+		unitBox,
+		CFrame.new(2.3, 0, 0),
+		unitBox,
+		0.15
+	), false, "Lava contact rejects boxes outside the configured tolerance")
+
+	local rotatedBox = CFrame.Angles(0, math.rad(45), 0)
+	local outsideRotatedCorner = CFrame.new(1.35, 0, 1.35)
+	assertEqual(CombatCollision.IntersectsOrientedBoxes(
+		rotatedBox,
+		unitBox,
+		outsideRotatedCorner,
+		smallBox,
+		0
+	), false, "Lava contact rejects the empty corner of a rotated box")
+
+	assertEqual(CombatCollision.SweptBoxIntersectsOrientedBox(
+		Vector3.new(-4, 0, 0),
+		Vector3.new(4, 0, 0),
+		identity,
+		Vector3.one,
+		identity,
+		unitBox,
+		0.15
+	), true, "Lava sweep catches a real fast crossing")
+
+	assertEqual(CombatCollision.SweptBoxIntersectsOrientedBox(
+		Vector3.new(-4, 2, 0),
+		Vector3.new(4, 2, 0),
+		identity,
+		Vector3.one,
+		identity,
+		unitBox,
+		0.15
+	), false, "Lava sweep rejects a path above the hitbox")
+
+	assertNear(TrapConfig.Types.LavaTrap.DetectionPadding, 0.15, "Lava detection tolerance is tight")
+	assertNear(TrapConfig.Types.LavaTrap.ContactExitGraceDuration, 0.12, "Lava contact exit grace is short")
 end)
 
 runTest("Collision_Uses_Normal_Closing_Speed_And_Single_Angle_Projection", function()
