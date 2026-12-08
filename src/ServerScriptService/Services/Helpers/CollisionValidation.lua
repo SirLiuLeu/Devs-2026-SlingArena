@@ -88,7 +88,9 @@ function CollisionValidation.ValidateAttackerTarget(context: Context, attacker: 
 	if targetPart.Position.Y < minSweepY or targetPart.Position.Y > maxSweepY then
 		return fail("sweep_y_tolerance_failure", { targetY = targetPart.Position.Y, minSweepY = minSweepY, maxSweepY = maxSweepY })
 	end
-	local normal = if typeof(payload.surfaceNormal) == "Vector3" then CombatCollision.SafeUnit(payload.surfaceNormal, root.Position - targetPart.Position) else CombatCollision.ResolvePlanarNormal(root.Position, targetPart.Position, reportVelocity)
+	-- Reconstruct the collision normal from the validated server-side root positions.
+	-- The client surfaceNormal is useful for local prediction, but is not authoritative.
+	local normal = CombatCollision.ResolvePlanarNormal(root.Position, targetPart.Position, reportVelocity)
 	if reportVelocity.Magnitude > PhysicsConfig.Movement.InputDeadzone and reportVelocity:Dot(normal) < 0 then
 		normal = -normal
 	end
