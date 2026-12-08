@@ -139,7 +139,9 @@ function VelocityDecay.ResolvePlayerCollision(
 		0,
 		2
 	)
-	local transferSpeed = math.clamp(closingSpeed * defenderTransferScale * angleScale, 0, maxSpeed)
+	-- ClosingSpeed is already the velocity projected onto the collision normal.
+	-- Applying AngleFactor again here would double-penalize glancing impacts.
+	local transferSpeed = math.clamp(closingSpeed * defenderTransferScale, 0, maxSpeed)
 
 	local normalRetention = math.clamp(
 		(params and params.AttackerNormalVelocityRetention) or PhysicsConfig.Collision.AttackerNormalVelocityRetention,
