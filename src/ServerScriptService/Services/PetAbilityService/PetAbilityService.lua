@@ -117,14 +117,13 @@ function PetAbilityService:Init()
 				if equippedInstanceId == instanceId then
 					local oldEffect = self._activeEffects[player] and self._activeEffects[player][instanceId]
 					if oldEffect and oldEffect.context.definition and oldEffect.context.definition.abilityId == "Titan" then
-						-- Refresh Titan's pet-level stats in place so the player-level visual factor
-						-- survives upgrades without clearing/reapplying scale attributes.
+						-- Refresh Titan's pet-level stats in place while retaining Player Level growth.
 						local context = oldEffect.context
 						context.ownedInstance = ownedInstance
 						context.progression = PetProgression.Resolve(ownedInstance)
-						context.preservedTitanVisualGrowth = {
-							multiplier = tonumber(context._visualMultiplier) or 1,
-							levels = math.max(0, math.floor(tonumber(context._visualGrowthLevels) or 0)),
+						context.preservedTitanGeometryGrowth = {
+							multiplier = tonumber(context._earnedGeometryMultiplier) or 1,
+							levels = math.max(0, math.floor(tonumber(context._geometryGrowthLevels) or 0)),
 						}
 						if typeof(oldEffect.module.OnInit) == "function" then oldEffect.module.OnInit(context) end
 					else
