@@ -404,8 +404,8 @@ function PlayerStateService:SetActivePlayerMode(player: Player, modeName: string
 	state.KnockbackStunEndsAt = 0
 	state.KnockbackInitialSpeed = 0
 	state.KnockbackMaxEndsAt = 0
-state.KnockbackAllowActiveBrake = true
-state.KnockbackLockControlsUntilExit = false
+	state.KnockbackAllowActiveBrake = true
+	state.KnockbackLockControlsUntilExit = false
 	if forced == true and modeName == GameStates.PlayerMode.Human then
 		state.ForcedHuman = true
 	end
@@ -833,8 +833,8 @@ function PlayerStateService:ResetForNewRound(player: Player)
 	state.KnockbackStunEndsAt = 0
 	state.KnockbackInitialSpeed = 0
 	state.KnockbackMaxEndsAt = 0
-state.KnockbackAllowActiveBrake = true
-state.KnockbackLockControlsUntilExit = false
+	state.KnockbackAllowActiveBrake = true
+	state.KnockbackLockControlsUntilExit = false
 	state.DeathCountThisMatch = 0
 	state.RespawnCountThisMatch = 0
 	state.ForcedHuman = false
@@ -864,8 +864,8 @@ function PlayerStateService:ResetForRespawn(player: Player)
 	state.KnockbackStunEndsAt = 0
 	state.KnockbackInitialSpeed = 0
 	state.KnockbackMaxEndsAt = 0
-state.KnockbackAllowActiveBrake = true
-state.KnockbackLockControlsUntilExit = false
+	state.KnockbackAllowActiveBrake = true
+	state.KnockbackLockControlsUntilExit = false
 	local flagService = getFlagService(self._context)
 	state.ActiveFlags = if flagService then flagService:ResetPlayer(player) else {}
 	self._launcherRuntime[player] = {}
@@ -972,8 +972,8 @@ function PlayerStateService:_applyMovementState(player: Player, state: PlayerSta
 		state.KnockbackHitTimestamp = 0
 		state.KnockbackInitialSpeed = 0
 		state.KnockbackMaxEndsAt = 0
-state.KnockbackAllowActiveBrake = true
-state.KnockbackLockControlsUntilExit = false
+		state.KnockbackAllowActiveBrake = true
+		state.KnockbackLockControlsUntilExit = false
 	end
 	self:PublishState(player)
 end
