@@ -327,9 +327,9 @@ Verified legal transitions (`MovementStateTransitions`):
 * `Moving → {Idle, Charging, Knockback, Dead, Human}`
 * `Charging → {Launching, Idle, Knockback, Dead, Human}`
 * `Launching → {Idle, Knockback, Dead, Human}`
-* `Human → {Idle, Dead}` — a Human-mode player can only return to `Idle` (going Launcher) or die conceptually, they cannot Charge/Launch directly from Human.
+* `Human → {Idle, Dead}` for normal player-initiated transitions — a Human-mode player cannot Charge/Launch directly from Human. The server may force `Human → Knockback` for eligible Bomb or Launcher impacts; the only normal exit from that forced Knockback is server-side `ForceSetMovementState(..., Human)` after stop evidence or timeout.
 * `Dead → {Idle, Human}`
-* `Knockback → {}` — a player cannot self-exit Knockback; only a server-side `ForceSetMovementState` (verified stop/timeout) can end it.
+* `Knockback → {}` — a player cannot self-exit Knockback; only a server-side `ForceSetMovementState` (verified stop/timeout) can end it. For Human victims, the server restores `Human`; for Launcher victims, it restores `Idle`.
 
 `Human` sits alongside the combat states as a distinct `MovementState` value (not merely a `PlayerMode` label) — when `ActivePlayerMode = Human`, `MovementState` is also forced to `Human`.
 
