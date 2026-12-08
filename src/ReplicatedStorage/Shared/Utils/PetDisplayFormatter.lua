@@ -56,7 +56,7 @@ local function getDescriptionValues(definition: any, progression: any): { [strin
 		healingReceivedBonus = math.max(0, (tonumber(abilityParams.healingReceivedMultiplier) or 1) - 1),
 		cooldown = tonumber(abilityParams.cooldown) or tonumber(effectParams.cooldown) or 0,
 		weight = tonumber(abilityParams.weightMultiplier) or 1,
-		hitbox = tonumber(abilityParams.hitboxMultiplier) or 1,
+		hitbox = tonumber(abilityParams.geometryMultiplier) or 1,
 		outgoingKnockbackBonus = math.max(0, (tonumber(abilityParams.outgoingKnockbackMultiplier) or 1) - 1),
 		incomingKnockbackReduction = math.max(0, 1 - (tonumber(abilityParams.incomingKnockbackMultiplier) or 1)),
 		duration = tonumber(abilityParams.collisionExtraDuration) or tonumber(combatEffect.collisionExtraDuration) or 0,
