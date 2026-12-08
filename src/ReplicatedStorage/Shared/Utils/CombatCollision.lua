@@ -34,6 +34,11 @@ function CombatCollision.ResolvePlayerCollision(attackerVelocity: Vector3, targe
 	})
 end
 
+-- Backward-compatible name retained for FoodService and existing call sites.
+function CombatCollision.ResolveAttackerBounce(attackerVelocity: Vector3, targetVelocity: Vector3, impactNormal: Vector3): BounceResult
+	return CombatCollision.ResolvePlayerCollision(attackerVelocity, targetVelocity, impactNormal)
+end
+
 function CombatCollision.ResolvePlanarNormal(attackerPosition: Vector3, targetPosition: Vector3, attackerVelocity: Vector3): Vector3
 	local towardAttacker = attackerPosition - targetPosition
 	local fallback = -CombatCollision.FlattenXZ(attackerVelocity)
