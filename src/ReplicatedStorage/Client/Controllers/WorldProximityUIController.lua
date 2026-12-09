@@ -40,7 +40,7 @@ function WorldProximityUIController:Start()
 	-- Heartbeat + PawnLocator makes this independent of HumanoidRootPart and .Touched hitboxes.
 	self._connection = RunService.Heartbeat:Connect(function()
 		local pawn = PawnLocator.GetLocalPawn()
-		local root = pawn and PawnLocator.GetRootPart(pawn)
+		local root = pawn and PawnLocator.GetHitboxPart(pawn)
 		if not root then return end
 
 		if self._shop then

@@ -71,7 +71,10 @@ function CollisionService:_applyDragAndBounce(dt: number)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	for _, player in Players:GetPlayers() do
 		local root = playerService:GetRoot(player)
-		if not (root and playerService:IsAlive(player)) then
+		local hitbox = if typeof(playerService.GetHitbox) == "function"
+			then (playerService:GetHitbox(player) or root)
+			else root
+		if not (root and hitbox and playerService:IsAlive(player)) then
 			continue
 		end
 
@@ -88,7 +91,7 @@ function CollisionService:_applyDragAndBounce(dt: number)
 		end
 
 		local velocity = root.AssemblyLinearVelocity
-		local pos = root.Position
+		local pos = hitbox.Position
 		local arenaLimit = PhysicsConfig.World.MaxArenaRadius - PhysicsConfig.World.ArenaWallPadding
 		local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
 
@@ -121,7 +124,7 @@ function CollisionService:_applyDragAndBounce(dt: number)
 				local soundCooldown = math.max(0.05, tonumber(PhysicsConfig.World.WallCollisionCooldown) or 0.2)
 				if not isLaunching and now - (self._lastWallSfxAt[player] or 0) >= soundCooldown then
 					self._lastWallSfxAt[player] = now
-					SoundManager.Play("SFX_Wall_Hit", root.Position)
+					SoundManager.Play("SFX_Wall_Hit", hitbox.Position)
 				end
 				self._context.EventBus:Fire("CollisionDetected", "Wall", player, nil,
 					{ Speed = horizontal.Magnitude })

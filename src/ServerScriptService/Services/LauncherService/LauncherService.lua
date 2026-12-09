@@ -264,11 +264,11 @@ function LauncherService:_resolvePawnAndRoot(player: Player): (Model?, BasePart?
 		player.Character = pawn
 	end
 
-	local root = pawn:FindFirstChild("PhysicsRoot", true)
+	local root = pawn:FindFirstChild("PhysicsRoot") or pawn:FindFirstChild("PhysicsRoot", true)
 	if not (root and root:IsA("BasePart")) then
 		-- Match PlayerService's legacy fallback order so an old pawn continues
 		-- using its pre-existing PrimaryPart/Hitbox rather than switching to HRP.
-		root = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true) or pawn:FindFirstChild("HumanoidRootPart")
+		root = pawn:FindFirstChild("Hitbox", true) or pawn.PrimaryPart or pawn:FindFirstChild("HumanoidRootPart")
 	end
 	if root and root:IsA("BasePart") then
 		pawn.PrimaryPart = root

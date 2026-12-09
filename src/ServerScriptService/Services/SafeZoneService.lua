@@ -314,8 +314,10 @@ function SafeZoneService:_damagePlayersOutsideZone(dt: number)
 	for _, player in ipairs(Players:GetPlayers()) do
 		activePlayers[player] = true
 		local state = playerStateService:GetState(player)
-		local root = playerService:GetRoot(player)
-		if state and state.IsAlive and root and self:_isOutsideCircle(root.Position) then
+		local hitbox = if typeof(playerService.GetHitbox) == "function"
+			then (playerService:GetHitbox(player) or playerService:GetRoot(player))
+			else playerService:GetRoot(player)
+		if state and state.IsAlive and hitbox and self:_isOutsideCircle(hitbox.Position) then
 			local accumulated = (self._outsideDamageTimers[player] or 0) + dt
 			while accumulated >= DAMAGE_TICK_INTERVAL do
 				local damage = self:_calculateOutsideDamage(state, damagePercent)

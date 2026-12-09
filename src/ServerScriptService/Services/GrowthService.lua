@@ -50,11 +50,12 @@ function GrowthService:GrantExperience(player: Player, amount: number, _reason: 
 	local teamService = ServiceResolver.Get(self._context, "TeamService")
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
 	if not (teamService and typeof(teamService.IsFriendly) == "function"
-		and playerService and typeof(playerService.GetRoot) == "function") then
+		and playerService and typeof(playerService.GetRoot) == "function"
+		and typeof(playerService.GetHitbox) == "function") then
 		return
 	end
 
-	local sourceRoot = playerService:GetRoot(player)
+	local sourceRoot = playerService:GetHitbox(player) or playerService:GetRoot(player)
 	if not sourceRoot then
 		return
 	end
@@ -70,7 +71,7 @@ function GrowthService:GrantExperience(player: Player, amount: number, _reason: 
 			and teammate.Parent == Players
 			and teamService:IsFriendly(player, teammate)
 			and stateService:CanGainRoundExp(teammate) then
-			local teammateRoot = playerService:GetRoot(teammate)
+			local teammateRoot = playerService:GetHitbox(teammate) or playerService:GetRoot(teammate)
 			if teammateRoot and (teammateRoot.Position - sourceRoot.Position).Magnitude <= shareRadius then
 				stateService:GrantExp(teammate, shareAmount)
 			end

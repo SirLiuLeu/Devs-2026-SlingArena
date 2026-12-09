@@ -139,7 +139,10 @@ function BombService:TryPlaceBomb(player: Player): (boolean, string?)
 	local config = definition and definition.bombConfig
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
 	local playerRoot = playerService and playerService:GetRoot(player)
-	if not (config and playerRoot and self._bombTemplate) then
+	local playerHitbox = if playerService and typeof(playerService.GetHitbox) == "function"
+		then (playerService:GetHitbox(player) or playerRoot)
+		else playerRoot
+	if not (config and playerRoot and playerHitbox and self._bombTemplate) then
 		return false, "BombPlacementUnavailable"
 	end
 
@@ -173,9 +176,9 @@ function BombService:TryPlaceBomb(player: Player): (boolean, string?)
 		forward = forward.Unit
 	end
 	local spawnHeightAboveRootTop = math.max(1, config.SpawnHeightOffset or 6)
-	local spawnPosition = playerRoot.Position
+	local spawnPosition = playerHitbox.Position
 		+ forward * math.max(0, config.SpawnForwardOffset or 5)
-		+ Vector3.new(0, playerRoot.Size.Y * 0.5 + spawnHeightAboveRootTop, 0)
+		+ Vector3.new(0, playerHitbox.Size.Y * 0.5 + spawnHeightAboveRootTop, 0)
 	bomb:PivotTo(CFrame.lookAt(spawnPosition, spawnPosition + forward))
 	bomb.Parent = Workspace
 	SoundManager.Play("SFX_Beep", bombRoot.Position)

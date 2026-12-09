@@ -658,9 +658,9 @@ function PlayerStateService:ApplyDamage(player: Player, amount: number, allowHum
 	applyDamageLog(`PlayerStateService:ApplyDamage applied player={playerName(player)} amount={amount} beforeHP={before} afterHP={state.CurrentHP}`)
 	if damageTaken > 0 then
 		local playerService = ServiceResolver.Get(self._context, "PlayerService")
-		local root = playerService and playerService:GetRoot(player)
-		if root and playerService and typeof(playerService.ShowFloatingText) == "function" then
-			playerService:ShowFloatingText(root, "Damage", damageTaken)
+		local hitbox = playerService and playerService:GetHitbox(player)
+		if hitbox and playerService and typeof(playerService.ShowFloatingText) == "function" then
+			playerService:ShowFloatingText(hitbox, "Damage", damageTaken)
 		end
 	end
 	state.LastDamageTime = os.clock()
@@ -678,9 +678,9 @@ function PlayerStateService:Heal(player: Player, amount: number, bypassPetHealin
 	state.CurrentHP = math.min(state.MaxHP, state.CurrentHP + (requestedAmount * healingMultiplier))
 	local restored = state.CurrentHP - before
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
-	local root = playerService and playerService:GetRoot(player)
-	if root and playerService and restored > 0 and typeof(playerService.ShowFloatingText) == "function" then
-		playerService:ShowFloatingText(root, "Heal", restored)
+	local hitbox = playerService and playerService:GetHitbox(player)
+	if hitbox and playerService and restored > 0 and typeof(playerService.ShowFloatingText) == "function" then
+		playerService:ShowFloatingText(hitbox, "Heal", restored)
 	end
 	self:PublishState(player)
 	return restored
@@ -744,9 +744,9 @@ function PlayerStateService:GrantExp(player: Player, amount: number)
 	self:PublishState(player)
 	if gainedExp > 0 then
 		local playerService = ServiceResolver.Get(self._context, "PlayerService")
-		local root = playerService and playerService:GetRoot(player)
-		if root and playerService and typeof(playerService.ShowFloatingText) == "function" then
-			playerService:ShowFloatingText(root, "Exp", gainedExp)
+		local hitbox = playerService and playerService:GetHitbox(player)
+		if hitbox and playerService and typeof(playerService.ShowFloatingText) == "function" then
+			playerService:ShowFloatingText(hitbox, "Exp", gainedExp)
 		end
 	end
 end

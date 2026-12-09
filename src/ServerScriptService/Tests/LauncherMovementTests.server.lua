@@ -5,6 +5,7 @@ local Workspace = game:GetService("Workspace")
 
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local LauncherMovement = require(script.Parent.Parent.Services.LauncherService.LauncherMovement)
+local PawnLocator = require(ReplicatedStorage.Shared.Utils.PawnLocator)
 
 local function assertEqual(actual: any, expected: any, message: string)
 	if actual ~= expected then
@@ -133,6 +134,7 @@ end)
 
 runTest("PhysicsRoot_Controls_Velocity_While_Hitbox_Drives_Wall_Shapecast", function()
 	local folder, physicsRoot = createTestScene(true)
+	physicsRoot.Name = "PhysicsRoot"
 	physicsRoot.CFrame = CFrame.new(10, 10, 0)
 
 	local hitbox = Instance.new("Part")
@@ -161,6 +163,46 @@ runTest("PhysicsRoot_Controls_Velocity_While_Hitbox_Drives_Wall_Shapecast", func
 
 	movement:Destroy()
 	folder:Destroy()
+end)
+
+
+runTest("PawnLocator_Separates_PhysicsRoot_And_Hitbox", function()
+	local pawn = Instance.new("Model")
+	pawn.Name = "TestLauncherPawn"
+
+	local physicsRoot = Instance.new("Part")
+	physicsRoot.Name = "PhysicsRoot"
+	physicsRoot.Size = Vector3.new(1, 1, 1)
+	physicsRoot.Parent = pawn
+
+	local hitbox = Instance.new("Part")
+	hitbox.Name = "Hitbox"
+	hitbox.Size = Vector3.new(8, 8, 8)
+	hitbox.Parent = pawn
+
+	assertEqual(PawnLocator.GetRootPart(pawn), physicsRoot, "PhysicsRoot is selected for physics")
+	assertEqual(PawnLocator.GetHitboxPart(pawn), hitbox, "Hitbox is selected for collision geometry")
+	pawn:Destroy()
+end)
+
+runTest("PawnLocator_Uses_HumanoidRootPart_For_Human_Characters", function()
+	local character = Instance.new("Model")
+	character.Name = "TestHumanCharacter"
+
+	local humanoidRoot = Instance.new("Part")
+	humanoidRoot.Name = "HumanoidRootPart"
+	humanoidRoot.Parent = character
+
+	local accessory = Instance.new("Model")
+	accessory.Name = "TestAccessory"
+	accessory.Parent = character
+	local accessoryHitbox = Instance.new("Part")
+	accessoryHitbox.Name = "Hitbox"
+	accessoryHitbox.Parent = accessory
+
+	assertEqual(PawnLocator.GetRootPart(character), humanoidRoot, "Human physics root remains HumanoidRootPart")
+	assertEqual(PawnLocator.GetHitboxPart(character), humanoidRoot, "Human collision root remains HumanoidRootPart")
+	character:Destroy()
 end)
 
 print("[LauncherMovementTests] all checks passed")

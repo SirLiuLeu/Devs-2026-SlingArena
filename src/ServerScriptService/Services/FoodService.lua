@@ -841,7 +841,7 @@ function FoodService:_validateFoodHit(player: Player, entry: any, payload: any):
 	return true, nil, nil, validation
 end
 
-function FoodService:_resolveFoodCollisionVelocity(root: BasePart, hitbox: BasePart, payload: any, rule: any): Vector3
+function FoodService:_resolveFoodCollisionVelocity(root: BasePart, playerHitbox: BasePart, foodHitbox: BasePart, payload: any, rule: any): Vector3
 	local rootVelocity = CombatCollision.FlattenXZ(root.AssemblyLinearVelocity)
 	local reportedVelocity = (payload and typeof(payload.velocity) == "Vector3")
 		and CombatCollision.FlattenXZ(payload.velocity)
@@ -850,7 +850,7 @@ function FoodService:_resolveFoodCollisionVelocity(root: BasePart, hitbox: BaseP
 	if rule.Touch then
 		return velocity
 	end
-	local normal = self:_computeCollisionNormal(root.Position, hitbox.Position, velocity)
+	local normal = self:_computeCollisionNormal(playerHitbox.Position, foodHitbox.Position, velocity)
 	return CombatCollision.ResolveAttackerBounce(velocity, Vector3.zero, normal).AttackerVelocity
 end
 
@@ -975,9 +975,11 @@ function FoodService:_computeCollisionNormal(playerPosition: Vector3, foodPositi
 	return normal
 end
 
-function FoodService:_resolvePenetration(root: BasePart, hitbox: BasePart, normal: Vector3)
-	local radius = math.max(hitbox.Size.X, hitbox.Size.Z) * 0.5 + FOOD_HIT_RADIUS_PADDING
-	local currentOffset = root.Position - hitbox.Position
+function FoodService:_resolvePenetration(root: BasePart, playerHitbox: BasePart, foodHitbox: BasePart, normal: Vector3)
+	local playerRadius = math.max(playerHitbox.Size.X, playerHitbox.Size.Z) * 0.5
+	local foodRadius = math.max(foodHitbox.Size.X, foodHitbox.Size.Z) * 0.5
+	local radius = playerRadius + foodRadius + FOOD_HIT_RADIUS_PADDING
+	local currentOffset = playerHitbox.Position - foodHitbox.Position
 	local planarDistance = flattenXZ(currentOffset).Magnitude
 	local penetrationDepth = radius - planarDistance
 	if penetrationDepth <= 0 then

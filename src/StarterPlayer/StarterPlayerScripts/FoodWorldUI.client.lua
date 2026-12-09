@@ -38,15 +38,15 @@ end
 
 RunService.RenderStepped:Connect(function()
 	local character = PawnLocator.GetLocalPawn()
-	local root = PawnLocator.GetRootPart(character)
-	if not root then
+	local hitbox = PawnLocator.GetHitboxPart(character)
+	if not hitbox then
 		return
 	end
 	local maps = Workspace:FindFirstChild("Maps")
 	if not (maps and maps:IsA("Folder")) then
 		return
 	end
-	local rootPos = root.Position
+	local rootPos = hitbox.Position
 	for _, map in ipairs(maps:GetChildren()) do
 		local foodContainer = map:FindFirstChild("FoodContainer")
 		if foodContainer and foodContainer:IsA("Folder") then

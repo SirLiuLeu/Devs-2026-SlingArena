@@ -63,7 +63,7 @@ local PHYSICS_ROOT_ATTACHMENT_NAMES = {
 local PHYSICS_ROOT_CONSTRAINT_NAMES = { "LinearVelocity", "AlignOrientation" }
 
 local function resolvePawnHitbox(pawn: Model): BasePart?
-	local hitbox = pawn:FindFirstChild("Hitbox", true)
+	local hitbox = pawn:FindFirstChild("Hitbox") or pawn:FindFirstChild("Hitbox", true)
 	if hitbox and hitbox:IsA("BasePart") then
 		return hitbox
 	end
@@ -72,13 +72,9 @@ local function resolvePawnHitbox(pawn: Model): BasePart?
 end
 
 local function resolvePawnPhysicsRoot(pawn: Model): BasePart?
-	local physicsRoot = pawn:FindFirstChild(PHYSICS_ROOT_NAME, true)
+	local physicsRoot = pawn:FindFirstChild(PHYSICS_ROOT_NAME) or pawn:FindFirstChild(PHYSICS_ROOT_NAME, true)
 	if physicsRoot and physicsRoot:IsA("BasePart") then
 		return physicsRoot
-	end
-	local primaryPart = pawn.PrimaryPart
-	if primaryPart and primaryPart:IsA("BasePart") then
-		return primaryPart
 	end
 	return resolvePawnHitbox(pawn)
 end
@@ -441,7 +437,7 @@ local function applyTitanVisualBottomAlignment(
 	)
 end
 
-function PlayerService:_applyTitanAttachmentGeometryScale(pawn: Model, physicsRoot: BasePart, geometryMultiplier: number)
+function PlayerService:_applyTitanAttachmentGeometryScale(pawn: Model, physicsRoot: BasePart, baseScale: number, geometryMultiplier: number)
 	local baseCFrames = self._titanAttachmentBaseCFrames[pawn]
 	if not baseCFrames then
 		baseCFrames = {}
@@ -452,10 +448,10 @@ function PlayerService:_applyTitanAttachmentGeometryScale(pawn: Model, physicsRo
 		if attachment and attachment:IsA("Attachment") then
 			local baseCFrame = baseCFrames[attachment]
 			if not baseCFrame then
-				baseCFrame = attachment.CFrame
+				baseCFrame = CFrame.new(attachment.CFrame.Position / math.max(baseScale, 0.001)) * attachment.CFrame.Rotation
 				baseCFrames[attachment] = baseCFrame
 			end
-			attachment.CFrame = CFrame.new(baseCFrame.Position * geometryMultiplier) * baseCFrame.Rotation
+			attachment.CFrame = CFrame.new(baseCFrame.Position * baseScale * geometryMultiplier) * baseCFrame.Rotation
 		end
 	end
 end
@@ -489,7 +485,7 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 	-- The root keeps a compact collision-independent shape; its density is
 	-- recalculated below to preserve the old Hitbox-derived base mass.
 	hitbox.Size = baseHitboxSize * baseScale * geometryMultiplier
-	self:_applyTitanAttachmentGeometryScale(pawn, physicsRoot, geometryMultiplier)
+	self:_applyTitanAttachmentGeometryScale(pawn, physicsRoot, baseScale, geometryMultiplier)
 
 	local baseDensity = tonumber(pawn:GetAttribute("TitanBaseDensity"))
 	local baseFriction = tonumber(pawn:GetAttribute("TitanBaseFriction"))
@@ -528,7 +524,7 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 			0.001
 		)
 		local desiredRootDensity = (baseDensity or 1) * (hitboxBaseVolume / physicsRootBaseVolume) * weightMultiplier
-		local rootDensity = math.clamp(desiredRootDensity, 0.0001, 100)
+		local rootDensity = math.clamp(desiredRootDensity, 0.01, 100)
 		if desiredRootDensity > 100 and pawn:GetAttribute("PhysicsRootDensityLimitWarned") ~= true then
 			pawn:SetAttribute("PhysicsRootDensityLimitWarned", true)
 			warn(string.format(
@@ -813,11 +809,11 @@ function PlayerService:_prepareLauncherModel(model: Model): BasePart?
 		return nil
 	end
 
-	local physicsRootInstance = model:FindFirstChild(PHYSICS_ROOT_NAME, true)
+	local physicsRootInstance = model:FindFirstChild(PHYSICS_ROOT_NAME) or model:FindFirstChild(PHYSICS_ROOT_NAME, true)
 	local physicsRoot = if physicsRootInstance and physicsRootInstance:IsA("BasePart") then physicsRootInstance else hitbox
 	local hasDedicatedPhysicsRoot = physicsRoot ~= hitbox
 	if not hasDedicatedPhysicsRoot and not self._warnedMissingPhysicsRoot then
-		warn("[PLAYER_SERVICE] ReplicatedStorage.Assets.Launchers.Player.PhysicsRoot is missing. Add a small, consistently sized BasePart in Studio; Hitbox is being used as a legacy fallback.")
+		warn("[PLAYER_SERVICE] ReplicatedStorage.Assets.Launchers.Player.PhysicsRoot is missing. Add an unanchored BasePart with stable dimensions in Studio; it must not be so small that the mass-preserving density exceeds 100. Hitbox is being used as a legacy fallback.")
 		self._warnedMissingPhysicsRoot = true
 	end
 

@@ -359,6 +359,11 @@ function ClientPetController:_getRoot(player: Player): BasePart?
 	return PawnLocator.GetRootPart(pawn)
 end
 
+function ClientPetController:_getHitbox(player: Player): BasePart?
+	local pawn = PawnLocator.GetPawnByPlayer(player)
+	return PawnLocator.GetHitboxPart(pawn)
+end
+
 function ClientPetController:_isOwnerNearLocalPlayer(owner: Player): boolean
 	if owner == self._player then
 		self._ownerNear[owner] = true
@@ -368,8 +373,8 @@ function ClientPetController:_isOwnerNearLocalPlayer(owner: Player): boolean
 		self._ownerNear[owner] = false
 		return false
 	end
-	local localRoot = self:_getRoot(self._player)
-	local ownerRoot = self:_getRoot(owner)
+	local localRoot = self:_getHitbox(self._player)
+	local ownerRoot = self:_getHitbox(owner)
 	if not localRoot or not ownerRoot then
 		self._ownerNear[owner] = false
 		return false

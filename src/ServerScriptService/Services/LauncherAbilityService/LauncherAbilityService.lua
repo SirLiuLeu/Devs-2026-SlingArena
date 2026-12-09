@@ -178,9 +178,9 @@ function LauncherAbilityService:_handleLaunch(player: Player, chargeRatio: numbe
 
 	if config.clientScanOnly then
 		local playerService = ServiceResolver.Get(self._context, "PlayerService")
-		local root = playerService and playerService:GetRoot(player)
+		local hitbox = playerService and playerService:GetHitbox(player)
 		self._context.EventBus:Fire("AbilityVacuumPulse", player, {
-			Center = root and root.Position or nil,
+			Center = hitbox and hitbox.Position or nil,
 			Radius = config.scanRadius,
 		})
 	end
