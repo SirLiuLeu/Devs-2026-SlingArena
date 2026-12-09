@@ -138,11 +138,13 @@ DataModel
 │  │  │  ├── Player (Character Default)
 │  │  │  │  ├── MotionTrail1 (Trail; uses TrailStart_A / TrailEnd_A; default Enabled=false)
 │  │  │  │  ├── MotionTrail2 (Trail; uses TrailStart_B / TrailEnd_B; default Enabled=false)
-│  │  │  │  ├── WeldConstraint_HitboxRootPart
+│  │  │  │  ├── WeldConstraint_PhysicsRoot
 │  │  │  │  ├── EquippedLauncherModel (Launcher_Template)
 │  │  │  │  │  ├── RootPart
 │  │  │  │  │  └── Mesh
-│  │  │  │  ├── Hitbox (PrimaryPart)
+│  │  │  │  ├── Hitbox
+│  │  │  │  │  └── WeldConstraint_Hitbox
+│  │  │  │  ├── PhysicsRoot (PrimaryPart)
 │  │  │  │  │  ├── AlignOrientation
 │  │  │  │  │  ├── AttachmentOrientation (Attachment)
 │  │  │  │  │  ├── EffectHead (Attachment)
