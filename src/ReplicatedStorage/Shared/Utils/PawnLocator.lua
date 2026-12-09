@@ -84,6 +84,9 @@ function PawnLocator.GetRootPart(pawn: Model?): BasePart?
 	if humanoidRoot and humanoidRoot:IsA("BasePart") then
 		return humanoidRoot
 	end
+	if not launcherPawn and pawn.PrimaryPart and pawn.PrimaryPart:IsA("BasePart") then
+		return pawn.PrimaryPart
+	end
 	if hitbox and hitbox:IsA("BasePart") then
 		return hitbox
 	end
@@ -99,8 +102,12 @@ function PawnLocator.GetHitboxPart(pawn: Model?): BasePart?
 	end
 
 	local humanoidRoot = pawn:FindFirstChild("HumanoidRootPart")
-	if not isLauncherPawn(pawn) and humanoidRoot and humanoidRoot:IsA("BasePart") then
+	local launcherPawn = isLauncherPawn(pawn)
+	if not launcherPawn and humanoidRoot and humanoidRoot:IsA("BasePart") then
 		return humanoidRoot
+	end
+	if not launcherPawn and pawn.PrimaryPart and pawn.PrimaryPart:IsA("BasePart") then
+		return pawn.PrimaryPart
 	end
 	local hitbox = pawn:FindFirstChild("Hitbox") or pawn:FindFirstChild("Hitbox", true)
 	if hitbox and hitbox:IsA("BasePart") then

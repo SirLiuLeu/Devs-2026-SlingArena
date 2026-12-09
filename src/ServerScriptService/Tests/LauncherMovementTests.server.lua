@@ -203,6 +203,23 @@ runTest("PawnLocator_Uses_HumanoidRootPart_For_Human_Characters", function()
 	assertEqual(PawnLocator.GetRootPart(character), humanoidRoot, "Human physics root remains HumanoidRootPart")
 	assertEqual(PawnLocator.GetHitboxPart(character), humanoidRoot, "Human collision root remains HumanoidRootPart")
 	character:Destroy()
+
+	local fallbackCharacter = Instance.new("Model")
+	fallbackCharacter.Name = "TestHumanWithoutHumanoidRootPart"
+	local fallbackRoot = Instance.new("Part")
+	fallbackRoot.Name = "Head"
+	fallbackRoot.Parent = fallbackCharacter
+	fallbackCharacter.PrimaryPart = fallbackRoot
+	local fallbackAccessory = Instance.new("Model")
+	fallbackAccessory.Name = "TestAccessory"
+	fallbackAccessory.Parent = fallbackCharacter
+	local fallbackHitbox = Instance.new("Part")
+	fallbackHitbox.Name = "Hitbox"
+	fallbackHitbox.Parent = fallbackAccessory
+
+	assertEqual(PawnLocator.GetRootPart(fallbackCharacter), fallbackRoot, "Human PrimaryPart takes precedence over accessory Hitbox")
+	assertEqual(PawnLocator.GetHitboxPart(fallbackCharacter), fallbackRoot, "Human collision fallback uses PrimaryPart")
+	fallbackCharacter:Destroy()
 end)
 
 print("[LauncherMovementTests] all checks passed")

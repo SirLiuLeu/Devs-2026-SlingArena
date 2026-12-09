@@ -50,6 +50,7 @@ local HITBOX_PHYSICS_ROOT_WELD_NAME = "WeldConstraint_Hitbox"
 local LEGACY_HITBOX_ROOT_WELD_NAME = "WeldConstraint_HitboxRootPart"
 local LEGACY_HITBOX_MESH_WELD_NAME = "WeldConstraint_HitboxMesh"
 local PHYSICS_ROOT_ATTACHMENT_NAMES = {
+	"Attachment",
 	"AttachmentOrientation",
 	"EffectHead",
 	"EffectOrigin",
