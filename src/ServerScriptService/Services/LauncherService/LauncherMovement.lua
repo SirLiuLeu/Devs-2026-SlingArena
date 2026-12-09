@@ -20,13 +20,13 @@ local function getOrCreateAttachment(root: BasePart): Attachment
 	return attachment
 end
 
-local function createWallCastParams(root: BasePart): RaycastParams
+local function createWallCastParams(castPart: BasePart): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { root.Parent or root }
+	params.FilterDescendantsInstances = { castPart.Parent or castPart }
 	params.IgnoreWater = true
 	params.RespectCanCollide = true
-	params.CollisionGroup = root.CollisionGroup
+	params.CollisionGroup = castPart.CollisionGroup
 	return params
 end
 
@@ -60,7 +60,7 @@ local function getOrCreateLinearVelocity(root: BasePart, attachment: Attachment)
 end
 
 local function resolveWallSlideVelocity(
-	root: BasePart,
+	castPart: BasePart,
 	desiredVelocity: Vector3,
 	dt: number,
 	params: RaycastParams
@@ -75,7 +75,7 @@ local function resolveWallSlideVelocity(
 	local probePadding = math.max(0, PhysicsConfig.Movement.WallSlideProbePadding)
 	local normalThreshold = math.clamp(PhysicsConfig.Movement.WallSlideNormalThreshold, 0, 1)
 	local maxIterations = math.max(1, math.floor(PhysicsConfig.Movement.WallSlideMaxIterations))
-	local castCFrame = root.CFrame
+	local castCFrame = castPart.CFrame
 
 	-- Each pass removes only velocity directed into a wall. A second pass can
 	-- resolve a second wall at a corner without changing the character's position.
@@ -90,7 +90,7 @@ local function resolveWallSlideVelocity(
 			break
 		end
 
-		local hit = Workspace:Shapecast(root, planarVelocity.Unit * sweepDistance, params, castCFrame)
+		local hit = Workspace:Shapecast(castPart, planarVelocity.Unit * sweepDistance, params, castCFrame)
 		if not hit then
 			break
 		end
@@ -120,11 +120,12 @@ local function resolveWallSlideVelocity(
 	return planarVelocity
 end
 
-function LauncherMovement.new(root: BasePart)
+function LauncherMovement.new(root: BasePart, castPart: BasePart?)
 	local self = setmetatable({}, LauncherMovement)
 	self._root = root
+	self._castPart = castPart or root
 	self._speed = math.max(0, PhysicsConfig.Movement.MoveSpeed)
-	self._wallCastParams = createWallCastParams(root)
+	self._wallCastParams = createWallCastParams(self._castPart)
 
 	local attachment = getOrCreateAttachment(root)
 	self._linearVelocity = getOrCreateLinearVelocity(root, attachment)
@@ -143,7 +144,7 @@ function LauncherMovement:Move(direction: Vector3, dt: number?)
 	end
 
 	local resolvedVelocity = resolveWallSlideVelocity(
-		self._root,
+		self._castPart,
 		desiredVelocity,
 		dt or 0,
 		self._wallCastParams

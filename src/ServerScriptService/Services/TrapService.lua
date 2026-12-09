@@ -261,7 +261,7 @@ function TrapService:_scanTrapContacts(dt: number)
 
 	local observedContacts = {} :: { [string]: boolean }
 	for _, player in ipairs(Players:GetPlayers()) do
-		local root = playerService:GetRoot(player)
+		local root = playerService:GetHitbox(player)
 		if not (root and playerService:IsAlive(player)) then
 			self._lastRootPositions[player] = nil
 			continue

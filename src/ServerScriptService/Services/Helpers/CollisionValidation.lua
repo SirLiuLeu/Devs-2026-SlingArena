@@ -32,7 +32,10 @@ function CollisionValidation.ValidateAttackerTarget(context: Context, attacker: 
 	local playerService = ServiceResolver.Get(context, "PlayerService")
 	local stateService = ServiceResolver.Get(context, "PlayerStateService")
 	local root = playerService and playerService:GetRoot(attacker)
-	if not (root and stateService) then
+	local hitbox = if playerService and typeof(playerService.GetHitbox) == "function"
+		then playerService:GetHitbox(attacker)
+		else root
+	if not (root and hitbox and stateService) then
 		return fail("missing_player_root_or_state_service", nil)
 	end
 	local attackerState = stateService:GetState(attacker)
@@ -69,9 +72,9 @@ function CollisionValidation.ValidateAttackerTarget(context: Context, attacker: 
 		return fail("speed_below_threshold", { horizontalSpeed = speed })
 	end
 	local targetPart = target.Part
-	local playerRadius = math.max(root.Size.X, root.Size.Z) * 0.5
+	local playerRadius = math.max(hitbox.Size.X, hitbox.Size.Z) * 0.5
 	local targetRadius = math.max(targetPart.Size.X, targetPart.Size.Z) * 0.5 + (target.RadiusPadding or 0)
-	local currPos = root.Position
+	local currPos = hitbox.Position
 	local sweepStart = if typeof(payload.sweepStart) == "Vector3" then payload.sweepStart else (if typeof(payload.currPos) == "Vector3" then payload.currPos else currPos)
 	local sweepEnd = if typeof(payload.sweepEnd) == "Vector3" then payload.sweepEnd else currPos
 	local segment = CombatCollision.FlattenXZ(sweepEnd) - CombatCollision.FlattenXZ(sweepStart)
@@ -90,7 +93,7 @@ function CollisionValidation.ValidateAttackerTarget(context: Context, attacker: 
 	end
 	-- Reconstruct the collision normal from the validated server-side root positions.
 	-- The client surfaceNormal is useful for local prediction, but is not authoritative.
-	local normal = CombatCollision.ResolvePlanarNormal(root.Position, targetPart.Position, reportVelocity)
+	local normal = CombatCollision.ResolvePlanarNormal(hitbox.Position, targetPart.Position, reportVelocity)
 	if reportVelocity.Magnitude > PhysicsConfig.Movement.InputDeadzone and reportVelocity:Dot(normal) < 0 then
 		normal = -normal
 	end

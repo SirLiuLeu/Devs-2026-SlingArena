@@ -54,14 +54,17 @@ end
 
 local function applyRootPhysicalProperties(root: BasePart)
 	root.Massless = false
-	local physical = PhysicsConfig.PhysicalProperties
-	root.CustomPhysicalProperties = PhysicalProperties.new(
-		physical.Density,
-		physical.Friction,
-		physical.Elasticity,
-		physical.FrictionWeight,
-		physical.ElasticityWeight
-	)
+	root.RootPriority = 127
+	if root.CustomPhysicalProperties == nil then
+		local physical = PhysicsConfig.PhysicalProperties
+		root.CustomPhysicalProperties = PhysicalProperties.new(
+			physical.Density,
+			physical.Friction,
+			physical.Elasticity,
+			physical.FrictionWeight,
+			physical.ElasticityWeight
+		)
+	end
 end
 
 function LauncherService.GetCooldownRemaining(cooldownEndTime: number, nowTime: number): number
@@ -261,14 +264,14 @@ function LauncherService:_resolvePawnAndRoot(player: Player): (Model?, BasePart?
 		player.Character = pawn
 	end
 
-	local root = pawn:FindFirstChild("HumanoidRootPart")
+	local root = pawn:FindFirstChild("PhysicsRoot", true)
 	if not (root and root:IsA("BasePart")) then
-		root = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true)
+		-- Match PlayerService's legacy fallback order so an old pawn continues
+		-- using its pre-existing PrimaryPart/Hitbox rather than switching to HRP.
+		root = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true) or pawn:FindFirstChild("HumanoidRootPart")
 	end
 	if root and root:IsA("BasePart") then
-		if pawn.PrimaryPart == nil then
-			pawn.PrimaryPart = root
-		end
+		pawn.PrimaryPart = root
 		applyRootPhysicalProperties(root)
 		return pawn, root
 	end
@@ -816,13 +819,21 @@ function LauncherService:_getMovementController(player: Player, root: BasePart)
 	if not self:_isLauncherMode(player) then
 		return nil
 	end
+	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local castPart = if playerService and typeof(playerService.GetHitbox) == "function"
+		then playerService:GetHitbox(player)
+		else root
+	if not (castPart and castPart:IsA("BasePart")) then
+		castPart = root
+	end
+
 	local movementController = self._movementControllers[player]
-	if movementController and movementController._root ~= root then
+	if movementController and (movementController._root ~= root or movementController._castPart ~= castPart) then
 		movementController:Destroy()
 		movementController = nil
 	end
 	if not movementController then
-		movementController = LauncherMovement.new(root)
+		movementController = LauncherMovement.new(root, castPart)
 		self._movementControllers[player] = movementController
 	end
 	return movementController

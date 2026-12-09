@@ -178,14 +178,14 @@ function CollisionService:_validatePlayerReport(
 
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
 	local defender = Players:GetPlayerByUserId(payload.targetUserId)
-	local targetRoot = defender and playerService and playerService:GetRoot(defender)
-	if not (defender and targetRoot) then
-		return { Ok = false, Reason = "missing defender root", Details = nil, Root = nil, TargetPart = nil, TargetPlayer = nil, Normal = Vector3.new(1, 0, 0), ReportVelocity = Vector3.zero, Speed = 0 }
+	local targetHitbox = defender and playerService and playerService:GetHitbox(defender)
+	if not (defender and targetHitbox) then
+		return { Ok = false, Reason = "missing defender hitbox", Details = nil, Root = nil, TargetPart = nil, TargetPlayer = nil, Normal = Vector3.new(1, 0, 0), ReportVelocity = Vector3.zero, Speed = 0 }
 	end
 	return CollisionValidation.ValidateAttackerTarget(self._context, player, {
 		Kind = "Player",
 		Player = defender,
-		Part = targetRoot,
+		Part = targetHitbox,
 		RadiusPadding = 0,
 		RequiresLaunching = true,
 	}, payload)

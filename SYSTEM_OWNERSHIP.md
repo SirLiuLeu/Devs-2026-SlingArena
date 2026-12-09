@@ -54,7 +54,7 @@ Cross-service communication must use `EventBus` for decoupled flow.
 
 ### PlayerService
 - **Owns:** Launcher pawn lifecycle and player-to-pawn mapping.
-- **Responsibilities:** Spawn/despawn/respawn pawns, root accessors, alive checks, teleport support, avatar enforcement.
+- **Responsibilities:** Spawn/despawn/respawn pawns, expose separate PhysicsRoot and Hitbox accessors, configure pawn weld/PrimaryPart ownership, alive checks, teleport support, avatar enforcement.
 - **Called by:** RoundService, DamagePipelineService, MapService, MonetizationService.
 - **Dependencies:** MapService, PlayerStateService.
 

@@ -131,4 +131,36 @@ runTest("Movement_Stops_When_Directly_Facing_Wall", function()
 	folder:Destroy()
 end)
 
+runTest("PhysicsRoot_Controls_Velocity_While_Hitbox_Drives_Wall_Shapecast", function()
+	local folder, physicsRoot = createTestScene(true)
+	physicsRoot.CFrame = CFrame.new(10, 10, 0)
+
+	local hitbox = Instance.new("Part")
+	hitbox.Name = "Hitbox"
+	hitbox.Size = Vector3.new(2, 2, 2)
+	hitbox.CFrame = CFrame.new(0, 10, 0)
+	hitbox.Anchored = true
+	hitbox.CanCollide = true
+	hitbox.CanQuery = true
+	hitbox.Parent = physicsRoot.Parent
+
+	local hitboxWeld = Instance.new("WeldConstraint")
+	hitboxWeld.Part0 = hitbox
+	hitboxWeld.Part1 = physicsRoot
+	hitboxWeld.Parent = hitbox
+
+	local movement = LauncherMovement.new(physicsRoot, hitbox)
+	assertEqual(movement._root, physicsRoot, "PhysicsRoot owns movement")
+	assertEqual(movement._castPart, hitbox, "Hitbox owns wall cast geometry")
+	assertEqual(getLinearVelocity(physicsRoot).Parent, physicsRoot, "LinearVelocity is parented to PhysicsRoot")
+
+	movement:Move(Vector3.xAxis, 0.1)
+	local linearVelocity = getLinearVelocity(physicsRoot)
+	assertEqual(linearVelocity.Enabled, false, "Wall detected by Hitbox stops movement")
+	assertNear(linearVelocity.PlaneVelocity.X, 0, "Hitbox wall cast blocks X movement")
+
+	movement:Destroy()
+	folder:Destroy()
+end)
+
 print("[LauncherMovementTests] all checks passed")

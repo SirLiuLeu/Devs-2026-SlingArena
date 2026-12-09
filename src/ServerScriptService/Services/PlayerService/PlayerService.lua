@@ -44,15 +44,51 @@ local EQUIPPED_LAUNCHER_MODEL_NAME = "EquippedLauncherModel"
 local TYPO_EQUIPPED_LAUNCHER_MODEL_NAME = "EquipedLauncherModel"
 local PLAYER_CHARACTER_MODEL_NAME = "Player"
 local LAUNCHER_ROOT_PART_NAME = "RootPart"
-local HITBOX_ROOT_WELD_NAME = "WeldConstraint_HitboxRootPart"
+local PHYSICS_ROOT_NAME = "PhysicsRoot"
+local PHYSICS_ROOT_VISUAL_WELD_NAME = "WeldConstraint_PhysicsRoot"
+local HITBOX_PHYSICS_ROOT_WELD_NAME = "WeldConstraint_Hitbox"
+local LEGACY_HITBOX_ROOT_WELD_NAME = "WeldConstraint_HitboxRootPart"
 local LEGACY_HITBOX_MESH_WELD_NAME = "WeldConstraint_HitboxMesh"
+local PHYSICS_ROOT_ATTACHMENT_NAMES = {
+	"AttachmentOrientation",
+	"EffectHead",
+	"EffectOrigin",
+	"LauncherMovementAttachment",
+	"TailAttachment",
+	"TrailStart_A",
+	"TrailEnd_A",
+	"TrailStart_B",
+	"TrailEnd_B",
+}
+local PHYSICS_ROOT_CONSTRAINT_NAMES = { "LinearVelocity", "AlignOrientation" }
+
+local function resolvePawnHitbox(pawn: Model): BasePart?
+	local hitbox = pawn:FindFirstChild("Hitbox", true)
+	if hitbox and hitbox:IsA("BasePart") then
+		return hitbox
+	end
+	local primaryPart = pawn.PrimaryPart
+	return if primaryPart and primaryPart:IsA("BasePart") then primaryPart else nil
+end
+
+local function resolvePawnPhysicsRoot(pawn: Model): BasePart?
+	local physicsRoot = pawn:FindFirstChild(PHYSICS_ROOT_NAME, true)
+	if physicsRoot and physicsRoot:IsA("BasePart") then
+		return physicsRoot
+	end
+	local primaryPart = pawn.PrimaryPart
+	if primaryPart and primaryPart:IsA("BasePart") then
+		return primaryPart
+	end
+	return resolvePawnHitbox(pawn)
+end
 
 local function setPreplacedStatusEffectsEnabled(root: BasePart, enabled: boolean)
 	StatusEffectVfx.SetAllStatusEffectsEnabled(root, enabled)
 end
 
 local function setMovementEffectsEnabled(pawn: Model, enabled: boolean)
-	local root = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true)
+	local root = resolvePawnPhysicsRoot(pawn)
 	if root and root:IsA("BasePart") then
 		local tailAttachment = root:FindFirstChild("TailAttachment")
 		local rocketParticle = tailAttachment and tailAttachment:FindFirstChild("RocketLaunchParticle")
@@ -82,6 +118,7 @@ function PlayerService.new(context)
 	self._warnedMissingFloatingTextTemplate = false
 	self._warnedMissingFloatingTextValue = false
 	self._warnedMissingWorldUiHpStats = false
+	self._warnedMissingPhysicsRoot = false
 	self._playerToLauncher = {}
 	self._launcherToPlayer = {}
 	self._animationControllers = {}
@@ -264,37 +301,33 @@ function PlayerService:_attachWorldUi(pawn: Model, player: Player?)
 	if not worldUiTemplate then
 		return
 	end
+	local existing = pawn:FindFirstChild("LauncherWorldUI", true)
+	if existing then existing:Destroy() end
 
-	local existing = pawn:FindFirstChild("LauncherWorldUI")
-	if existing and existing:IsA("BillboardGui") then
-		existing:Destroy()
-	end
-
+	local root = resolvePawnPhysicsRoot(pawn)
 	local worldUi = worldUiTemplate:Clone()
 	worldUi.Name = "LauncherWorldUI"
-	worldUi.Adornee = pawn.PrimaryPart
-	if player then
-		self:_setWorldUiPlayerName(worldUi, player)
-	end
-	worldUi.Parent = pawn
+	worldUi.Adornee = root
+	if player then self:_setWorldUiPlayerName(worldUi, player) end
+	worldUi.Parent = root or pawn
 end
 
 function PlayerService:_updateWorldUi(player: Player, state)
 	local pawn = self:GetPawn(player)
-	if not pawn then
-		return
-	end
-	local worldUi = pawn:FindFirstChild("LauncherWorldUI")
-	if not (worldUi and worldUi:IsA("BillboardGui")) then
-		self:_attachWorldUi(pawn, player)
-		worldUi = pawn:FindFirstChild("LauncherWorldUI")
-	end
-	if not (worldUi and worldUi:IsA("BillboardGui")) then
-		return
-	end
+	if not pawn then return end
 
-	if pawn.PrimaryPart then
-		worldUi.Adornee = pawn.PrimaryPart
+	local root = resolvePawnPhysicsRoot(pawn)
+	local worldUiInstance = pawn:FindFirstChild("LauncherWorldUI", true)
+	if not (worldUiInstance and worldUiInstance:IsA("BillboardGui")) then
+		self:_attachWorldUi(pawn, player)
+		worldUiInstance = pawn:FindFirstChild("LauncherWorldUI", true)
+	end
+	if not (worldUiInstance and worldUiInstance:IsA("BillboardGui")) then return end
+
+	local worldUi = worldUiInstance :: BillboardGui
+	if root then
+		worldUi.Adornee = root
+		if worldUi.Parent ~= root then worldUi.Parent = root end
 	end
 	self:_setWorldUiPlayerName(worldUi, player)
 
@@ -391,7 +424,7 @@ local function applyTitanVisualBottomAlignment(
 		return
 	end
 
-	local weld = pawn:FindFirstChild(HITBOX_ROOT_WELD_NAME)
+	local weld = pawn:FindFirstChild(PHYSICS_ROOT_VISUAL_WELD_NAME)
 	local visualWeld = if weld and weld:IsA("WeldConstraint") then weld else nil
 	if visualWeld then
 		visualWeld.Enabled = false
@@ -408,15 +441,14 @@ local function applyTitanVisualBottomAlignment(
 	)
 end
 
-function PlayerService:_applyTitanAttachmentGeometryScale(pawn: Model, hitbox: BasePart, geometryMultiplier: number)
+function PlayerService:_applyTitanAttachmentGeometryScale(pawn: Model, physicsRoot: BasePart, geometryMultiplier: number)
 	local baseCFrames = self._titanAttachmentBaseCFrames[pawn]
 	if not baseCFrames then
 		baseCFrames = {}
 		self._titanAttachmentBaseCFrames[pawn] = baseCFrames
 	end
-
 	for _, attachmentName in ipairs(TITAN_GEOMETRY_ATTACHMENT_NAMES) do
-		local attachment = hitbox:FindFirstChild(attachmentName)
+		local attachment = physicsRoot:FindFirstChild(attachmentName)
 		if attachment and attachment:IsA("Attachment") then
 			local baseCFrame = baseCFrames[attachment]
 			if not baseCFrame then
@@ -429,8 +461,15 @@ function PlayerService:_applyTitanAttachmentGeometryScale(pawn: Model, hitbox: B
 end
 
 function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
-	local hitbox = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true)
-	if not (hitbox and hitbox:IsA("BasePart")) then return end
+	local hitbox = resolvePawnHitbox(pawn)
+	local physicsRoot = resolvePawnPhysicsRoot(pawn)
+	if not (hitbox and physicsRoot) then return end
+
+	local hasDedicatedPhysicsRoot = physicsRoot ~= hitbox
+	if hasDedicatedPhysicsRoot then
+		physicsRoot.Massless = false
+		hitbox.Massless = true
+	end
 
 	local baseScale = tonumber(pawn:GetAttribute("ScaleValue")) or pawn:GetScale()
 	local geometryMultiplier = math.clamp(tonumber(player:GetAttribute("PetTitanGeometryMultiplier")) or 1, 1, 3)
@@ -440,10 +479,17 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 		baseHitboxSize = hitbox.Size / math.max(baseScale, 0.001)
 		pawn:SetAttribute("TitanBaseHitboxSize", baseHitboxSize)
 	end
+	local basePhysicsRootSize = pawn:GetAttribute("TitanBasePhysicsRootSize")
+	if typeof(basePhysicsRootSize) ~= "Vector3" then
+		basePhysicsRootSize = physicsRoot.Size / math.max(baseScale, 0.001)
+		pawn:SetAttribute("TitanBasePhysicsRootSize", basePhysicsRootSize)
+	end
 
-	-- The exact same effective scale drives both collision geometry and the visible Launcher.
+	-- Titan geometry changes the visible model and combat collider only.
+	-- The root keeps a compact collision-independent shape; its density is
+	-- recalculated below to preserve the old Hitbox-derived base mass.
 	hitbox.Size = baseHitboxSize * baseScale * geometryMultiplier
-	self:_applyTitanAttachmentGeometryScale(pawn, hitbox, geometryMultiplier)
+	self:_applyTitanAttachmentGeometryScale(pawn, physicsRoot, geometryMultiplier)
 
 	local baseDensity = tonumber(pawn:GetAttribute("TitanBaseDensity"))
 	local baseFriction = tonumber(pawn:GetAttribute("TitanBaseFriction"))
@@ -464,7 +510,7 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 		pawn:SetAttribute("TitanBaseElasticityWeight", baseElasticityWeight)
 	end
 
-	-- Preserve the configured Titan weight while compensating for geometric volume growth.
+	-- Keep the Hitbox surface response while it is excluded from assembly mass.
 	hitbox.CustomPhysicalProperties = PhysicalProperties.new(
 		math.max(0.01, (baseDensity or 1) * weightMultiplier / math.max(geometryMultiplier ^ 3, 0.001)),
 		baseFriction or 0.3,
@@ -472,6 +518,32 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 		baseFrictionWeight or 1,
 		baseElasticityWeight or 1
 	)
+
+	if hasDedicatedPhysicsRoot then
+		-- Preserve the previous Hitbox-derived mass at the same Pawn scale and
+		-- gameplay weight, while removing Titan's geometry multiplier from mass.
+		local hitboxBaseVolume = baseHitboxSize.X * baseHitboxSize.Y * baseHitboxSize.Z
+		local physicsRootBaseVolume = math.max(
+			basePhysicsRootSize.X * basePhysicsRootSize.Y * basePhysicsRootSize.Z,
+			0.001
+		)
+		local desiredRootDensity = (baseDensity or 1) * (hitboxBaseVolume / physicsRootBaseVolume) * weightMultiplier
+		local rootDensity = math.clamp(desiredRootDensity, 0.0001, 100)
+		if desiredRootDensity > 100 and pawn:GetAttribute("PhysicsRootDensityLimitWarned") ~= true then
+			pawn:SetAttribute("PhysicsRootDensityLimitWarned", true)
+			warn(string.format(
+				"[PLAYER_SERVICE] PhysicsRoot density reached Roblox's 100 limit for %s; increase PhysicsRoot volume to preserve the previous assembly mass.",
+				pawn.Name
+			))
+		end
+		physicsRoot.CustomPhysicalProperties = PhysicalProperties.new(
+			rootDensity,
+			baseFriction or 0.3,
+			baseElasticity or 0.5,
+			baseFrictionWeight or 1,
+			baseElasticityWeight or 1
+		)
+	end
 
 	local equipped = self:_findEquippedLauncherModel(pawn)
 	if equipped then
@@ -487,11 +559,7 @@ function PlayerService:_applyTitanModifiers(player: Player, pawn: Model)
 			if player:GetAttribute("PetTitanGeometryMultiplier") ~= nil then
 				print(string.format(
 					"[TITAN_GEOMETRY_SCALE_CHANGED] player=%s previousScale=%.4f targetScale=%.4f geometryFactor=%.4fx weightFactor=%.4fx",
-					player.Name,
-					currentScale,
-					targetScale,
-					geometryMultiplier,
-					weightMultiplier
+					player.Name, currentScale, targetScale, geometryMultiplier, weightMultiplier
 				))
 			end
 		end
@@ -602,23 +670,45 @@ function PlayerService:_cloneEquippedLauncherModel(pawn: Model, launcherModel: M
 	return equipped
 end
 
-function PlayerService:_updateHitboxRootPartWeld(pawn: Model, hitbox: BasePart, visualRoot: BasePart)
-	local legacyWeld = pawn:FindFirstChild(LEGACY_HITBOX_MESH_WELD_NAME)
-	if legacyWeld then
-		legacyWeld:Destroy()
-	end
+function PlayerService:_updateLauncherWelds(pawn: Model, hitbox: BasePart, physicsRoot: BasePart, visualRoot: BasePart)
+	local legacyWeld = pawn:FindFirstChild(LEGACY_HITBOX_ROOT_WELD_NAME)
+	if legacyWeld then legacyWeld:Destroy() end
+	local legacyMeshWeld = pawn:FindFirstChild(LEGACY_HITBOX_MESH_WELD_NAME)
+	if legacyMeshWeld then legacyMeshWeld:Destroy() end
 
-	local weld = pawn:FindFirstChild(HITBOX_ROOT_WELD_NAME)
-	if not (weld and weld:IsA("WeldConstraint")) then
-		if weld then
-			weld:Destroy()
-		end
-		weld = Instance.new("WeldConstraint")
-		weld.Name = HITBOX_ROOT_WELD_NAME
-		weld.Parent = pawn
+	local visualWeld = pawn:FindFirstChild(PHYSICS_ROOT_VISUAL_WELD_NAME)
+	if not (visualWeld and visualWeld:IsA("WeldConstraint")) then
+		if visualWeld then visualWeld:Destroy() end
+		visualWeld = Instance.new("WeldConstraint")
+		visualWeld.Name = PHYSICS_ROOT_VISUAL_WELD_NAME
+		visualWeld.Parent = pawn
 	end
-	weld.Part0 = hitbox
-	weld.Part1 = visualRoot
+	local physicsVisualWeld = visualWeld :: WeldConstraint
+	physicsVisualWeld.Part0 = physicsRoot
+	physicsVisualWeld.Part1 = visualRoot
+	physicsVisualWeld.Enabled = true
+
+	if hitbox ~= physicsRoot then
+		local hitboxWeldInstance = hitbox:FindFirstChild(HITBOX_PHYSICS_ROOT_WELD_NAME)
+		if not (hitboxWeldInstance and hitboxWeldInstance:IsA("WeldConstraint")) then
+			local existing = pawn:FindFirstChild(HITBOX_PHYSICS_ROOT_WELD_NAME, true)
+			if existing and existing:IsA("WeldConstraint") then
+				hitboxWeldInstance = existing
+			else
+				if hitboxWeldInstance then hitboxWeldInstance:Destroy() end
+				hitboxWeldInstance = Instance.new("WeldConstraint")
+				hitboxWeldInstance.Name = HITBOX_PHYSICS_ROOT_WELD_NAME
+			end
+		end
+		local hitboxWeld = hitboxWeldInstance :: WeldConstraint
+		hitboxWeld.Parent = hitbox
+		hitboxWeld.Part0 = hitbox
+		hitboxWeld.Part1 = physicsRoot
+		hitboxWeld.Enabled = true
+	else
+		local hitboxWeld = hitbox:FindFirstChild(HITBOX_PHYSICS_ROOT_WELD_NAME)
+		if hitboxWeld then hitboxWeld:Destroy() end
+	end
 end
 
 function PlayerService:_configureVisualRig(rig: Model)
@@ -653,27 +743,28 @@ function PlayerService:_validateLauncherMotor6Ds(rig: Model, launcherId: string)
 end
 
 function PlayerService:_applyLauncherVisual(pawn: Model, launcherId: string): boolean
-	local hitbox = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true)
-	if not (hitbox and hitbox:IsA("BasePart")) then
+	local hitbox = resolvePawnHitbox(pawn)
+	local physicsRoot = resolvePawnPhysicsRoot(pawn)
+	if not (hitbox and physicsRoot) then
+		warn(string.format("[PLAYER_SERVICE] Launcher pawn %s is missing Hitbox/PhysicsRoot.", pawn:GetFullName()))
 		return false
 	end
-	pawn.PrimaryPart = hitbox
+	pawn.PrimaryPart = physicsRoot
 
 	local launcherModel = self:_resolveLauncherModelSource(launcherId)
 	if not launcherModel then
 		warn(string.format("[PLAYER_SERVICE] Launcher model missing for %s", launcherId))
 		return false
 	end
-
 	local sourceRoot = self:_resolveLauncherVisualRoot(launcherModel)
 	if not sourceRoot then
 		local directChildren = {}
-		for _, child in ipairs(launcherModel:GetChildren()) do table.insert(directChildren, child.Name .. ":" .. child.ClassName) end
+		for _, child in ipairs(launcherModel:GetChildren()) do
+			table.insert(directChildren, child.Name .. ":" .. child.ClassName)
+		end
 		warn(string.format(
 			"[PLAYER_SERVICE] stage=launcher_visual_failed launcherId=%s modelName=%s reason=MissingRootPartOrPrimaryPart children=%s",
-			launcherId,
-			launcherModel.Name,
-			table.concat(directChildren, ",")
+			launcherId, launcherModel.Name, table.concat(directChildren, ",")
 		))
 		return false
 	end
@@ -697,6 +788,7 @@ function PlayerService:_applyLauncherVisual(pawn: Model, launcherId: string): bo
 	self:_validateLauncherMotor6Ds(equipped, launcherId)
 	equipped:SetAttribute("LauncherId", launcherId)
 	equipped:SetAttribute("TitanBaseVisualScale", equipped:GetScale())
+
 	local basePawnScale = tonumber(pawn:GetAttribute("ScaleValue")) or pawn:GetScale()
 	local storedBaseHitboxSize = pawn:GetAttribute("TitanBaseHitboxSize")
 	local baseHitboxSize = if typeof(storedBaseHitboxSize) == "Vector3"
@@ -708,46 +800,98 @@ function PlayerService:_applyLauncherVisual(pawn: Model, launcherId: string): bo
 	equipped:SetAttribute("TitanBaseVisualBottomOffset", visualBottomY - baseHitboxBottomY)
 	equipped:SetAttribute("TitanVisualYOffset", 0)
 	pawn:SetAttribute("LauncherId", launcherId)
-	self:_updateHitboxRootPartWeld(pawn, hitbox, visualRoot)
+	self:_updateLauncherWelds(pawn, hitbox, physicsRoot, visualRoot)
 	return true
 end
-
-
 
 -- Pets are client-rendered. The server owns only their data and gameplay effects.
 
 function PlayerService:_prepareLauncherModel(model: Model): BasePart?
-	local root = model:FindFirstChild("Hitbox", true) :: BasePart?
-	if not root then
-		root = model.PrimaryPart
-	end
-	if not (root and root:IsA("BasePart")) then
+	local hitbox = resolvePawnHitbox(model)
+	if not hitbox then
+		warn("[PLAYER_SERVICE] ReplicatedStorage.Assets.Launchers.Player.Hitbox is missing. Create the Hitbox BasePart manually in Studio.")
 		return nil
 	end
-	model.PrimaryPart = root
-	root.Massless = false
 
-	-- Status and movement VFX start disabled; movement states below control the latter.
-	setPreplacedStatusEffectsEnabled(root, false)
-	for _, attachmentName in ipairs(LEGACY_EQUIPMENT_SLOT_NAMES) do
-		local legacyAttachment = root:FindFirstChild(attachmentName)
-		if legacyAttachment and legacyAttachment:IsA("Attachment") then
-			legacyAttachment:Destroy()
+	local physicsRootInstance = model:FindFirstChild(PHYSICS_ROOT_NAME, true)
+	local physicsRoot = if physicsRootInstance and physicsRootInstance:IsA("BasePart") then physicsRootInstance else hitbox
+	local hasDedicatedPhysicsRoot = physicsRoot ~= hitbox
+	if not hasDedicatedPhysicsRoot and not self._warnedMissingPhysicsRoot then
+		warn("[PLAYER_SERVICE] ReplicatedStorage.Assets.Launchers.Player.PhysicsRoot is missing. Add a small, consistently sized BasePart in Studio; Hitbox is being used as a legacy fallback.")
+		self._warnedMissingPhysicsRoot = true
+	end
+
+	model.PrimaryPart = physicsRoot
+	physicsRoot.Anchored = false
+	physicsRoot.Massless = false
+	physicsRoot.RootPriority = 127
+	if hasDedicatedPhysicsRoot then
+		physicsRoot.CanCollide = false
+		physicsRoot.CanTouch = false
+		physicsRoot.CanQuery = false
+		hitbox.Massless = true
+		hitbox.RootPriority = 0
+
+		local hitboxWeldInstance = hitbox:FindFirstChild(HITBOX_PHYSICS_ROOT_WELD_NAME)
+		if not (hitboxWeldInstance and hitboxWeldInstance:IsA("WeldConstraint")) then
+			if hitboxWeldInstance then hitboxWeldInstance:Destroy() end
+			hitboxWeldInstance = Instance.new("WeldConstraint")
+			hitboxWeldInstance.Name = HITBOX_PHYSICS_ROOT_WELD_NAME
+			hitboxWeldInstance.Parent = hitbox
+		end
+		local hitboxWeld = hitboxWeldInstance :: WeldConstraint
+		hitboxWeld.Part0 = hitbox
+		hitboxWeld.Part1 = physicsRoot
+		hitboxWeld.Enabled = true
+	end
+
+	-- Move old Hitbox attachments/controllers to PhysicsRoot without changing
+	-- their world-space offsets. New Studio assets should author them under PhysicsRoot.
+	if hasDedicatedPhysicsRoot then
+		for _, attachmentName in ipairs(PHYSICS_ROOT_ATTACHMENT_NAMES) do
+			local attachment = model:FindFirstChild(attachmentName, true)
+			if attachment and attachment:IsA("Attachment") and attachment.Parent ~= physicsRoot then
+				local oldParent = attachment.Parent
+				if oldParent and oldParent:IsA("BasePart") then
+					local worldCFrame = oldParent.CFrame * attachment.CFrame
+					attachment.Parent = physicsRoot
+					attachment.CFrame = physicsRoot.CFrame:ToObjectSpace(worldCFrame)
+				else
+					warn(string.format("[PLAYER_SERVICE] Cannot preserve world offset while moving attachment %s to PhysicsRoot.", attachment:GetFullName()))
+				end
+			end
+		end
+		for _, constraintName in ipairs(PHYSICS_ROOT_CONSTRAINT_NAMES) do
+			local constraint = model:FindFirstChild(constraintName, true)
+			if constraint and (constraint:IsA("LinearVelocity") or constraint:IsA("AlignOrientation")) then
+				constraint.Parent = physicsRoot
+			end
 		end
 	end
 
-	local tailAttachment = root:FindFirstChild("TailAttachment")
+	setPreplacedStatusEffectsEnabled(physicsRoot, false)
+	for _, attachmentHost in ipairs({ physicsRoot, hitbox }) do
+		for _, attachmentName in ipairs(LEGACY_EQUIPMENT_SLOT_NAMES) do
+			local legacyAttachment = attachmentHost:FindFirstChild(attachmentName)
+			if legacyAttachment and legacyAttachment:IsA("Attachment") then
+				legacyAttachment:Destroy()
+			end
+		end
+	end
+
+	local tailAttachment = physicsRoot:FindFirstChild("TailAttachment")
 	local rocketParticle = tailAttachment and tailAttachment:FindFirstChild("RocketLaunchParticle")
 	if rocketParticle and rocketParticle:IsA("ParticleEmitter") then
 		rocketParticle.Enabled = false
 	end
 
-	local attachment = root:FindFirstChild("LauncherMovementAttachment") or root:FindFirstChild("AttachmentOrientation") or root:FindFirstChild("Attachment")
-	local linearVelocity = root:FindFirstChild("LinearVelocity")
-	local alignOrientation = root:FindFirstChild("AlignOrientation")
+	local attachment = physicsRoot:FindFirstChild("LauncherMovementAttachment")
+		or physicsRoot:FindFirstChild("AttachmentOrientation")
+		or physicsRoot:FindFirstChild("Attachment")
+	local linearVelocity = physicsRoot:FindFirstChild("LinearVelocity")
+	local alignOrientation = physicsRoot:FindFirstChild("AlignOrientation")
 	local body = model:FindFirstChild("Body", true)
 	local bodyWeld = model:FindFirstChild("BodyWeld", true)
-
 	local legacyTrail = model:FindFirstChild("Trail")
 	if legacyTrail and legacyTrail:IsA("Trail") then
 		legacyTrail:Destroy()
@@ -771,8 +915,8 @@ function PlayerService:_prepareLauncherModel(model: Model): BasePart?
 	for _, trailSpec in ipairs(MOTION_TRAIL_SPECS) do
 		local trail = model:FindFirstChild(trailSpec.Name, true)
 		if trail and trail:IsA("Trail") then
-			local trailStart = root:FindFirstChild(trailSpec.Attachment0)
-			local trailEnd = root:FindFirstChild(trailSpec.Attachment1)
+			local trailStart = physicsRoot:FindFirstChild(trailSpec.Attachment0)
+			local trailEnd = physicsRoot:FindFirstChild(trailSpec.Attachment1)
 			if trailStart and trailStart:IsA("Attachment") then
 				trail.Attachment0 = trailStart
 			end
@@ -784,22 +928,31 @@ function PlayerService:_prepareLauncherModel(model: Model): BasePart?
 	end
 	setMovementEffectsEnabled(model, false)
 
-	root.CustomPhysicalProperties = PhysicalProperties.new(
-		PhysicsConfig.PhysicalProperties.Density,
-		PhysicsConfig.PhysicalProperties.Friction,
-		PhysicsConfig.PhysicalProperties.Elasticity,
-		PhysicsConfig.PhysicalProperties.FrictionWeight,
-		PhysicsConfig.PhysicalProperties.ElasticityWeight
+	local physical = PhysicsConfig.PhysicalProperties
+	local physicalProperties = PhysicalProperties.new(
+		physical.Density,
+		physical.Friction,
+		physical.Elasticity,
+		physical.FrictionWeight,
+		physical.ElasticityWeight
 	)
+	physicsRoot.CustomPhysicalProperties = physicalProperties
+	hitbox.CustomPhysicalProperties = physicalProperties
+	if hasDedicatedPhysicsRoot then
+		-- The collider keeps its original geometry and query/contact settings, but
+		-- no longer contributes volume-based mass to the PhysicsRoot assembly.
+		hitbox.Massless = true
+	end
 	if body and body:IsA("BasePart") then
-		body.CustomPhysicalProperties = root.CustomPhysicalProperties
+		body.CustomPhysicalProperties = physicalProperties
+		if bodyWeld and bodyWeld:IsA("WeldConstraint") then body.Massless = true end
 	end
 	if bodyWeld and bodyWeld:IsA("WeldConstraint") and body and body:IsA("BasePart") then
-		bodyWeld.Part0 = root
+		bodyWeld.Part0 = physicsRoot
 		bodyWeld.Part1 = body
 	end
 
-	return root
+	return physicsRoot
 end
 
 function PlayerService:_loadLauncherTemplate(): Model?
@@ -822,7 +975,7 @@ function PlayerService:_loadLauncherTemplate(): Model?
 	end
 
 	if not self:_prepareLauncherModel(template) then
-		warn("[PLAYER_SERVICE] Player model has no PrimaryPart/Hitbox. Pawn spawn aborted.")
+		warn("[PLAYER_SERVICE] Player model has no usable PhysicsRoot/Hitbox. Pawn spawn aborted.")
 		return nil
 	end
 	self:_applyLauncherVisual(template, LauncherConfig.DefaultLauncherId)
@@ -1087,17 +1240,14 @@ function PlayerService:SpawnPawn(player, spawnIndex: number?, mapName: string?)
 		currentLauncherId = playerState.LaunchershotType
 	end
 	pawn:SetAttribute("LauncherId", currentLauncherId)
-	if not pawn.PrimaryPart then
-		local root = pawn:FindFirstChild("Hitbox", true)
-		if root and root:IsA("BasePart") then
-			pawn.PrimaryPart = root
-		end
-	end
-	if not pawn.PrimaryPart then
-		warn("[PLAYER_SERVICE] Player clone missing PrimaryPart. Pawn spawn aborted.")
+	local physicsRoot = resolvePawnPhysicsRoot(pawn)
+	if not physicsRoot then
+		warn("[PLAYER_SERVICE] Player clone is missing PhysicsRoot/Hitbox. Pawn spawn aborted.")
 		return nil
 	end
-	pawn.PrimaryPart.Massless = false
+	pawn.PrimaryPart = physicsRoot
+	physicsRoot.Massless = false
+	physicsRoot.RootPriority = 127
 	setMovementEffectsEnabled(pawn, false)
 	local index = spawnIndex or (player.UserId % 8) + 1
 	self:_applyLauncherVisual(pawn, currentLauncherId)
@@ -1150,9 +1300,9 @@ function PlayerService:EquipLauncherModel(player: Player, launcherId: string): b
 		return false
 	end
 
-	local root = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true)
-	if not (root and root:IsA("BasePart")) then
-		warn(string.format("[PLAYER_SERVICE] Player pawn missing Hitbox for %s", player.Name))
+	local root = resolvePawnPhysicsRoot(pawn)
+	if not root then
+		warn(string.format("[PLAYER_SERVICE] Player pawn missing PhysicsRoot/Hitbox for %s", player.Name))
 		return false
 	end
 	pawn.PrimaryPart = root
@@ -1205,37 +1355,46 @@ function PlayerService:_destroyPawn(player)
 end
 
 function PlayerService:IsGrounded(player): boolean
-	local root = self:GetRoot(player)
-	if not root then
-		return false
-	end
-	local result = Workspace:Raycast(root.Position, Vector3.new(0, -4, 0))
-	return result ~= nil
+	local hitbox = self:GetHitbox(player)
+	if not hitbox then return false end
+	return Workspace:Raycast(hitbox.Position, Vector3.new(0, -4, 0)) ~= nil
 end
 
-function PlayerService:GetRoot(player)
+function PlayerService:GetRoot(player): BasePart?
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	if stateService and stateService:IsHuman(player) then
 		local character = player.Character
 		local root = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
 		return if root and root:IsA("BasePart") then root else nil
 	end
+
 	local pawn = self:GetPawn(player)
-	if not pawn then
-		return nil
-	end
-	local root = pawn.PrimaryPart or pawn:FindFirstChild("Hitbox", true)
-	if root and root:IsA("BasePart") then
-		if pawn.PrimaryPart == nil then
-			pawn.PrimaryPart = root
-		end
-		if root.Name ~= "Hitbox" then
-			warn(string.format("[PlayerService] PrimaryPart is not Hitbox for %s (%s)", player.Name, root:GetFullName()))
+	if not pawn then return nil end
+	local root = resolvePawnPhysicsRoot(pawn)
+	if root then
+		if pawn.PrimaryPart ~= root then pawn.PrimaryPart = root end
+		if root.Name == "Hitbox" and not self._warnedMissingPhysicsRoot then
+			warn("[PlayerService] PhysicsRoot is absent on a live Launcher pawn; using Hitbox as a legacy physics root.")
+			self._warnedMissingPhysicsRoot = true
 		end
 		return root
 	end
-	warn(string.format("[PlayerService] Missing PrimaryPart/Hitbox for %s", player.Name))
+
+	warn(string.format("[PlayerService] Missing PhysicsRoot/Hitbox for %s", player.Name))
 	return nil
+end
+
+function PlayerService:GetHitbox(player): BasePart?
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	if stateService and stateService:IsHuman(player) then
+		local character = player.Character
+		local root = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
+		return if root and root:IsA("BasePart") then root else nil
+	end
+
+	local pawn = self:GetPawn(player)
+	if not pawn then return nil end
+	return resolvePawnHitbox(pawn) or resolvePawnPhysicsRoot(pawn)
 end
 
 function PlayerService:GrowPawn(player: Player, growthDelta: number)

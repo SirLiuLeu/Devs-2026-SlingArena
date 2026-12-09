@@ -337,7 +337,25 @@ local ProjectTreeSpec = {
 		--   Assets (Folder)
 		--     Launchers (Folder)
 		--       Player (Model base pawn)
+--         WeldConstraint_PhysicsRoot (Part0=PhysicsRoot, Part1=EquippedLauncherModel.RootPart)
+--         EquippedLauncherModel (Launcher_Template Model)
+--           RootPart
+--           Mesh
+--         Hitbox (collision geometry; preserve current collision/touch/query settings)
+--           WeldConstraint_Hitbox (Part0=Hitbox, Part1=PhysicsRoot)
+--         PhysicsRoot (PrimaryPart; physics controller and assembly mass root)
+--           AlignOrientation, AttachmentOrientation, LinearVelocity
+--           EffectHead, EffectOrigin, LauncherMovementAttachment, TailAttachment
+--           TrailStart_A / TrailEnd_A / TrailStart_B / TrailEnd_B
+--           LauncherWorldUI (BillboardGui)
 --       Normalduck, Kingduck, Witchduck, Drakeduck, Shielduck (Launcher visual models)
+--
+-- Studio setup: add an unanchored BasePart named PhysicsRoot with consistent dimensions
+-- under ReplicatedStorage.Assets.Launchers.Player, set it as the Model PrimaryPart, and
+-- move the listed actuators/effect attachments under it. PlayerService derives its density
+-- from the base Hitbox/PhysicsRoot volume ratio to preserve baseline mass (subject to Roblox's
+-- density cap of 100) and configures both WeldConstraints at runtime. If PhysicsRoot is missing,
+-- it warns and temporarily falls back to Hitbox for compatibility with the old Studio asset.
 		--   Assets (Folder)
 		--     UI (Folder)
 		--       ItemSlotTemplate_InventoryUI (Frame)
@@ -398,6 +416,11 @@ local ProjectTreeSpec = {
 				PetModels = "Assets.Pets",
 				SlotRewardTemplate_OnlineRewardUI = "Assets.UI.SlotRewardTemplate_OnlineRewardUI",
 				LauncherWorldUI = "Assets.UI.LauncherWorldUI",
+				PlayerPawn = "Assets.Launchers.Player",
+				PlayerPhysicsRoot = "Assets.Launchers.Player.PhysicsRoot",
+				PlayerPhysicsRootWeld = "Assets.Launchers.Player.WeldConstraint_PhysicsRoot",
+				PlayerHitbox = "Assets.Launchers.Player.Hitbox",
+				PlayerHitboxPhysicsWeld = "Assets.Launchers.Player.Hitbox.WeldConstraint_Hitbox",
 				PlasmaBall = "Assets.Prefabs.PlasmaBall", -- [PROJECT_TREE_SPEC] Model/BasePart projectile prefab
 				SlowBall = "Assets.Prefabs.SlowBall", -- [PROJECT_TREE_SPEC] Model/BasePart projectile prefab
 				Bomb = "Assets.Prefabs.Bomb", -- [PROJECT_TREE_SPEC] Bomb Model; runtime resolves RootPart and its Hitbox
@@ -406,10 +429,10 @@ local ProjectTreeSpec = {
 				ExplosionVfx = "Assets.EffectVfx.ExplosionPart", -- [PROJECT_TREE_SPEC] Studio-authored Part containing the Explosion Attachment; cloned upright at blast position
 				ExplosionRingVfx = "Assets.Prefabs.VFX_ExplosionRing", -- [PROJECT_TREE_SPEC] expanding ring Model containing E1-E5 meshes
 				LavaTrap = "Assets.Trap.LavaTrap",
-				StunEffect = "Assets.Launchers.Player.Hitbox.EffectHead.Stun",
-				BurnEffect = "Assets.Launchers.Player.Hitbox.EffectOrigin.Burn",
-				FrostEffect = "Assets.Launchers.Player.Hitbox.EffectOrigin.Frost",
-				PoisonEffect = "Assets.Launchers.Player.Hitbox.EffectOrigin.Poison",
+				StunEffect = "Assets.Launchers.Player.PhysicsRoot.EffectHead.Stun",
+				BurnEffect = "Assets.Launchers.Player.PhysicsRoot.EffectOrigin.Burn",
+				FrostEffect = "Assets.Launchers.Player.PhysicsRoot.EffectOrigin.Frost",
+				PoisonEffect = "Assets.Launchers.Player.PhysicsRoot.EffectOrigin.Poison",
 			},
 			Launchers = {
 				SupportLauncher = "Assets.Launchers.SupportLauncher",

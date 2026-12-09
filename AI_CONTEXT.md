@@ -131,7 +131,7 @@
 
 ## Recent implementation update (2026-08-21)
 
-- The legacy `EquipmentSlot1..3` attachment contract is retired from the active Launcher pawn. Do not add these attachments back; equipped Pet visuals are client-rendered by `ClientPetController` relative to `Hitbox.LauncherMovementAttachment`.
+- The legacy `EquipmentSlot1..3` attachment contract is retired from the active Launcher pawn. Do not add these attachments back; equipped Pet visuals are client-rendered by `ClientPetController` relative to `PhysicsRoot.LauncherMovementAttachment`.
 - Equipment active-input UI resolves the first equipped definition with an `abilityId` from authoritative `StateUpdate` data and fires `AbilityTrigger` with that id.
 - `RoundService` sends an immediate targeted `UIStateUpdate` snapshot to each joining client; Shop UI re-resolves and safely rebinds after `CharacterAdded`.
 - Debug lifecycle traces in the Equipment services are reduced/commented with `-- [DEBUG_TRACE]`.
@@ -200,8 +200,8 @@
 
 ## Movement VFX and Pet attachment update (2026-10-24)
 
-- `Hitbox.TailAttachment.RocketLaunchParticle`, `MotionTrail1`, and `MotionTrail2` default to disabled. They are enabled only while the Launcher is `Moving`, `Charging`, or `Launching`, and disabled in `Idle`, `Knockback`, and other states.
-- Equipped Pet visuals remain client-rendered and now follow from `Hitbox.LauncherMovementAttachment` when present. Legacy `EquipmentSlot1..3` attachments are stripped from the server's Launcher template clone and must not be restored to the current asset tree.
+- `PhysicsRoot.TailAttachment.RocketLaunchParticle`, `MotionTrail1`, and `MotionTrail2` default to disabled. They are enabled only while the Launcher is `Moving`, `Charging`, or `Launching`, and disabled in `Idle`, `Knockback`, and other states.
+- Equipped Pet visuals remain client-rendered and now follow from `PhysicsRoot.LauncherMovementAttachment` when present. Legacy `EquipmentSlot1..3` attachments are stripped from the server's Launcher template clone and must not be restored to the current asset tree.
 
 
 ## Audio SFX system (updated 2026-10-27)
@@ -339,7 +339,7 @@
 - Launcher collision damage/transfer use server-derived normal closing speed. The server reconstructs the planar collision normal from validated root positions; the client surface normal is not trusted for authoritative damage. `VelocityDecay.ResolvePlayerCollision` applies the normal projection once for Defender transfer; `AngleFactor` remains metadata for diagnostics/cosmetic feedback rather than a second damage/transfer penalty.
 - Human defenders take the knockback-only collision branch: no PvP damage event, DoT, reflect, or damage quota is consumed. Existing friendly-team collision blocking remains in place.
 - `CollisionClientScanner` reuses cached RaycastParams/OverlapParams and refreshes their exclusion lists only when the active Pawn/Character changes. `CollisionService` resolves PlayerStateService once per Heartbeat before iterating players.
-- Titan uses a single effective `PetTitanGeometryMultiplier` for visual Launcher scale, Hitbox size, and presentation Attachment offsets. Pet-level `geometryMultiplier` is multiplied by Player-Level-earned geometry growth (+4% per qualifying Player Level-up, earned factor capped at 2x); the combined effective factor is shared by visual and collider. Weight and incoming/outgoing knockback remain separate gameplay modifiers. Tail, effect-origin/head and Trail attachments scale from cached original local transforms; physics anchors such as `LauncherMovementAttachment` and `AttachmentOrientation` remain attached to the Hitbox without visual scaling.
+- Titan uses a single effective `PetTitanGeometryMultiplier` for visual Launcher scale, Hitbox size, and presentation Attachment offsets. Pet-level `geometryMultiplier` is multiplied by Player-Level-earned geometry growth (+4% per qualifying Player Level-up, earned factor capped at 2x); the combined effective factor is shared by visual and collider. WeightMultiplier scales the preserved assembly mass through PhysicsRoot density; incoming/outgoing knockback modifiers remain independently applied by gameplay logic. Tail, effect-origin/head and Trail attachments scale from cached original local transforms; physics anchors such as `LauncherMovementAttachment` and `AttachmentOrientation` remain attached to PhysicsRoot without visual scaling. Hitbox remains the collision geometry and is Massless when a dedicated PhysicsRoot is present.
 
 ## Collision and geometry implementation notes
 
@@ -347,3 +347,13 @@
 - Damage calculations now receive normal closing speed as their speed input; attacker absolute speed remains separate metadata for diagnostics and transfer caps.
 - `PlayerStateService` remains the single owner of movement state and Knockback lifecycle timing. `InputController` consumes `StateUpdate` to apply the initial local control lock, hold Bomb controls until state exit, and place Human Humanoids in `Physics` state throughout Knockback. Ordinary Launcher Knockback can active-brake only after a server-observed release followed by a new input press.
 - Food collision damage uses `CombatCollision.ResolveClosingSpeed` against the validated collision normal; tangential movement no longer contributes full damage speed.
+
+
+## Launcher pawn PhysicsRoot separation (2026-12-10)
+
+- Launcher pawn PrimaryPart and physics controller are `PhysicsRoot`. `PlayerService:GetRoot()` and `PawnLocator.GetRootPart()` resolve PhysicsRoot for velocity, movement, rotation, Launch impulse, Knockback impulse, camera subject, and other physics-driven behavior. Human characters continue to use HumanoidRootPart.
+- `PlayerService:GetHitbox()` and `PawnLocator.GetHitboxPart()` resolve Launcher `Hitbox` for collision geometry, SphereCast dimensions, combat validation, Food overlap, and Trap/Lava bounds. Do not substitute PhysicsRoot for Hitbox geometry.
+- `WeldConstraint_PhysicsRoot` joins PhysicsRoot to `EquippedLauncherModel.RootPart`; `WeldConstraint_Hitbox` joins Hitbox to PhysicsRoot. PlayerService configures both welds and sets the pawn Model PrimaryPart to PhysicsRoot.
+- `LinearVelocity` and `AlignOrientation` are parented to PhysicsRoot. LauncherMovement applies force/velocity through PhysicsRoot while wall Shapecast uses Hitbox. Runtime migration preserves world-space offsets when moving legacy Hitbox attachments to PhysicsRoot.
+- Status-effect, rocket, movement, Trail attachments and LauncherWorldUI are parented/adorned to PhysicsRoot. Titan geometry continues scaling Hitbox and the visual model; PhysicsRoot size is authored independently of Titan geometry. PlayerService derives PhysicsRoot density from the base Hitbox-to-PhysicsRoot volume ratio and the gameplay weight multiplier to preserve the prior baseline AssemblyMass. Titan geometry does not add mass. Hitbox is Massless in a dedicated PhysicsRoot assembly, preserving its collision/query shape without adding its volume to AssemblyMass. Roblox caps density at 100, so PhysicsRoot must not be so small that the calculated density exceeds this limit.
+- Studio asset requirement: add an unanchored BasePart named `PhysicsRoot` directly under `ReplicatedStorage.Assets.Launchers.Player`, author it with a consistent size large enough to keep the calculated mass-preserving density at or below 100, and move the listed actuators/attachments under it. PlayerService derives the density automatically. Runtime warns and falls back to Hitbox if this asset is not yet updated.

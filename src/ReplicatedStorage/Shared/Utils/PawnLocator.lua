@@ -57,13 +57,38 @@ function PawnLocator.GetRootPart(pawn: Model?): BasePart?
 	if not pawn then
 		return nil
 	end
+
+	local physicsRoot = pawn:FindFirstChild("PhysicsRoot", true)
+	if physicsRoot and physicsRoot:IsA("BasePart") then
+		return physicsRoot
+	end
+
 	local humanoidRoot = pawn:FindFirstChild("HumanoidRootPart")
 	if humanoidRoot and humanoidRoot:IsA("BasePart") then
 		return humanoidRoot
 	end
-	local root = pawn:FindFirstChild("Hitbox", true)
-	if root and root:IsA("BasePart") then
-		return root
+	local hitbox = pawn:FindFirstChild("Hitbox", true)
+	if hitbox and hitbox:IsA("BasePart") then
+		return hitbox
+	end
+	if pawn.PrimaryPart and pawn.PrimaryPart:IsA("BasePart") then
+		return pawn.PrimaryPart
+	end
+	return pawn:FindFirstChildWhichIsA("BasePart")
+end
+
+function PawnLocator.GetHitboxPart(pawn: Model?): BasePart?
+	if not pawn then
+		return nil
+	end
+
+	local hitbox = pawn:FindFirstChild("Hitbox", true)
+	if hitbox and hitbox:IsA("BasePart") then
+		return hitbox
+	end
+	local humanoidRoot = pawn:FindFirstChild("HumanoidRootPart")
+	if humanoidRoot and humanoidRoot:IsA("BasePart") then
+		return humanoidRoot
 	end
 	if pawn.PrimaryPart and pawn.PrimaryPart:IsA("BasePart") then
 		return pawn.PrimaryPart

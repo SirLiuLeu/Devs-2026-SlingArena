@@ -189,7 +189,7 @@ local function getActiveCharacter(): Model?
 end
 
 local function getRoot(): BasePart?
-	return PawnLocator.GetRootPart(getActiveCharacter())
+	return PawnLocator.GetHitboxPart(getActiveCharacter())
 end
 
 local function getFoodModelFromPart(part: Instance): Model?
@@ -352,7 +352,7 @@ local function detectCommonFoodByDistance(root: BasePart)
 end
 
 local function getPlayerRoot(targetPlayer: Player): BasePart?
-	return PawnLocator.GetRootPart(PawnLocator.GetLauncherPawnByPlayer(targetPlayer) or PawnLocator.GetHumanCharacterByPlayer(targetPlayer))
+	return PawnLocator.GetHitboxPart(PawnLocator.GetLauncherPawnByPlayer(targetPlayer) or PawnLocator.GetHumanCharacterByPlayer(targetPlayer))
 end
 
 local function triggerPredictedPlayerHitFeedback(_targetPlayer: Player, _hitPosition: Vector3)
