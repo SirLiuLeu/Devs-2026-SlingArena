@@ -829,6 +829,9 @@ function PlayerService:_prepareLauncherModel(model: Model): BasePart?
 		physicsRoot.CanCollide = false
 		physicsRoot.CanTouch = false
 		physicsRoot.CanQuery = false
+		physicsRoot.Transparency = 1
+		physicsRoot.CastShadow = false
+		hitbox.Anchored = false
 		hitbox.Massless = true
 		hitbox.RootPriority = 0
 

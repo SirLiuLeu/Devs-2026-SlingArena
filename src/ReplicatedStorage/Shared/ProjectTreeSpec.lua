@@ -350,7 +350,7 @@ local ProjectTreeSpec = {
 --           LauncherWorldUI (BillboardGui)
 --       Normalduck, Kingduck, Witchduck, Drakeduck, Shielduck (Launcher visual models)
 --
--- Studio setup: add an unanchored BasePart named PhysicsRoot with consistent dimensions
+-- Studio setup: add an unanchored, hidden BasePart named PhysicsRoot with consistent dimensions
 -- under ReplicatedStorage.Assets.Launchers.Player, set it as the Model PrimaryPart, and
 -- move the listed actuators/effect attachments under it. PlayerService derives its density
 -- from the base Hitbox/PhysicsRoot volume ratio to preserve baseline mass (subject to Roblox's
