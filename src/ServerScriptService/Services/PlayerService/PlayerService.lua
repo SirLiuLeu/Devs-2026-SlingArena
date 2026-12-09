@@ -50,7 +50,6 @@ local HITBOX_PHYSICS_ROOT_WELD_NAME = "WeldConstraint_Hitbox"
 local LEGACY_HITBOX_ROOT_WELD_NAME = "WeldConstraint_HitboxRootPart"
 local LEGACY_HITBOX_MESH_WELD_NAME = "WeldConstraint_HitboxMesh"
 local PHYSICS_ROOT_ATTACHMENT_NAMES = {
-	"Attachment",
 	"AttachmentOrientation",
 	"EffectHead",
 	"EffectOrigin",
@@ -861,9 +860,27 @@ function PlayerService:_prepareLauncherModel(model: Model): BasePart?
 				end
 			end
 		end
+		local function moveConstraintAttachment(attachment: Attachment?)
+			if not attachment or attachment.Parent == physicsRoot then
+				return
+			end
+			local oldParent = attachment.Parent
+			if oldParent and oldParent:IsA("BasePart") then
+				local worldCFrame = oldParent.CFrame * attachment.CFrame
+				attachment.Parent = physicsRoot
+				attachment.CFrame = physicsRoot.CFrame:ToObjectSpace(worldCFrame)
+			else
+				warn(string.format("[PLAYER_SERVICE] Cannot preserve world offset for constraint attachment %s while moving it to PhysicsRoot.", attachment:GetFullName()))
+			end
+		end
+
 		for _, constraintName in ipairs(PHYSICS_ROOT_CONSTRAINT_NAMES) do
 			local constraint = model:FindFirstChild(constraintName, true)
-			if constraint and (constraint:IsA("LinearVelocity") or constraint:IsA("AlignOrientation")) then
+			if constraint and constraint:IsA("LinearVelocity") then
+				moveConstraintAttachment(constraint.Attachment0)
+				constraint.Parent = physicsRoot
+			elseif constraint and constraint:IsA("AlignOrientation") then
+				moveConstraintAttachment(constraint.Attachment0)
 				constraint.Parent = physicsRoot
 			end
 		end
