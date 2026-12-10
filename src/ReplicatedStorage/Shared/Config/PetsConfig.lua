@@ -59,6 +59,7 @@ PetsConfig.LegacyPetDefinitionIdAliases = {
 	Medusa = "Poison",
 	IceCrystal = "PetBaseBoost",
 	GhostFlame = "PlasmaBall",
+	Fire = "PlasmaBall",
 	Burn = "PlasmaBall",
 	Poison = "Lifesteal",
 	HealthCore = "MaxHPBoost",
