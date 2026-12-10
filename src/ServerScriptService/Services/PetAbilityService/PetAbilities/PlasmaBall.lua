@@ -96,6 +96,17 @@ local function isValidEnemyPlayer(context, owner: Player, targetPlayer: Player):
 	if targetPlayer == owner or not isLauncherParticipant(context, targetPlayer) then
 		return false
 	end
+	-- Keep the requested enemy-only target rule even during Rage/FFA, when
+	-- the general DamagePipeline friendly-fire query intentionally opens teams.
+	local ownerState = getPlayerState(context, owner)
+	local targetState = getPlayerState(context, targetPlayer)
+	local ownerTeamId = ownerState and ownerState.TeamId
+	local targetTeamId = targetState and targetState.TeamId
+	if type(ownerTeamId) == "string" and ownerTeamId ~= ""
+		and type(targetTeamId) == "string" and targetTeamId ~= ""
+		and ownerTeamId == targetTeamId then
+		return false
+	end
 	local damagePipeline = context.DamagePipelineService
 	if not damagePipeline or typeof(damagePipeline.CanDamagePlayer) ~= "function" then
 		return false
