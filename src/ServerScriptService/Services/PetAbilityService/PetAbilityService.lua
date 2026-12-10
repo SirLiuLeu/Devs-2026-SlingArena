@@ -14,7 +14,7 @@ PetAbilityService.__index = PetAbilityService
 
 -- Intentionally always on while investigating collision pet. Keep this prefix when
 -- collecting a server log so the complete pet lifecycle can be filtered easily.
-local TRACE_ABILITY_IDS = { Poison = true, Burn = true }
+local TRACE_ABILITY_IDS = { Poison = true, PlasmaBall = true }
 
 local function tracePet(definition: any, message: string)
 	local abilityId = definition and definition.abilityId
@@ -25,20 +25,20 @@ end
 
 function PetAbilityService:_traceExpectedPet(player: Player?, checkpoint: string)
 	local activeEffects = player and self._activeEffects[player]
-	local equipped = { Poison = false, Burn = false }
+	local equipped = { Poison = false, PlasmaBall = false }
 	local activeIds = {}
 	if activeEffects then
 		for instanceId, effectState in pairs(activeEffects) do
 			local abilityId = effectState.context.definition and effectState.context.definition.abilityId
 			if abilityId then
 				if abilityId == "Poison" then equipped.Poison = true end
-				if abilityId == "Burn" then equipped.Burn = true end
+				if abilityId == "PlasmaBall" then equipped.PlasmaBall = true end
 				table.insert(activeIds, string.format("%s(%s)", abilityId, tostring(instanceId)))
 			end
 		end
 	end
 	table.sort(activeIds)
-	print(string.format("[PET_ATTACK_TRACE] ability validation checkpoint=%s player=%s Poison=%s Burn=%s active=[%s]", checkpoint, player and player.Name or "nil", tostring(equipped.Poison), tostring(equipped.Burn), table.concat(activeIds, ", ")))
+	print(string.format("[PET_ATTACK_TRACE] ability validation checkpoint=%s player=%s Poison=%s PlasmaBall=%s active=[%s]", checkpoint, player and player.Name or "nil", tostring(equipped.Poison), tostring(equipped.PlasmaBall), table.concat(activeIds, ", ")))
 end
 
 
@@ -60,7 +60,7 @@ function PetAbilityService:Init()
 	-- stat/conditional abilities are resolved by PetStatResolver/DamagePipelineService.
 	self:RegisterEffect("Titan", require(petEffects.Titan))
 	self:RegisterEffect("Poison", require(petEffects.Poison))
-	self:RegisterEffect("Burn", require(petEffects.Burn))
+	self:RegisterEffect("PlasmaBall", require(petEffects.PlasmaBall))
 	self:RegisterEffect("Regeneration", require(petEffects.Regeneration))
 	local bus = self._context.EventBus
 	table.insert(self._connections, Players.PlayerRemoving:Connect(function(player)
@@ -245,6 +245,7 @@ function PetAbilityService:ActivatePet(player, _slotType: string, instanceId: st
 		FoodService = ServiceResolver.Get(self._context, "FoodService"),
 		PlayerService = ServiceResolver.Get(self._context, "PlayerService"),
 		DamagePipelineService = ServiceResolver.Get(self._context, "DamagePipelineService"),
+		RoundService = ServiceResolver.Get(self._context, "RoundService"),
 	}
 	local effectState = { module = module, context = context }
 	self._activeEffects[player][instanceId] = effectState
