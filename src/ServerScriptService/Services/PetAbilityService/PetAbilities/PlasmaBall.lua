@@ -416,7 +416,7 @@ local function applyProjectileImpact(context, projectileState: ProjectileState, 
 		local targetPlayer = target.player
 		local damagePipeline = context.DamagePipelineService
 		if targetPlayer and damagePipeline and isValidEnemyPlayer(context, context.player, targetPlayer) then
-						damagePipeline:ApplyDamage(targetPlayer, damage, context.player, nil, {
+			damagePipeline:ApplyDamage(targetPlayer, damage, context.player, nil, {
 				SourceType = "PetProjectile",
 				SuppressReflect = true,
 			})
