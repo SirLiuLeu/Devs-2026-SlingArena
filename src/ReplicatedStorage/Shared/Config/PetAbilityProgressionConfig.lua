@@ -89,7 +89,8 @@ PetAbilityProgressionConfig.Abilities = {
 		-- Fixed projectile tuning across Pet levels; numeric values remain config-owned.
 		[1] = {
 			attackInterval = 2,
-			projectileSpeed = 150,
+			projectileSpeed = 100,
+			homingTurnRate = 12,
 			projectileDamage = 3000,
 			targetRange = 20,
 			projectileRadius = 1.5,
@@ -104,7 +105,8 @@ PetAbilityProgressionConfig.Abilities = {
 		},
 		[5] = {
 			attackInterval = 2,
-			projectileSpeed = 150,
+			projectileSpeed = 100,
+			homingTurnRate = 12,
 			projectileDamage = 3000,
 			targetRange = 20,
 			projectileRadius = 1.5,
@@ -119,7 +121,8 @@ PetAbilityProgressionConfig.Abilities = {
 		},
 		[10] = {
 			attackInterval = 2,
-			projectileSpeed = 150,
+			projectileSpeed = 100,
+			homingTurnRate = 12,
 			projectileDamage = 3000,
 			targetRange = 20,
 			projectileRadius = 1.5,
@@ -134,7 +137,8 @@ PetAbilityProgressionConfig.Abilities = {
 		},
 		[15] = {
 			attackInterval = 2,
-			projectileSpeed = 150,
+			projectileSpeed = 100,
+			homingTurnRate = 12,
 			projectileDamage = 3000,
 			targetRange = 20,
 			projectileRadius = 1.5,
@@ -149,7 +153,8 @@ PetAbilityProgressionConfig.Abilities = {
 		},
 		[20] = {
 			attackInterval = 2,
-			projectileSpeed = 150,
+			projectileSpeed = 100,
+			homingTurnRate = 12,
 			projectileDamage = 3000,
 			targetRange = 20,
 			projectileRadius = 1.5,
@@ -164,7 +169,8 @@ PetAbilityProgressionConfig.Abilities = {
 		},
 		Level50 = {
 			attackInterval = 2,
-			projectileSpeed = 150,
+			projectileSpeed = 100,
+			homingTurnRate = 12,
 			projectileDamage = 3000,
 			targetRange = 20,
 			projectileRadius = 1.5,
