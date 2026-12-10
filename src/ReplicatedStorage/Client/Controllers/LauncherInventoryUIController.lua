@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local LauncherConfig = require(ReplicatedStorage.Shared.Config.LauncherConfig)
+local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.Config.RarityConfig)
 local ConfirmationTextConfig = require(ReplicatedStorage.Shared.Config.ConfirmationTextConfig)
 local LauncherPreviewConfig = require(ReplicatedStorage.Shared.Config.LauncherPreviewConfig)
@@ -1196,7 +1197,13 @@ function LauncherInventoryUIController:_refreshRightPanel()
 	if self._damage then self._damage.Text = string.format("Damage: %.2f", (stats and stats.damage) or (definition and definition.stats.launchPower) or 0) end
 	if self._hp then self._hp.Text = string.format("HP: %.0f", (stats and stats.hp) or 0) end
 	if self._range then self._range.Text = string.format("Weight: %.2f", (stats and stats.weight) or (definition and definition.stats.weight) or 0) end
-	if self._regen then self._regen.Text = string.format("Regeneration: %.2f", (stats and stats.regen) or (definition and definition.stats.regen) or 0) end
+	if self._regen then
+		self._regen.Text = string.format(
+			"Regeneration: %.2f%% MaxHP / %.0fs",
+			(stats and stats.regen) or (definition and definition.stats.regen) or 0,
+			BalanceConfig.LauncherRegenIntervalSeconds
+		)
+	end
 	local hasSelection = entry ~= nil
 	local entryKey = if entry then self:_entryKey(entry) else ""
 	local equipPending = self._pendingEquipInstanceId ~= nil and self._pendingEquipInstanceId == entryKey
