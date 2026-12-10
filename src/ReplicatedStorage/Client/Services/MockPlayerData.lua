@@ -79,7 +79,7 @@ local MOCK_PLAYER_DATA = {
 		mock_Regeneration_1 = { abilityId = "Regeneration", level = 1, rarity = (PetsConfig.GetByAbilityId("Regeneration") and PetsConfig.GetByAbilityId("Regeneration").rarity) or "Common", acquiredAt = 1786924800 },
 		mock_IronBody_1 = { abilityId = "IronBody", level = 1, rarity = (PetsConfig.GetByAbilityId("IronBody") and PetsConfig.GetByAbilityId("IronBody").rarity) or "Common", acquiredAt = 1786924800 },
 	},
-	EquippedPets = { [1] = "mock_Lifesteal_1", [2] = "mock_Burn_1", [3] = "mock_LauncherBoost_1" },
+	EquippedPets = { [1] = "mock_Lifesteal_1", [2] = "mock_Burn_1" },
 	Equipped = {
 		LauncherInstanceId = "default_normal_launcher",
 		ActiveItems = {},
