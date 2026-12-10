@@ -778,7 +778,7 @@ function DamagePipelineService:_applyPetCombatEffectsFromHit(victim: Player, att
 	end
 	local owned = dataService:GetOwnedPets(attacker)
 	local equipped = dataService:GetEquippedPets(attacker)
-	for slot = 1, 3 do
+	for slot = 1, 2 do
 		local instanceId = equipped[slot]
 		local instance = instanceId and owned[instanceId]
 		local definition = type(instance) == "table" and PetsConfig.GetByAbilityId(tostring(instance.abilityId or "")) or nil
