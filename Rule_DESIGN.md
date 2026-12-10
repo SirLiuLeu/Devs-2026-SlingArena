@@ -167,8 +167,11 @@ The current runtime catalog defines five Launchers: `Normalduck`, `Kingduck`, `W
 ## 5.4 Pet visuals and projectiles
 
 - Nearby Pet models are rendered locally by `ClientPetController` and range-gated through `PetRenderConfig`; the server replicates equipped Pet identity rather than welding Pet models to every pawn.
-- The former PlasmaCannon and SlowBlaster Pet projectile abilities and their visual pipeline have been retired. Do not add their modules or remote back to the current Pet runtime.
-- **Planned Phoenix redesign (Phase 5, not implemented):** rename the Phoenix Pet's canonical AbilityID from `Burn` to `PlasmaBall`, preserving existing Phoenix ownership via a versioned profile migration. Keep the generic `Burn` status flag and Launcher Burn/Fire DoT unchanged. The new server-authoritative projectile is planned at 2-second intervals, 150 studs/second, and 3,000 direct impact damage, prioritizing valid enemy Players and falling back to recently owner-damaged HP Food. See the detailed Phase 5 roadmap in `AI_CONTEXT.md`.
+- The former PlasmaCannon/SlowBlaster remote and client-renderer pipeline remain retired. Phoenix has a separate server-authoritative Pet ability with canonical AbilityID `PlasmaBall`; the model identity remains `Phoenix`. Version-4 profile migration converts old Phoenix `Burn` / `Fire` / `GhostFlame` records without changing instance IDs, Pet level or equipped slot.
+- `PlasmaBall` fires every 2 seconds at 150 studs/second for 3,000 raw impact damage. It prioritizes the nearest valid enemy Player; only when no eligible enemy is available does it target active HP Food recently damaged by the owner (5-second recency window). The target range is initially 250 studs and is config-owned.
+- Projectile spawn, movement, target revalidation and impact are server-authoritative. Swept Spherecast prevents high-speed tunneling; Player impacts use `DamagePipelineService`, and HP Food impacts use `FoodService` so normal attribution, rewards and respawn apply. The active projectile cap is one per Phoenix.
+- `PetVisualSignal` replicates a temporary target position for the Phoenix Cast animation/facing only; it does not grant the client authority over projectile targets or damage.
+- Generic `GameConfig.FlagConfig.Burn`, FlagService Burn status lifecycle, and Launcher Fire/Burn DoT remain separate and unchanged. The old Phoenix `Burn.lua` DoT Pet module is removed.
 
 ## 5.5 Legacy Equipment documentation
 
@@ -312,7 +315,7 @@ Only **LavaTrap** is supported by the current runtime. `TrapService` detects con
 - Rage/FFA activates at 480 elapsed round seconds. Roblox team membership becomes neutral, but `PlayerState.TeamId` remains for presentation/history and `IsFriendly` returns false for distinct players.
 - `LauncherTextureConfig` provides shared texture slots for White, Yellow, Blue, Red, and Rage. Replace the five `rbxassetid://0` placeholders with uploaded texture IDs. The same config is applied to all equipped Launcher visuals.
 - `DamagePipelineService` remains the authority for direct damage and friendly-fire checks; `CollisionService` incorporates Titan's effective weight multiplier into collision knockback.
-- `Assets.Prefabs.PlasmaBall` and `Assets.Prefabs.SlowBall` are legacy Studio assets only; current source no longer requires them because the associated Pet projectile abilities were removed.
+- `Assets.Prefabs.PlasmaBall` is required by the current Phoenix `PlasmaBall` Pet ability and must be present as a Model with at least one BasePart. `Assets.Prefabs.SlowBall` remains a legacy unused Studio asset.
 
 ---
 
