@@ -830,6 +830,7 @@ function PlayerStateService:GrantLevelsForDebug(player: Player, requestedLevels:
 		granted += 1
 		self._context.EventBus:Fire("LevelUp", player, state.Level)
 	end
+	if state.Level >= LevelConfig.MaxLevel then state.Exp = 0 end
 	if granted > 0 then self:PublishState(player) end
 	return granted
 end
