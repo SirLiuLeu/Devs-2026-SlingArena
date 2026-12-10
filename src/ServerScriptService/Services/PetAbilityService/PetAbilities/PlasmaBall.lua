@@ -58,7 +58,11 @@ local function getPlayerState(context, player: Player): any?
 	return stateService:GetState(player)
 end
 
-local function isLauncherParticipant(context, player: Player): boolean
+local function isLauncherParticipant(
+	context,
+	player: Player,
+	requireVulnerable: boolean?
+): boolean
 	if player.Parent ~= Players then return false end
 	local stateService = context.PlayerStateService
 	local state = getPlayerState(context, player)
@@ -68,7 +72,10 @@ local function isLauncherParticipant(context, player: Player): boolean
 	if stateService and typeof(stateService.IsHuman) == "function" and stateService:IsHuman(player) then
 		return false
 	end
-	if stateService and typeof(stateService.IsInvulnerable) == "function" and stateService:IsInvulnerable(player) then
+	if requireVulnerable ~= false
+		and stateService
+		and typeof(stateService.IsInvulnerable) == "function"
+		and stateService:IsInvulnerable(player) then
 		return false
 	end
 	return true
@@ -403,7 +410,8 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 end
 
 local function isOwnerCombatActive(context): boolean
-	if not isCombatPhase(context) or not isLauncherParticipant(context, context.player) then
+	-- Spawn protection should not disable the owner's outgoing Phoenix attack.
+	if not isCombatPhase(context) or not isLauncherParticipant(context, context.player, false) then
 		return false
 	end
 	return true
