@@ -22,13 +22,14 @@ Cross-service communication must use `EventBus` for decoupled flow.
   - Read/write validated player state.
   - Publish `StateUpdate` snapshots.
   - Apply stat recalculation and derived values.
+  - Own server-authoritative Launcher passive regeneration: active combat-phase gating, stationary/Idle tracking, damage reset, and percentage-of-MaxHP healing.
   - Provide state-query APIs to all gameplay systems.
 - **Called by:** LauncherService, DamagePipelineService, GrowthService, TeamService, RoundService, PlayerService, LauncherAbilityService, LeaderboardService, Meta services.
 - **Dependencies:** Shared config/constants, EventBus, `LauncherStatResolver`, `PetStatResolver`, and `PlayerDataService` for profile and Diamond reads.
 
 ### PlayerDataService
 - **Owns:** Current profile data, including Diamonds, OwnedItems, instance-based `OwnedLaunchers`, `EquippedLauncherInstanceId`, `OwnedPets`, `EquippedPets`, `DailyLoginState`, quests, and progress points. The runtime currently uses `MockProvider`; durable production persistence is not implemented.
-- **Responsibilities:** Normalize/default profile schema (including `OnlineRewardState` and `DailyLoginState`), act as the canonical Diamond ledger, route Diamond spending/grants, and expose Pet and Launcher ownership/equipped state to server services. `CommitDailyLoginClaim` updates the Daily Login reward and day/cycle state in the same profile mutation.
+- **Responsibilities:** Normalize/default profile schema (including `OnlineRewardState` and `DailyLoginState`), enforce the two-slot Pet equip limit while preserving old third-slot Pets as owned-but-unequipped, act as the canonical Diamond ledger, route Diamond spending/grants, and expose Pet and Launcher ownership/equipped state to server services. `CommitDailyLoginClaim` updates the Daily Login reward and day/cycle state in the same profile mutation.
 - **Called by:** PetService, DailyLoginService, OnlineRewardService, QuestService, FoodService, progression/meta reward services, PlayerStateService read-through synchronization.
 - **Dependencies:** Data provider boundary and EventBus.
 
@@ -44,6 +45,12 @@ Cross-service communication must use `EventBus` for decoupled flow.
 - **Called by:** PlayerAdded/Removing lifecycle and DailyLoginRequest.
 - **Dependencies:** DailyLoginConfig, ItemConfig, PetsConfig, PlayerDataService, RemoteContracts, Notification Remote.
 - **Constraint:** Reward choice and claim authority stay on the server. Plus24h is Studio-only. Current profile provider is in-memory MockProvider, so durable cross-server/restart persistence is not available yet.
+
+### FlagService
+- **Owns:** Server-authoritative player status flags, their duration/stack/tick lifecycle, and their status VFX attachment lifecycle.
+- **Responsibilities:** Apply/refresh/expire source-scoped Poison stacks and attach/remove the shared `PoisionPart` VFX on affected Player Hitboxes. Missing visual assets warn without preventing damage/flag processing.
+- **Called by:** PlayerStateService and authoritative combat/effect modules.
+- **Dependencies:** GameConfig, StatusEffectVfx, PlayerService, PlayerStateService, DamagePipelineService.
 
 ### QuestService
 - **Owns:** Ten-step Daily Quest orchestration and the authoritative task lifecycle.
