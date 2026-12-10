@@ -9,6 +9,7 @@ local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 
 local EffectUtil = {}
 
+local foodDotState: { [string]: any } = {}
 local foodPoisonVfx: { [Model]: BasePart } = {}
 local poisonVfxTemplateWarned = false
 
@@ -174,7 +175,6 @@ function EffectUtil.ApplyDotFlag(context, victim: Player)
 	end
 end
 
-local foodDotState: { [string]: any } = {}
 local playerRemovingConnection: RBXScriptConnection? = nil
 
 local function ensurePlayerRemovingCleanup()
