@@ -4,6 +4,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PetsConfig = require(ReplicatedStorage.Shared.Config.PetsConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
+local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
+local LevelConfig = require(ReplicatedStorage.Shared.Config.LevelConfig)
+local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local LauncherConfig = require(ReplicatedStorage.Shared.Config.LauncherConfig)
 local PurchasePetConfig = require(ReplicatedStorage.Shared.Config.PurchasePetConfig)
 local PetsUpgradeConfig = require(ReplicatedStorage.Shared.Config.PetsUpgradeConfig)
@@ -50,6 +53,44 @@ local function runTest(name: string, testFn: () -> ())
 		error(err)
 	end
 end
+
+runTest("Round_Level_Progression_Reaches_Level_80_And_Caps_At_100", function()
+	assertEqual(LevelConfig.MaxLevel, 100, "Round Player Level cap")
+	local totalTo80 = 0
+	for level = 1, 79 do
+		totalTo80 += LevelConfig.RequiredExp(level)
+	end
+	assertNear(totalTo80, 4424, "Total EXP required to reach Player Level 80")
+	local totalTo100 = totalTo80
+	for level = 80, 99 do
+		totalTo100 += LevelConfig.RequiredExp(level)
+	end
+	assertNear(totalTo100, 6336, "Total EXP required to reach Player Level 100")
+	assertNear(LevelConfig.RequiredExp(1), 24.8, "Level 1 required EXP")
+	assertNear(LevelConfig.RequiredExp(100), 104, "Level 100 required EXP")
+end)
+
+runTest("Launcher_Regeneration_Uses_Stationary_Percent_MaxHP_Ticks", function()
+	assertNear(BalanceConfig.LauncherRegenIdleDelaySeconds, 3, "Launcher Regen stationary delay")
+	assertNear(BalanceConfig.LauncherRegenIntervalSeconds, 5, "Launcher Regen tick interval")
+	assertNear(BalanceConfig.LauncherRegenPlanarSpeedThreshold, 1, "Launcher Regen movement threshold")
+	local normal = LauncherStatResolver.Resolve("Normalduck", 1, 1, "Common", 1)
+	assertNear(normal.regen, 1, "Normal Duck regenerates 1% MaxHP per tick")
+	local king = LauncherStatResolver.Resolve("Kingduck", 1, 1, "Common", 1)
+	assertNear(king.regen, 1.4, "King Duck regenerates 1.4% MaxHP per tick")
+end)
+
+runTest("Hp_Potion_Uses_1000_HP_Per_Tick", function()
+	assertEqual(GameConfig.FlagConfig.HPRecovering.HealPerTick, 1000, "HPRecovering flag heal amount")
+	local potion = nil
+	for _, item in ipairs(ItemConfig.Items) do
+		if item.id == "hp_potion" then potion = item break end
+	end
+	if not potion then error("HP Potion config is missing") end
+	assertEqual(potion.effect.flagParams.HealPerTick, 1000, "HP Potion effect heal amount")
+	assertEqual(potion.effect.flagParams.TickInterval, 0.5, "HP Potion tick interval retained")
+	assertEqual(potion.effect.flagParams.Duration, 3, "HP Potion duration retained")
+end)
 
 runTest("Daily_Quest_Uses_Ten_Steps_And_Multi_Quest_Progression", function()
 	local daily = QuestConfig.DailyQuestChain
@@ -127,6 +168,30 @@ runTest("Pet_Level_Cap_And_Linear_Stats", function()
 	assertNear(PetsUpgradeConfig.GetStatAtLevel(100, 50), 345, "Level 50 reaches 3.45x")
 end)
 
+runTest("Pet_Equip_Slots_Are_Limited_To_Two_Without_Losing_Ownership", function()
+	assertEqual(PetsConfig.EquippedSlotCount, 2, "Runtime Pet equip slot count")
+	assertEqual(PetsConfig.IsValidEquippedSlot(1), true, "Slot 1 remains valid")
+	assertEqual(PetsConfig.IsValidEquippedSlot(2), true, "Slot 2 remains valid")
+	assertEqual(PetsConfig.IsValidEquippedSlot(3), false, "Slot 3 is no longer equipable")
+
+	local data = {
+		Diamonds = 0,
+		OwnedItems = {},
+		PetIdentityMigrationVersion = 3,
+		OwnedPets = {
+			slotOne = { abilityId = "Titan", level = 1 },
+			slotTwo = { abilityId = "Poison", level = 1 },
+			slotThree = { abilityId = "Lifesteal", level = 1 },
+		},
+		EquippedPets = { [1] = "slotOne", [2] = "slotTwo", [3] = "slotThree" },
+	}
+	PlayerDataService._ensurePetData(PlayerDataService, data)
+	assertEqual(data.EquippedPets[1], "slotOne", "Slot 1 remains equipped")
+	assertEqual(data.EquippedPets[2], "slotTwo", "Slot 2 remains equipped")
+	assertEqual(data.EquippedPets[3], nil, "Former Slot 3 is unequipped during migration")
+	assertEqual(data.OwnedPets.slotThree ~= nil, true, "Pet formerly in Slot 3 remains owned")
+end)
+
 runTest("Pet_Definitions_Use_AbilityID_As_Sole_Identity", function()
 	local titan = PetsConfig.GetByAbilityId("Titan")
 	if not titan then error("Titan AbilityID definition is missing") end
@@ -185,7 +250,8 @@ runTest("Pet_AbilityID_Migration_Is_One_Time_And_Preserves_Ownership", function(
 	assertEqual(legacyV0.OwnedPets.oldDragon.definitionId, nil, "Legacy definitionId is cleared")
 	assertEqual(legacyV0.EquippedPets[1], "oldHydra", "First equipped instance ID is preserved")
 	assertEqual(legacyV0.EquippedPets[2], "oldDragon", "Second equipped instance ID is preserved")
-	assertEqual(legacyV0.EquippedPets[3], "oldUnicorn", "Unicorn equipped slot is preserved")
+	assertEqual(legacyV0.EquippedPets[3], nil, "Former third-slot Unicorn is unequipped by the two-slot migration")
+	assertEqual(legacyV0.OwnedPets.oldUnicorn ~= nil, true, "Former third-slot Unicorn remains owned")
 	assertEqual(legacyV0.OwnedPets.oldHydra.level, 4, "Old Hydra level is preserved")
 	assertEqual(legacyV0.OwnedPets.oldDragon.level, 5, "Old Dragon level is preserved")
 	assertEqual(legacyV0.OwnedPets.oldElephant.level, 8, "Old Elephant level is preserved")
@@ -256,7 +322,8 @@ runTest("Pet_AbilityID_Migration_Is_One_Time_And_Preserves_Ownership", function(
 	assertEqual(currentV2.OwnedPets.caterpillar.effectId, nil, "V2 stale Caterpillar effectId is removed")
 	assertEqual(currentV2.EquippedPets[1], "snake", "Version-2 Snake instance remains equipped")
 	assertEqual(currentV2.EquippedPets[2], "caterpillar", "Version-2 Caterpillar instance remains equipped")
-	assertEqual(currentV2.EquippedPets[3], "unicorn", "Migrated Unicorn instance remains in its equipped slot")
+	assertEqual(currentV2.EquippedPets[3], nil, "Migrated Unicorn in the former third slot is unequipped")
+	assertEqual(currentV2.OwnedPets.unicorn ~= nil, true, "Migrated Unicorn remains owned after its slot is cleared")
 	assertEqual(currentV2.PetIdentityMigrationVersion, 3, "Repeated normalization remains at version 3")
 end)
 
@@ -511,11 +578,24 @@ runTest("Titan_Visual_And_Hitbox_Share_One_Geometry_Multiplier", function()
 		},
 	}
 	TitanAbility.OnInit(context)
-	assertNear(attributes.PetTitanGeometryMultiplier, 1.475, "Pet-level geometry multiplier is published")
+	assertNear(attributes.PetTitanGeometryMultiplier, 1.475, "Pet-level geometry multiplier is published at Player Level 1")
+	local currentPlayerLevel = 10
+	context.PlayerStateService = {
+		GetState = function(_self, _player)
+			return { Level = currentPlayerLevel }
+		end,
+	}
 	TitanAbility.OnLevelUp(context, 10)
-	assertNear(attributes.PetTitanGeometryMultiplier, 1.475 * 1.04, "Player Level growth multiplies shared geometry")
+	assertNear(attributes.PetTitanGeometryMultiplier, 1.475 * (1 + (9 / 99)), "Player Level 10 uses evenly distributed growth")
+	currentPlayerLevel = 40
+	TitanAbility.OnLevelUp(context, 40)
+	assertNear(attributes.PetTitanGeometryMultiplier, 1.475 * (1 + (39 / 99)), "Player Level 40 continues growing")
+	currentPlayerLevel = 100
+	TitanAbility.OnLevelUp(context, 100)
+	assertNear(attributes.PetTitanGeometryMultiplier, 2.95, "Player Level 100 reaches the configured 2x growth factor")
+	currentPlayerLevel = 1
 	TitanAbility.OnRoundReset(context)
-	assertNear(attributes.PetTitanGeometryMultiplier, 1.475, "Round reset preserves pet-level geometry and clears earned growth")
+	assertNear(attributes.PetTitanGeometryMultiplier, 1.475, "Round reset clears Player-Level growth but retains Pet-Level geometry")
 	TitanAbility.OnDestroy(context)
 	assertEqual(attributes.PetTitanGeometryMultiplier, nil, "Titan cleanup clears unified geometry attribute")
 end)
@@ -528,8 +608,8 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertNear(titan50.weightMultiplier, 1.3625, "Titan level-50 weight target")
 	assertNear(titan50.geometryMultiplier, 1.475, "Titan level-50 geometry target")
 	assertEqual(PetAbilityProgressionConfig.Abilities.Titan[20].hitboxMultiplier, nil, "Legacy Titan hitbox multiplier is removed")
-	assertNear(PetAbilityProgressionConfig.TitanGeometryGrowthPerPlayerLevel, 0.04, "Titan Player Level geometry growth")
 	assertNear(PetAbilityProgressionConfig.TitanGeometryGrowthMultiplierCap, 2, "Titan Player Level geometry growth cap")
+	assertEqual(LevelConfig.MaxLevel, 100, "Titan growth spans the full 100 Player Levels")
 	assertNear(titan50.incomingKnockbackMultiplier, 0.6625, "Titan level-50 incoming knockback target")
 
 	local burn1 = PetAbilityProgressionConfig.GetParams("Burn", 1)
@@ -542,9 +622,11 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	local poison1 = PetAbilityProgressionConfig.GetParams("Poison", 1)
 	local poison20 = PetAbilityProgressionConfig.GetParams("Poison", 20)
 	local poison50 = PetAbilityProgressionConfig.GetParams("Poison", 50)
-	assertNear(poison1.damagePerTick, 150, "Poison level-1 damage")
-	assertNear(poison20.damagePerTick, 195, "Poison level-20 damage")
-	assertNear(poison50.damagePerTick, 225, "Poison level-50 damage")
+	assertNear(poison1.damagePerTick, 500, "Poison level-1 damage per stack")
+	assertNear(poison20.damagePerTick, 500, "Poison level-20 damage per stack")
+	assertNear(poison50.damagePerTick, 500, "Poison level-50 damage per stack")
+	assertEqual(poison1.maxStack, 3, "Poison uses three stacks at level 1")
+	assertEqual(poison50.maxStack, 3, "Poison uses three stacks at level 50")
 
 	local shield = PetAbilityProgressionConfig.GetParams("AbsorbShield", 1)
 	assertNear(shield.absorbCapacity, 5000, "AbsorbShield capacity")
