@@ -721,23 +721,34 @@ function ClientPetController:_render(deltaTime: number)
 				followOrigin = movementAttachment.WorldCFrame
 			end
 			local look = followOrigin.LookVector
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
+			-- Follow position is always anchored to the owner's heading. Cast aim
+			-- changes only the Pet's own rotation, never its orbit/slot around owner.
+			local followHeading = CFrame.lookAt(
+				followOrigin.Position,
+				followOrigin.Position + flatLook.Unit
+			)
 			local castTarget = if rendered.abilityId == "PlasmaBall" and rendered.activeAction == "Cast"
 				then PetVisualSignal.GetCastTargetPosition(owner)
 				else nil
+			local isCasting = castTarget ~= nil
+			local target = followHeading * CFrame.new(
+				lateralOffset + (if isCasting then 0 else swayOffset),
+				FOLLOW_HEIGHT + (if isCasting then PetRenderConfig.CastLiftHeight else bobOffset),
+				FOLLOW_DISTANCE
+			)
+
 			if castTarget then
 				local targetDirection = Vector3.new(
-					castTarget.X - followOrigin.Position.X,
+					castTarget.X - target.Position.X,
 					0,
-					castTarget.Z - followOrigin.Position.Z
+					castTarget.Z - target.Position.Z
 				)
 				if targetDirection.Magnitude > 0.001 then
-					look = targetDirection.Unit
+					target = CFrame.lookAt(target.Position, target.Position + targetDirection.Unit)
 				end
 			end
-			local flatLook = Vector3.new(look.X, 0, look.Z)
-			if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
-			local heading = CFrame.lookAt(followOrigin.Position, followOrigin.Position + flatLook.Unit)
-			local target = heading * CFrame.new(lateralOffset + swayOffset, FOLLOW_HEIGHT + bobOffset, FOLLOW_DISTANCE)
 			local current = rendered.model:GetPivot()
 			if (current.Position - target.Position).Magnitude >= SNAP_DISTANCE then
 				rendered.model:PivotTo(target)
