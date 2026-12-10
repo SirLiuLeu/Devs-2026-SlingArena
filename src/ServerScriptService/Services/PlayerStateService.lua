@@ -697,10 +697,15 @@ function PlayerStateService:_tickLauncherRegeneration()
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
 	local idleDelay = math.max(0, tonumber(BalanceConfig.LauncherRegenIdleDelaySeconds) or 3)
 	local regenInterval = math.max(0.1, tonumber(BalanceConfig.LauncherRegenIntervalSeconds) or 5)
-	local speedThreshold = math.max(0, tonumber(BalanceConfig.LauncherRegenPlanarSpeedThreshold) or 1)
+	local speedThreshold = math.max(0, tonumber(BalanceConfig.LauncherRegenSpeedThreshold) or 1)
+	local roundService = ServiceResolver.Get(self._context, "RoundService")
+	local roundState = roundService and roundService:GetState()
+	local combatPhaseActive = roundState == GameStates.MapRoundState.EarlyGame
+		or roundState == GameStates.MapRoundState.FinalPhase
 
 	for player, state in pairs(self._states) do
-		local eligible = state.IsAlive == true
+		local eligible = combatPhaseActive
+			and state.IsAlive == true
 			and state.ActivePlayerMode == GameStates.PlayerMode.Launcher
 			and state.LocationState ~= GameStates.SessionState.Lobby
 			and state.MovementState == MOVEMENT_STATE.Idle
@@ -716,9 +721,8 @@ function PlayerStateService:_tickLauncherRegeneration()
 			self._stationaryRegenRuntime[player] = nil
 			continue
 		end
-		local velocity = root.AssemblyLinearVelocity
-		local planarSpeed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-		if planarSpeed > speedThreshold then
+		local speed = root.AssemblyLinearVelocity.Magnitude
+		if speed > speedThreshold then
 			self._stationaryRegenRuntime[player] = nil
 			continue
 		end
@@ -789,7 +793,11 @@ function PlayerStateService:GrantExp(player: Player, amount: number)
 		expBonus += math.max(0, expFlag.Data.ExpBonusPercent) / 100
 	end
 	local gainedExp = math.max(0, amount) * expBonus
-	state.Exp += gainedExp
+	if state.Level >= LevelConfig.MaxLevel then
+		state.Exp = 0
+	else
+		state.Exp += gainedExp
+	end
 	while state.Level < LevelConfig.MaxLevel do
 		local requiredExp = self:GetRequiredExp(state.Level)
 		if state.Exp < requiredExp then break end
@@ -797,6 +805,9 @@ function PlayerStateService:GrantExp(player: Player, amount: number)
 		state.Level += 1
 		state.AttributePoints += 1
 		self._context.EventBus:Fire("LevelUp", player, state.Level)
+	end
+	if state.Level >= LevelConfig.MaxLevel then
+		state.Exp = 0
 	end
 	self:PublishState(player)
 	if gainedExp > 0 then
