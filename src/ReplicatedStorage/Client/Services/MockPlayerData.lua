@@ -65,7 +65,7 @@ local MOCK_PLAYER_DATA = {
 		mock_LauncherBoost_1 = { abilityId = "LauncherBoost", level = 1, rarity = (PetsConfig.GetByAbilityId("LauncherBoost") and PetsConfig.GetByAbilityId("LauncherBoost").rarity) or "Common", acquiredAt = 1786924800 },
 		mock_Poison_1 = { abilityId = "Poison", level = 1, rarity = (PetsConfig.GetByAbilityId("Poison") and PetsConfig.GetByAbilityId("Poison").rarity) or "Common", acquiredAt = 1786924800 },
 		mock_PetBaseBoost_1 = { abilityId = "PetBaseBoost", level = 1, rarity = (PetsConfig.GetByAbilityId("PetBaseBoost") and PetsConfig.GetByAbilityId("PetBaseBoost").rarity) or "Common", acquiredAt = 1786924800 },
-		mock_Burn_1 = { abilityId = "Burn", level = 1, rarity = (PetsConfig.GetByAbilityId("Burn") and PetsConfig.GetByAbilityId("Burn").rarity) or "Common", acquiredAt = 1786924800 },
+		mock_PlasmaBall_1 = { abilityId = "PlasmaBall", level = 1, rarity = (PetsConfig.GetByAbilityId("PlasmaBall") and PetsConfig.GetByAbilityId("PlasmaBall").rarity) or "Common", acquiredAt = 1786924800 },
 		mock_Lifesteal_1 = { abilityId = "Lifesteal", level = 1, rarity = (PetsConfig.GetByAbilityId("Lifesteal") and PetsConfig.GetByAbilityId("Lifesteal").rarity) or "Common", acquiredAt = 1786924800 },
 		mock_MaxHPBoost_1 = { abilityId = "MaxHPBoost", level = 1, rarity = (PetsConfig.GetByAbilityId("MaxHPBoost") and PetsConfig.GetByAbilityId("MaxHPBoost").rarity) or "Common", acquiredAt = 1786924800 },
 		mock_DamageBoost_1 = { abilityId = "DamageBoost", level = 1, rarity = (PetsConfig.GetByAbilityId("DamageBoost") and PetsConfig.GetByAbilityId("DamageBoost").rarity) or "Common", acquiredAt = 1786924800 },
@@ -79,7 +79,7 @@ local MOCK_PLAYER_DATA = {
 		mock_Regeneration_1 = { abilityId = "Regeneration", level = 1, rarity = (PetsConfig.GetByAbilityId("Regeneration") and PetsConfig.GetByAbilityId("Regeneration").rarity) or "Common", acquiredAt = 1786924800 },
 		mock_IronBody_1 = { abilityId = "IronBody", level = 1, rarity = (PetsConfig.GetByAbilityId("IronBody") and PetsConfig.GetByAbilityId("IronBody").rarity) or "Common", acquiredAt = 1786924800 },
 	},
-	EquippedPets = { [1] = "mock_Lifesteal_1", [2] = "mock_Burn_1" },
+	EquippedPets = { [1] = "mock_Lifesteal_1", [2] = "mock_PlasmaBall_1" },
 	Equipped = {
 		LauncherInstanceId = "default_normal_launcher",
 		ActiveItems = {},
