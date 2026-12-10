@@ -792,7 +792,7 @@ function PlayerStateService:GrantExp(player: Player, amount: number)
 	if expFlag and expFlag.Data and type(expFlag.Data.ExpBonusPercent) == "number" then
 		expBonus += math.max(0, expFlag.Data.ExpBonusPercent) / 100
 	end
-	local gainedExp = math.max(0, amount) * expBonus
+	local gainedExp = if state.Level >= LevelConfig.MaxLevel then 0 else math.max(0, amount) * expBonus
 	if state.Level >= LevelConfig.MaxLevel then
 		state.Exp = 0
 	else
