@@ -173,10 +173,10 @@ end
 
 local function applyExpOverflow()
 	MOCK_PLAYER_DATA.Level = math.clamp(math.floor(MOCK_PLAYER_DATA.Level or LevelConfig.StartingLevel), 1, LevelConfig.MaxLevel)
-	MOCK_PLAYER_DATA.Exp = math.max(0, math.floor(MOCK_PLAYER_DATA.Exp or LevelConfig.StartingExp))
+	MOCK_PLAYER_DATA.Exp = math.max(0, tonumber(MOCK_PLAYER_DATA.Exp) or LevelConfig.StartingExp)
 
 	while MOCK_PLAYER_DATA.Level < LevelConfig.MaxLevel do
-		local requiredExp = math.max(1, math.floor(LevelConfig.RequiredExp(MOCK_PLAYER_DATA.Level)))
+		local requiredExp = math.max(1, LevelConfig.RequiredExp(MOCK_PLAYER_DATA.Level))
 		if MOCK_PLAYER_DATA.Exp < requiredExp then
 			break
 		end
@@ -193,7 +193,7 @@ function MockPlayerData.SetProgress(level: number?, exp: number?, reason: string
 		MOCK_PLAYER_DATA.Level = math.max(1, math.floor(level))
 	end
 	if exp ~= nil then
-		MOCK_PLAYER_DATA.Exp = math.max(0, math.floor(exp))
+		MOCK_PLAYER_DATA.Exp = math.max(0, tonumber(exp) or 0)
 	end
 	applyExpOverflow()
 	if shouldEmit ~= false then
@@ -202,7 +202,7 @@ function MockPlayerData.SetProgress(level: number?, exp: number?, reason: string
 end
 
 function MockPlayerData.AddExp(amount: number, reason: string?): number
-	MOCK_PLAYER_DATA.Exp = math.max(0, math.floor((MOCK_PLAYER_DATA.Exp or 0) + math.floor(amount)))
+	MOCK_PLAYER_DATA.Exp = math.max(0, (tonumber(MOCK_PLAYER_DATA.Exp) or 0) + math.max(0, tonumber(amount) or 0))
 	applyExpOverflow()
 	emitChanged(reason or "ExpChanged")
 	return MOCK_PLAYER_DATA.Exp
