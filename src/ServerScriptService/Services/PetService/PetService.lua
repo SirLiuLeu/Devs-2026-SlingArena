@@ -172,7 +172,12 @@ function PetService:Equip(player: Player, instanceId: string, preferredSlot: any
 		for _, equippedInstanceId in pairs(data.EquippedPets) do
 			if equippedInstanceId == instanceId then failure = "AlreadyEquipped"; return data end
 		end
-		slotNumber = self:_normalizeSlot(preferredSlot) or self:_findFirstOpenSlot(data.EquippedPets)
+		local requestedSlot = self:_normalizeSlot(preferredSlot)
+		if preferredSlot ~= nil and not requestedSlot then
+			failure = "InvalidSlot"
+			return data
+		end
+		slotNumber = requestedSlot or self:_findFirstOpenSlot(data.EquippedPets)
 		if not slotNumber then failure = "NoOpenSlot"; return data end
 		replacedInstanceId = data.EquippedPets[slotNumber]
 		data.EquippedPets[slotNumber] = instanceId
