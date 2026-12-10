@@ -28,6 +28,7 @@ local HudDataService = require(ReplicatedStorage.Client.Services.HudDataService)
 local MatchScoreboardDataService = require(ReplicatedStorage.Client.Services.MatchScoreboardDataService)
 local MockPlayerData = require(ReplicatedStorage.Client.Services.MockPlayerData)
 local LevelConfig = require(ReplicatedStorage.Shared.Config.LevelConfig)
+local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local DebugConfig = require(ReplicatedStorage.Shared.Config.DebugConfig)
 
@@ -419,8 +420,9 @@ function UIController:_printPlayerStats()
 		(math.clamp(tonumber(state.Armor) or 0, 0, 1) * 100)
 	))
 	print(string.format(
-		"Regeneration: %s HP/s | ReflectDamage: %.1f%% | Weight: %s | EXP Bonus: %.1f%%",
-		formatStatsValue(state.RegenerationRate),
+		"Regeneration: %.2f%% MaxHP / %.0fs | ReflectDamage: %.1f%% | Weight: %s | EXP Bonus: %.1f%%",
+		math.max(0, tonumber(state.RegenerationRate) or 0),
+		BalanceConfig.LauncherRegenIntervalSeconds,
 		(math.clamp(tonumber(state.ReflectDamage) or 0, 0, 1) * 100),
 		formatStatsValue(state.Weight),
 		(math.max(0, tonumber(state.ExpBonus) or 0) * 100)
