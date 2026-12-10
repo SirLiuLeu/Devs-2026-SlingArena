@@ -9,6 +9,69 @@ local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 
 local EffectUtil = {}
 
+local foodPoisonVfx: { [Model]: BasePart } = {}
+local poisonVfxTemplateWarned = false
+
+local function clonePoisonVfx(parent: Instance, hitbox: BasePart): BasePart?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local effectVfx = assets and assets:FindFirstChild("EffectVfx")
+	local template = effectVfx and effectVfx:FindFirstChild("PoisionPart")
+	if not (template and template:IsA("BasePart")) then
+		if not poisonVfxTemplateWarned then
+			warn("[PetEffectUtil] Missing ReplicatedStorage.Assets.EffectVfx.PoisionPart (BasePart); Poison damage will continue without its attached visual.")
+			poisonVfxTemplateWarned = true
+		end
+		return nil
+	end
+
+	local visual = template:Clone()
+	visual.Name = "PoisonVfx"
+	visual.Anchored = false
+	visual.Massless = true
+	visual.CanCollide = false
+	visual.CanTouch = false
+	visual.CanQuery = false
+	visual.CastShadow = false
+	visual.CFrame = hitbox.CFrame
+	visual.Parent = parent
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Name = "PoisonVfxWeld"
+	weld.Part0 = hitbox
+	weld.Part1 = visual
+	weld.Parent = visual
+
+	for _, descendant in ipairs(visual:GetDescendants()) do
+		if descendant:IsA("ParticleEmitter") or descendant:IsA("Smoke") then
+			descendant.Enabled = true
+		end
+	end
+	return visual
+end
+
+local function hasFoodPoisonState(food: Model): boolean
+	for _, dotData in pairs(foodDotState) do
+		if dotData.food == food and dotData.flagName == "Poison" then
+			return true
+		end
+	end
+	return false
+end
+
+local function reconcileFoodPoisonVfx(food: Model)
+	if not food.Parent or not hasFoodPoisonState(food) then
+		local visual = foodPoisonVfx[food]
+		if visual and visual.Parent then visual:Destroy() end
+		foodPoisonVfx[food] = nil
+		return
+	end
+	if foodPoisonVfx[food] and foodPoisonVfx[food].Parent then return end
+	local hitbox = food:FindFirstChild("Hitbox")
+	if hitbox and hitbox:IsA("BasePart") then
+		foodPoisonVfx[food] = clonePoisonVfx(food, hitbox)
+	end
+end
+
 local function trace(context, message: string)
 	local definition = context and context.definition
 	local abilityId = definition and definition.abilityId or "unknown"
@@ -86,10 +149,12 @@ function EffectUtil.ApplyDotFlag(context, victim: Player)
 	local duration = math.max(0, tonumber(progressionParams.duration) or tonumber(flagConfig.Duration) or 0)
 	local tickInterval = math.max(0.1, tonumber(progressionParams.tickInterval) or tonumber(flagConfig.TickInterval) or 1)
 	local damagePerTick = math.max(0, tonumber(progressionParams.damagePerTick) or tonumber(flagConfig.DamagePerTick) or 0)
-	trace(context, string.format("ApplyDotFlag target=%s flag=%s duration=%s tickInterval=%s damagePerTick=%s maxStack=%s", victim.Name, flagName, tostring(duration), tostring(tickInterval), tostring(damagePerTick), tostring(flagConfig.MaxStack)))
+	local maxStack = math.max(1, tonumber(progressionParams.maxStack) or tonumber(flagConfig.MaxStack) or 1)
+	local stackable = abilityId == "Poison" or flagConfig.Stackable == true
+	trace(context, string.format("ApplyDotFlag target=%s flag=%s duration=%s tickInterval=%s damagePerTick=%s maxStack=%s", victim.Name, flagName, tostring(duration), tostring(tickInterval), tostring(damagePerTick), tostring(maxStack)))
 	local applied = stateService:ApplyFlag(victim, flagName, duration, context.player, {
-		Stackable = flagConfig.Stackable,
-		MaxStack = flagConfig.MaxStack,
+		Stackable = stackable,
+		MaxStack = maxStack,
 		TickInterval = tickInterval,
 		DamagePerTick = damagePerTick,
 	})
@@ -115,10 +180,15 @@ local playerRemovingConnection: RBXScriptConnection? = nil
 local function ensurePlayerRemovingCleanup()
 	if playerRemovingConnection then return end
 	playerRemovingConnection = Players.PlayerRemoving:Connect(function(player: Player)
+		local affectedFoods = {}
 		for stateKey, dotData in pairs(foodDotState) do
 			if dotData.instigator == player or string.find(stateKey, ":" .. tostring(player.UserId), 1, true) then
 				foodDotState[stateKey] = nil
+				if dotData.food then affectedFoods[dotData.food] = true end
 			end
+		end
+		for food in pairs(affectedFoods) do
+			reconcileFoodPoisonVfx(food)
 		end
 	end)
 end
@@ -131,6 +201,9 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 	if not flagName then return false end
 	local foodId = food:GetAttribute("FoodId")
 	if typeof(foodId) ~= "string" then return false end
+	if flagName == "Poison" and (tonumber(food:GetAttribute("FoodHP")) or 0) <= 0 then return false end
+	local foodHitbox = food:FindFirstChild("Hitbox")
+	if flagName == "Poison" and not (foodHitbox and foodHitbox:IsA("BasePart")) then return false end
 	local flagConfig = EffectUtil.GetFlagConfig(flagName)
 	local progressionParams = context.progression and context.progression.abilityParams or {}
 	local duration = math.max(0, tonumber(progressionParams.duration) or tonumber(flagConfig.Duration) or 0)
@@ -138,7 +211,7 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 	local damagePerTick = math.max(0, tonumber(progressionParams.damagePerTick) or tonumber(flagConfig.DamagePerTick) or 0)
 	local stateKey = string.format("%s:%s:%d", foodId, flagName, context.player.UserId)
 	local existing = foodDotState[stateKey]
-	local maxStack = math.max(1, flagConfig.MaxStack or 1)
+	local maxStack = math.max(1, tonumber(progressionParams.maxStack) or tonumber(flagConfig.MaxStack) or 1)
 	local stacks = math.clamp((existing and (existing.stacks or 1) or 0) + 1, 1, maxStack)
 	local now = os.clock()
 	foodDotState[stateKey] = {
@@ -151,6 +224,9 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 		expiresAt = now + duration,
 		instigator = context.player,
 	}
+	if flagName == "Poison" then
+		reconcileFoodPoisonVfx(food)
+	end
 	if abilityId == "Poison" or abilityId == "Burn" then
 		PetVisualSignal.TriggerCast(context.player, abilityId)
 	end
@@ -160,22 +236,29 @@ end
 function EffectUtil.TickFoodDots(context)
 	local now = os.clock()
 	local toRemove = {}
+	local affectedFoods = {}
 	for stateKey, dotData in pairs(foodDotState) do
 		local food = dotData.food
 		if not (food and food.Parent) or now >= dotData.expiresAt then
 			table.insert(toRemove, stateKey)
+			if food then affectedFoods[food] = true end
 		elseif now - (dotData.lastTickAt or now) >= dotData.tickInterval then
 			dotData.lastTickAt = now
 			local totalDamage = math.max(0, dotData.damagePerTick or 0) * math.max(1, dotData.stacks or 1)
 			local foodService = context.FoodService
 			if totalDamage <= 0 or not (foodService and typeof(foodService.ApplyDamageToFood) == "function") then
 				table.insert(toRemove, stateKey)
+				affectedFoods[food] = true
 			elseif not foodService:ApplyDamageToFood(food, totalDamage, dotData.instigator, false) or not food.Parent then
 				table.insert(toRemove, stateKey)
+				affectedFoods[food] = true
 			end
 		end
 	end
 	for _, stateKey in ipairs(toRemove) do foodDotState[stateKey] = nil end
+	for food in pairs(affectedFoods) do
+		reconcileFoodPoisonVfx(food)
+	end
 end
 
 return EffectUtil
