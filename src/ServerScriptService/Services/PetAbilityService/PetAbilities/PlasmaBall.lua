@@ -25,6 +25,7 @@ type ProjectileState = {
 	model: Model,
 	raycastParams: RaycastParams,
 	position: Vector3,
+	direction: Vector3,
 	target: Target,
 	age: number,
 }
@@ -354,6 +355,7 @@ local function createProjectile(
 		model = projectile,
 		raycastParams = raycastParams,
 		position = origin,
+		direction = direction,
 		target = target,
 		age = 0,
 	}
@@ -391,44 +393,61 @@ local function spherecastSkippingCommonFood(
 			return result
 		end
 
-		-- Exclude the whole Common Food Model, then repeat the same swept cast
-		-- so a Player, HP Food, or map obstruction behind it is still detected.
+		-- Common Food is transparent to this projectile. Excluding the whole Model
+		-- lets the same swept cast find HP Food, Players, or map obstructions behind it.
 		table.insert(filteredInstances, commonFoodModel)
 	end
 
-	-- Bounded fallback: inspect one final hit after the pass-through budget.
-	-- If another Common Food is still in the way, it blocks rather than letting
-	-- a projectile tunnel through an unbounded number of Models in one frame.
+	-- Bound pass-through work for one Heartbeat. Any further hit is still a
+	-- stopping collision instead of allowing unbounded model filtering.
 	raycastParams.FilterDescendantsInstances = filteredInstances
 	result = Workspace:Spherecast(origin, radius, displacement, raycastParams)
 	raycastParams.FilterDescendantsInstances = originalFilter
 	return result
 end
 
-local function applyProjectileImpact(context, projectileState: ProjectileState, params: { [string]: any })
-	local target = projectileState.target
-	local targetModel = resolveTarget(context, target, params)
-	if not targetModel then return end
-
+local function applyProjectileImpactToInstance(context, hitInstance: Instance, params: { [string]: any }): boolean
 	local damage = math.max(0, tonumber(params.projectileDamage) or 3000)
-	if damage <= 0 then return end
-	if target.kind == "Player" then
-		local targetPlayer = target.player
-		local damagePipeline = context.DamagePipelineService
-		if targetPlayer and damagePipeline and isValidEnemyPlayer(context, context.player, targetPlayer) then
-			damagePipeline:ApplyDamage(targetPlayer, damage, context.player, nil, {
-				SourceType = "PetProjectile",
-				SuppressReflect = true,
-			})
-		end
-	elseif target.kind == "Food" then
-		local foodService = context.FoodService
-		if foodService and typeof(foodService.ApplyDamageToFood) == "function"
-			and targetModel == target.model
-			and target.foodId then
-			foodService:ApplyDamageToFood(targetModel, damage, context.player, false)
+	if damage <= 0 then return false end
+
+	-- Resolve the actual HP Food touched, not just the originally selected target.
+	-- An HP Food in front of a Player must receive the projectile hit.
+	local foodService = context.FoodService
+	if foodService and typeof(foodService.GetActiveHPFoodFromInstance) == "function" then
+		local foodModel, _foodId = foodService:GetActiveHPFoodFromInstance(hitInstance)
+		if foodModel then
+			if typeof(foodService.ApplyDamageToFood) == "function" then
+				foodService:ApplyDamageToFood(foodModel, damage, context.player, false)
+			end
+			return true
 		end
 	end
+
+	-- Player damage is applied only when the physical hit belongs to a valid
+	-- enemy Launcher pawn. An ineligible Player still stops the projectile.
+	local damagePipeline = context.DamagePipelineService
+	if not damagePipeline or typeof(damagePipeline.ApplyDamage) ~= "function" then
+		return false
+	end
+	local playerService = context.PlayerService
+	if not playerService or typeof(playerService.GetPawn) ~= "function" then
+		return false
+	end
+	for _, candidate in ipairs(Players:GetPlayers()) do
+		local pawn = playerService:GetPawn(candidate)
+		if pawn and pawn.Parent and isTargetHit(hitInstance, pawn) then
+			if isValidEnemyPlayer(context, context.player, candidate) then
+				damagePipeline:ApplyDamage(candidate, damage, context.player, nil, {
+					SourceType = "PetProjectile",
+					SuppressReflect = true,
+				})
+				return true
+			end
+			return false
+		end
+	end
+
+	return false
 end
 
 local function updateProjectile(context, projectileState: ProjectileState, dt: number, params: { [string]: any }): boolean
@@ -436,8 +455,9 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 	if not model or not model.Parent then
 		return false
 	end
+	local deltaTime = math.max(0, dt)
 	local lifetime = math.max(0.1, tonumber(params.projectileLifetime) or 2)
-	projectileState.age += math.max(0, dt)
+	projectileState.age += deltaTime
 	if projectileState.age >= lifetime then
 		return false
 	end
@@ -446,16 +466,31 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 	if not (targetModel and targetHitbox) then
 		return false
 	end
+
 	local offset = targetHitbox.Position - projectileState.position
 	local distance = offset.Magnitude
 	if distance < 0.001 then
-		applyProjectileImpact(context, projectileState, params)
+		applyProjectileImpactToInstance(context, targetHitbox, params)
 		return false
 	end
 
-	local direction = offset.Unit
-	local speed = math.max(1, tonumber(params.projectileSpeed) or 150)
-	local travelDistance = math.min(speed * math.max(0, dt), distance)
+	-- Home toward the target's latest position on every Heartbeat. The
+	-- configured turn response makes the projectile curve instead of snapping.
+	local desiredDirection = offset.Unit
+	local currentDirection = projectileState.direction
+	if currentDirection.Magnitude < 0.001 then
+		currentDirection = desiredDirection
+	end
+	local turnRate = math.max(0, tonumber(params.homingTurnRate) or 12)
+	local turnAlpha = 1 - math.exp(-turnRate * deltaTime)
+	local steeredDirection = currentDirection:Lerp(desiredDirection, turnAlpha)
+	local direction = if steeredDirection.Magnitude > 0.001
+		then steeredDirection.Unit
+		else desiredDirection
+	projectileState.direction = direction
+
+	local speed = math.max(1, tonumber(params.projectileSpeed) or 100)
+	local travelDistance = math.min(speed * deltaTime, distance)
 	if travelDistance <= 0 then return true end
 	local displacement = direction * travelDistance
 	local radius = math.max(0.1, tonumber(params.projectileRadius) or 1.5)
@@ -467,10 +502,9 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 		context.FoodService
 	)
 	if result then
-		if isTargetHit(result.Instance, targetModel) then
-			applyProjectileImpact(context, projectileState, params)
-		end
-		-- Any non-target hit is a world obstruction; the projectile never passes through it.
+		applyProjectileImpactToInstance(context, result.Instance, params)
+		-- The projectile stops on its first non-Common collision. Only a valid
+		-- HP Food or enemy Launcher pawn receives damage.
 		return false
 	end
 
@@ -478,11 +512,11 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 	projectileState.position = nextPosition
 	model:PivotTo(CFrame.lookAt(nextPosition, nextPosition + direction))
 
-	-- The swept cast normally resolves the Hitbox. This proximity fallback handles
-	-- tiny one-frame gaps when the final step ends inside the target's bounding sphere.
+	-- Covers a tiny final-step gap when intended target bounds overlap the
+	-- projectile even though the swept cast did not report its Hitbox.
 	local targetRadius = targetHitbox.Size.Magnitude * 0.5
 	if (targetHitbox.Position - nextPosition).Magnitude <= targetRadius + radius then
-		applyProjectileImpact(context, projectileState, params)
+		applyProjectileImpactToInstance(context, targetHitbox, params)
 		return false
 	end
 	return true
