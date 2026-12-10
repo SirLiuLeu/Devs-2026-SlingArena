@@ -86,6 +86,8 @@ end)
 
 runTest("Hp_Potion_Uses_1000_HP_Per_Tick", function()
 	assertEqual(GameConfig.FlagConfig.HPRecovering.HealPerTick, 1000, "HPRecovering flag heal amount")
+	assertEqual(BalanceConfig.HpPotionHealAmount, 1000, "BalanceConfig fallback potion heal amount")
+	assertEqual(BalanceConfig.HpPotionCooldown, 3, "BalanceConfig fallback potion cooldown")
 	local potion = nil
 	for _, item in ipairs(ItemConfig.Items) do
 		if item.id == "hp_potion" then potion = item break end
@@ -639,6 +641,8 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertNear(poison50.damagePerTick, 500, "Poison level-50 damage per stack")
 	assertEqual(poison1.maxStack, 3, "Poison uses three stacks at level 1")
 	assertEqual(poison50.maxStack, 3, "Poison uses three stacks at level 50")
+	assertEqual(PetAbilityDisplayConfig.Descriptions.Poison.vi:find("3 cộng dồn", 1, true) ~= nil, true, "Vietnamese Poison description documents stack cap")
+	assertEqual(PetAbilityDisplayConfig.Descriptions.Poison.en:find("up to 3 stacks", 1, true) ~= nil, true, "English Poison description documents stack cap")
 
 	local shield = PetAbilityProgressionConfig.GetParams("AbsorbShield", 1)
 	assertNear(shield.absorbCapacity, 5000, "AbsorbShield capacity")
