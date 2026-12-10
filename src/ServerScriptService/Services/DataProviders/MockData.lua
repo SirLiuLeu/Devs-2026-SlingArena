@@ -53,7 +53,7 @@ MockData.MOCK_SCHEMA_DEFAULTS = {
 	OwnedPets = {},
 	-- Mock fixtures already use the canonical AbilityID roster; do not run legacy Pet identity aliases on them.
 	PetIdentityMigrationVersion = 3,
-	EquippedPets = { [1] = nil, [2] = nil, [3] = nil },
+	EquippedPets = { [1] = nil, [2] = nil },
 	OwnedLaunchers = buildMockLauncherInventory(),
 	EquippedLauncherInstanceId = "default_normal_launcher",
 	ProgressPoints = {
@@ -91,7 +91,7 @@ MockData.PlayerProfiles = {
 			eq_alpha_Regeneration = { abilityId = "Regeneration", level = 1, rarity = (PetsConfig.GetByAbilityId("Regeneration") and PetsConfig.GetByAbilityId("Regeneration").rarity) or "Common", acquiredAt = 1786924800 },
 			eq_alpha_IronBody = { abilityId = "IronBody", level = 1, rarity = (PetsConfig.GetByAbilityId("IronBody") and PetsConfig.GetByAbilityId("IronBody").rarity) or "Common", acquiredAt = 1786924800 },
 		},
-		EquippedPets = { [1] = "eq_alpha_Lifesteal", [2] = "eq_alpha_Burn", [3] = "eq_alpha_LauncherBoost" },
+		EquippedPets = { [1] = "eq_alpha_Lifesteal", [2] = "eq_alpha_Burn" },
 		OwnedLaunchers = {
 			ln_alpha_normal = { definitionId = "Normalduck", star = 1, level = 2 },
 			ln_alpha_fire = { definitionId = "Drakeduck", star = 3, level = 4, temporaryState = { skin = "TrialRed" } },
@@ -111,7 +111,7 @@ MockData.PlayerProfiles = {
 			eq_beta_core_thunder = { abilityId = "LauncherBoost", level = 4, rarity = (PetsConfig.GetByAbilityId("LauncherBoost") and PetsConfig.GetByAbilityId("LauncherBoost").rarity) or "Common", acquiredAt = 1786924800 },
 			eq_beta_brain = { abilityId = "ExpBonus", level = 2, rarity = (PetsConfig.GetByAbilityId("ExpBonus") and PetsConfig.GetByAbilityId("ExpBonus").rarity) or "Common", acquiredAt = 1786924800 },
 		},
-		EquippedPets = { [1] = "eq_beta_core_thunder", [2] = "eq_beta_brain", [3] = "eq_beta_charm_medusa" },
+		EquippedPets = { [1] = "eq_beta_core_thunder", [2] = "eq_beta_brain" },
 		OwnedLaunchers = {
 			ln_beta_normal = { definitionId = "Normalduck", star = 1, level = 1 },
 			ln_beta_petrify = { definitionId = "Shielduck", star = 4, level = 6 },
