@@ -155,7 +155,7 @@ Cross-service communication must use `EventBus` for decoupled flow.
   - Expose recent-owner-damaged HP Food target queries for fallback acquisition, plus active HP Food lookup from a collision instance so a projectile is attributed to the actual Food it hits. Validate FoodId, active state, pending-destroy state and HP without exposing mutable `_foodEntries`.
   - Expose area-damage entry points that reuse the normal food damage/LastHit/reward path.
   - Publish reward intents/events only; no direct EXP grants.
-- **Called by:** MapService load/resource activation, collision/touch hooks, BombService area blasts.
+- **Called by:** MapService load/resource activation, collision/touch hooks, PetAbilityService projectile impacts, BombService area blasts.
 - **Dependencies:** MapService, PlayerService, EventBus, GrowthService (event route).
 - **Constraint:** MUST NOT grant EXP directly; all EXP reward flow goes through `GrowthService`.
 
