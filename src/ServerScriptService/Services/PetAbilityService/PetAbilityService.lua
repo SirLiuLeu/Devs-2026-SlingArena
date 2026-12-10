@@ -81,7 +81,7 @@ function PetAbilityService:Init()
 				local definition = effectState.context.definition
 				if definition and definition.abilityId == "Titan" and typeof(effectState.module.OnLevelUp) == "function" then
 					effectState.module.OnLevelUp(effectState.context, playerLevel)
-					break -- A player-level event increments Titan visual growth once, even with multiple copies equipped.
+					break -- One canonical Titan geometry attribute is updated from the current Player Level.
 				end
 			end
 		end))
