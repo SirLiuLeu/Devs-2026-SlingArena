@@ -40,7 +40,7 @@ local HISTORICAL_PET_ID_ALIASES = {
 	SlowBlaster = "LastStand",
 	TitanCore = "FullForce",
 }
-local PET_IDENTITY_MIGRATION_VERSION = 3
+local PET_IDENTITY_MIGRATION_VERSION = 4
 local LAUNCHER_ID_ALIASES = {
 	NormalLauncher = "Normalduck",
 	TitanBulwarkLauncher = "Kingduck",
@@ -58,7 +58,8 @@ local LAUNCHER_ID_ALIASES = {
 	BonusBuffLauncher = "Kingduck",
 }
 local ABILITY_ID_ALIASES = {
-	Fire = "Burn",
+	Fire = "PlasmaBall",
+	Burn = "PlasmaBall",
 	Regen = "Regeneration",
 	AbsorbShield = "IronBody",
 	ShadowCloak = "AbsorbShield",
@@ -273,14 +274,16 @@ function PlayerDataService:_ensurePetData(data: { [string]: any })
 		data.EquippedPets = {}
 	end
 
-	-- Version 3 stores the current 18 canonical AbilityIDs. Older profiles may still
-	-- contain IdleStealth/ShadowCloak; those records now belong to AbsorbShield (Unicorn).
-	-- Do not re-apply aliases once a profile is at the current version.
+	-- Version 3 canonicalized the old Pet catalog. Version 4 replaces the Phoenix
+	-- Pet identity Burn/Fire/GhostFlame with PlasmaBall; generic Burn status flags
+	-- are unrelated and are not profile Pet identities.
 	local previousMigrationVersion = tonumber(data.PetIdentityMigrationVersion) or 0
-	local needsIdentityMigration = previousMigrationVersion < PET_IDENTITY_MIGRATION_VERSION
+	local needsIdentityMigration = previousMigrationVersion < 3
+	local needsPhoenixMigration = previousMigrationVersion < 4
 	local needsHistoricalModelSwap = previousMigrationVersion < 1
 	for instanceId, pet in pairs(data.OwnedPets) do
 		if type(pet) == "table" then
+			local legacyDefinitionId = if type(pet.definitionId) == "string" then pet.definitionId else nil
 			if needsIdentityMigration then
 				-- definitionId is the retired Pet catalog key. When it is absent,
 				-- abilityId is already the ability identity and must not be interpreted
@@ -321,6 +324,17 @@ function PlayerDataService:_ensurePetData(data: { [string]: any })
 					end
 				end
 				pet.abilityId = rawAbilityId
+			end
+			if needsPhoenixMigration then
+				local currentAbilityId = tostring(pet.abilityId or "")
+				if currentAbilityId == "Burn"
+					or currentAbilityId == "Fire"
+					or currentAbilityId == "GhostFlame"
+					or legacyDefinitionId == "Burn"
+					or legacyDefinitionId == "Fire"
+					or legacyDefinitionId == "GhostFlame" then
+					pet.abilityId = "PlasmaBall"
+				end
 			end
 			-- These fields are obsolete even on already-migrated profiles.
 			pet.definitionId = nil
