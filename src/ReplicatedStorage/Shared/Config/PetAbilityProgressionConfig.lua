@@ -5,7 +5,7 @@
 local PetAbilityProgressionConfig = {}
 
 PetAbilityProgressionConfig.MaxLevel = 50
-PetAbilityProgressionConfig.TitanGeometryGrowthPerPlayerLevel = 0.04
+-- Titan's Player-Level geometry growth is linear from Player Level 1 to MaxLevel.
 PetAbilityProgressionConfig.TitanGeometryGrowthMultiplierCap = 2
 PetAbilityProgressionConfig.Milestones = { 1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 }
 
@@ -91,9 +91,12 @@ PetAbilityProgressionConfig.Abilities = {
 		[20] = { damagePerTick = 325 }, Level50 = { damagePerTick = 375 },
 	},
 	Poison = {
-		[1] = { damagePerTick = 150 }, [5] = { damagePerTick = 160 },
-		[10] = { damagePerTick = 175 }, [15] = { damagePerTick = 185 },
-		[20] = { damagePerTick = 195 }, Level50 = { damagePerTick = 225 },
+		[1] = { damagePerTick = 500, maxStack = 3 },
+		[5] = { damagePerTick = 500, maxStack = 3 },
+		[10] = { damagePerTick = 500, maxStack = 3 },
+		[15] = { damagePerTick = 500, maxStack = 3 },
+		[20] = { damagePerTick = 500, maxStack = 3 },
+		Level50 = { damagePerTick = 500, maxStack = 3 },
 	},
 	LaunchBooster = {
 		[1] = { launchSpeedMultiplier = 1.20 }, [5] = { launchSpeedMultiplier = 1.205 },
