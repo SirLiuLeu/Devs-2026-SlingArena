@@ -18,8 +18,4 @@ function Dot.OnCollision(context, collisionType: string, target: any, _payload: 
 	end
 end
 
-function Dot.OnTick(context, _dt: number)
-	EffectUtil.TickFoodDots(context)
-end
-
 return Dot
