@@ -479,6 +479,7 @@ function FoodService:_trySpawnSlot(slot: any): boolean
 		MaxHP = math.max(0, rule.HP),
 		CurrentHP = math.max(0, rule.HP),
 		LastHitBy = nil,
+		LastHitAt = nil,
 	}
 	model:SetAttribute("FoodId", entry.Id)
 	model:SetAttribute("FoodRarity", rule.Type)
@@ -870,6 +871,9 @@ function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player:
 	entry.LastHitBy = player
 	entry.CurrentHP = math.max(0, entry.CurrentHP - damage)
 	local actualDamage = math.max(0, before - entry.CurrentHP)
+	if actualDamage > 0 then
+		entry.LastHitAt = os.clock()
+	end
 
 	-- Caterpillar heals for half the player-hit lifesteal rate on real Food HP
 	-- removed. Overkill damage is excluded, and Fish's received-healing bonus
@@ -910,6 +914,81 @@ function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player:
 		self:_consumeFood(entry, player, deferPoolReturn)
 	end
 	return true
+end
+
+-- Returns only active HP-based Food that this Player recently damaged.
+-- Callers receive public target data, not the mutable internal Food entry.
+function FoodService:GetRecentDamagedHPFood(player: Player, maxAgeSeconds: number?): { any }
+	if not player or player.Parent == nil then return {} end
+	local maxAge = math.max(0, tonumber(maxAgeSeconds) or 5)
+	local now = os.clock()
+	local results = {}
+	for _, entry in pairs(self._foodEntries) do
+		local rule = entry and FoodConfig.Foods[entry.FoodType]
+		local food = entry and entry.Instance
+		local lastHitAt = entry and tonumber(entry.LastHitAt)
+		if entry
+			and entry.IsActive == true
+			and entry.IsConsumed ~= true
+			and entry.IsPendingDestroy ~= true
+			and entry.LastHitBy == player
+			and rule
+			and rule.Touch ~= true
+			and rule.Type ~= "Common"
+			and entry.CurrentHP > 0
+			and food
+			and food.Parent
+			and food:GetAttribute("FoodId") == entry.Id
+			and lastHitAt
+			and now - lastHitAt <= maxAge then
+			local hitbox = food:FindFirstChild("Hitbox")
+			if hitbox and hitbox:IsA("BasePart") then
+				table.insert(results, {
+					Model = food,
+					FoodId = entry.Id,
+					Hitbox = hitbox,
+					Position = hitbox.Position,
+					LastHitAt = lastHitAt,
+					CurrentHP = entry.CurrentHP,
+				})
+			end
+		end
+	end
+	table.sort(results, function(a, b)
+		if a.LastHitAt == b.LastHitAt then
+			return tostring(a.FoodId) < tostring(b.FoodId)
+		end
+		return a.LastHitAt > b.LastHitAt
+	end)
+	return results
+end
+
+-- Revalidates a previously selected HP Food target at projectile impact.
+-- FoodId protects against a pooled Model being reused for another spawn.
+function FoodService:IsRecentDamagedHPFood(
+	player: Player,
+	food: Model,
+	foodId: string,
+	maxAgeSeconds: number?
+): boolean
+	if not player or player.Parent == nil or not (food and food.Parent) then return false end
+	local entry = self._foodByInstance[food]
+	local rule = entry and FoodConfig.Foods[entry.FoodType]
+	local maxAge = math.max(0, tonumber(maxAgeSeconds) or 5)
+	local lastHitAt = entry and tonumber(entry.LastHitAt)
+	return entry ~= nil
+		and entry.Id == foodId
+		and food:GetAttribute("FoodId") == foodId
+		and entry.IsActive == true
+		and entry.IsConsumed ~= true
+		and entry.IsPendingDestroy ~= true
+		and entry.LastHitBy == player
+		and entry.CurrentHP > 0
+		and rule ~= nil
+		and rule.Touch ~= true
+		and rule.Type ~= "Common"
+		and lastHitAt ~= nil
+		and os.clock() - lastHitAt <= maxAge
 end
 
 -- Bomb area damage is resolved by FoodService so LastHitBy, food rewards,
