@@ -27,7 +27,6 @@ local GameConfig = {
 		Petrify = { Effect = "Frost", Attachment = "EffectOrigin", Material = Enum.Material.Pebble, MaterialTarget = "DefaultMesh" },
 		Stun = { Effect = "Stun", Attachment = "EffectHead" },
 		Burn = { Effect = "Burn", Attachment = "EffectOrigin" },
-		Poison = { Effect = "Poison", Attachment = "EffectOrigin" },
 		PoisonTrap = { Effect = "Poison", Attachment = "EffectOrigin" },
 	},
 }
