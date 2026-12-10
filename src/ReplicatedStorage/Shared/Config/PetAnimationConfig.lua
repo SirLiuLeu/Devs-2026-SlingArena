@@ -20,7 +20,7 @@ PetAnimationConfig.Animations = {
 	LauncherBoost = { Idle = "86853400971727", Run = "73132297707924", Dance = "80931832991885" }, -- Yeti
 	Poison = { Idle = "134875156180177", Run = "96409772885951", Cast = "103297927325544", Dance = "124771986405269" }, -- Snake
 	PetBaseBoost = { Idle = "95090397407808", Run = "70654849990565", Dance = "114087130920750" }, -- Penguin
-	Burn = { Idle = "135690498183243", Run = "122186977975629", Cast = "81942899335091", Dance = "131092713167615" }, -- Phoenix
+	PlasmaBall = { Idle = "135690498183243", Run = "122186977975629", Cast = "81942899335091", Dance = "131092713167615" }, -- Phoenix
 	Lifesteal = { Idle = "79761118977634", Run = "131793614901610", Dance = "76215975855168" }, -- Caterpillar
 	MaxHPBoost = { Idle = "71267273020156", Run = "127885756125728", Dance = "72877466735478" }, -- Pig
 	DamageBoost = { Idle = "132080786710960", Run = "81491739793302", Dance = "86177773442474" }, -- Panda
