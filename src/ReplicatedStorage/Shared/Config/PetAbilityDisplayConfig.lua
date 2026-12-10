@@ -7,8 +7,8 @@ local PetAbilityDisplayConfig = {}
 
 PetAbilityDisplayConfig.Descriptions = {
 	Titan = {
-		vi = "Titan: tăng trọng lượng Launcher lên {weight}, tăng hình học chung của visual và hitbox lên {geometry}, knockback gây ra {outgoingKnockbackBonus} và giảm knockback nhận vào {incomingKnockbackReduction}. Hình học tiếp tục tăng 4% mỗi cấp người chơi khi Titan được trang bị, tối đa 2x cho phần tăng trưởng này.",
-		en = "Titan: increases Launcher weight to {weight}, scales visual and hitbox geometry together to {geometry}, increases outgoing knockback by {outgoingKnockbackBonus}, and reduces incoming knockback by {incomingKnockbackReduction}. Geometry gains a further 4% per player level while Titan is equipped, up to a 2x earned-growth factor.",
+		vi = "Titan: tăng trọng lượng Launcher lên {weight}, tăng hình học chung của visual và hitbox lên {geometry}, knockback gây ra {outgoingKnockbackBonus} và giảm knockback nhận vào {incomingKnockbackReduction}. Hệ số hình học tăng tuyến tính theo Player Level hiện tại, từ 1x ở Level 1 đến 2x ở Level 100.",
+		en = "Titan: increases Launcher weight to {weight}, scales visual and hitbox geometry together to {geometry}, increases outgoing knockback by {outgoingKnockbackBonus}, and reduces incoming knockback by {incomingKnockbackReduction}. Its geometry factor scales linearly with the current Player Level, from 1x at Level 1 to 2x at Level 100.",
 	},
 	LastStand = {
 		vi = "Last Stand: tăng tối đa {lastStandDamageBonus} sát thương khi HP giảm xuống 20% hoặc thấp hơn. Hiệu ứng bắt đầu tăng khi HP dưới 80%.",
@@ -19,8 +19,8 @@ PetAbilityDisplayConfig.Descriptions = {
 		en = "Increases core Launcher stats by {launcherStatBonus}; Pet base stats are not included in this multiplier.",
 	},
 	Poison = {
-		vi = "Va chạm áp dụng Poison, gây {damagePerTick} sát thương mỗi giây. Không kèm hiệu ứng làm chậm.",
-		en = "Collisions apply Poison, dealing {damagePerTick} damage per second. It does not apply Slow.",
+		vi = "Va chạm áp dụng Poison, gây {damagePerTick} sát thương mỗi giây cho mỗi cộng dồn, tối đa 3 cộng dồn. Không kèm hiệu ứng làm chậm.",
+		en = "Collisions apply Poison, dealing {damagePerTick} damage per second per stack, up to 3 stacks. It does not apply Slow.",
 	},
 	PetBaseBoost = {
 		vi = "Nhân {petBaseStatsMultiplier} phần HP và sát thương cơ bản đến từ rarity và level của toàn bộ Pet đang trang bị.",
