@@ -77,7 +77,7 @@ MockData.PlayerProfiles = {
 			eq_alpha_LauncherBoost = { abilityId = "LauncherBoost", level = 1, rarity = (PetsConfig.GetByAbilityId("LauncherBoost") and PetsConfig.GetByAbilityId("LauncherBoost").rarity) or "Common", acquiredAt = 1786924800 },
 			eq_alpha_Poison = { abilityId = "Poison", level = 1, rarity = (PetsConfig.GetByAbilityId("Poison") and PetsConfig.GetByAbilityId("Poison").rarity) or "Common", acquiredAt = 1786924800 },
 			eq_alpha_PetBaseBoost = { abilityId = "PetBaseBoost", level = 1, rarity = (PetsConfig.GetByAbilityId("PetBaseBoost") and PetsConfig.GetByAbilityId("PetBaseBoost").rarity) or "Common", acquiredAt = 1786924800 },
-			eq_alpha_Burn = { abilityId = "Burn", level = 1, rarity = (PetsConfig.GetByAbilityId("Burn") and PetsConfig.GetByAbilityId("Burn").rarity) or "Common", acquiredAt = 1786924800 },
+			eq_alpha_PlasmaBall = { abilityId = "PlasmaBall", level = 1, rarity = (PetsConfig.GetByAbilityId("PlasmaBall") and PetsConfig.GetByAbilityId("PlasmaBall").rarity) or "Common", acquiredAt = 1786924800 },
 			eq_alpha_Lifesteal = { abilityId = "Lifesteal", level = 1, rarity = (PetsConfig.GetByAbilityId("Lifesteal") and PetsConfig.GetByAbilityId("Lifesteal").rarity) or "Common", acquiredAt = 1786924800 },
 			eq_alpha_MaxHPBoost = { abilityId = "MaxHPBoost", level = 1, rarity = (PetsConfig.GetByAbilityId("MaxHPBoost") and PetsConfig.GetByAbilityId("MaxHPBoost").rarity) or "Common", acquiredAt = 1786924800 },
 			eq_alpha_DamageBoost = { abilityId = "DamageBoost", level = 1, rarity = (PetsConfig.GetByAbilityId("DamageBoost") and PetsConfig.GetByAbilityId("DamageBoost").rarity) or "Common", acquiredAt = 1786924800 },
@@ -91,7 +91,7 @@ MockData.PlayerProfiles = {
 			eq_alpha_Regeneration = { abilityId = "Regeneration", level = 1, rarity = (PetsConfig.GetByAbilityId("Regeneration") and PetsConfig.GetByAbilityId("Regeneration").rarity) or "Common", acquiredAt = 1786924800 },
 			eq_alpha_IronBody = { abilityId = "IronBody", level = 1, rarity = (PetsConfig.GetByAbilityId("IronBody") and PetsConfig.GetByAbilityId("IronBody").rarity) or "Common", acquiredAt = 1786924800 },
 		},
-		EquippedPets = { [1] = "eq_alpha_Lifesteal", [2] = "eq_alpha_Burn" },
+		EquippedPets = { [1] = "eq_alpha_Lifesteal", [2] = "eq_alpha_PlasmaBall" },
 		OwnedLaunchers = {
 			ln_alpha_normal = { definitionId = "Normalduck", star = 1, level = 2 },
 			ln_alpha_fire = { definitionId = "Drakeduck", star = 3, level = 4, temporaryState = { skin = "TrialRed" } },
