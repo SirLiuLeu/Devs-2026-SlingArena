@@ -218,6 +218,10 @@ local ProjectTreeSpec = {
 			OnlineRewardNotificationIcon = "MainHUD.Root.LeftMenu.OnlineRewardButton.InfoIcon", -- Optional notification badge; absence is valid.
 		},
 	},
+	Assets = {
+		PoisonVfxPart = "Assets.EffectVfx.PoisionPart", -- [PROJECT_TREE_SPEC] ReplicatedStorage.Assets.EffectVfx.PoisionPart (Part); cloned onto Player/HP Food Hitboxes while Snake Poison is active.
+		PoisonVfxAttachment = "Assets.EffectVfx.PoisionPart.Poision", -- [PROJECT_TREE_SPEC] ReplicatedStorage.Assets.EffectVfx.PoisionPart.Poision (Attachment).
+	},
 	SharedModules = {
 		Utils = {
 			DeepCopy = "Shared.Utils.DeepCopy", -- [PROJECT_TREE_SPEC] ReplicatedStorage.Shared.Utils.DeepCopy.lua
