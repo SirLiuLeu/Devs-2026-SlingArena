@@ -13,6 +13,46 @@ local MOVEMENT_STATE = GameStates.PlayerState
 local FlagService = {}
 FlagService.__index = FlagService
 
+local poisonVfxTemplateWarned = false
+local poisonVfxHitboxWarned = false
+
+local function clonePoisonVfx(parent: Instance, hitbox: BasePart): BasePart?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local effectVfx = assets and assets:FindFirstChild("EffectVfx")
+	local template = effectVfx and effectVfx:FindFirstChild("PoisionPart")
+	if not (template and template:IsA("BasePart")) then
+		if not poisonVfxTemplateWarned then
+			warn("[FlagService] Missing ReplicatedStorage.Assets.EffectVfx.PoisionPart (BasePart); Poison gameplay will continue without its attached visual.")
+			poisonVfxTemplateWarned = true
+		end
+		return nil
+	end
+
+	local visual = template:Clone()
+	visual.Name = "PoisonVfx"
+	visual.Anchored = false
+	visual.Massless = true
+	visual.CanCollide = false
+	visual.CanTouch = false
+	visual.CanQuery = false
+	visual.CastShadow = false
+	visual.CFrame = hitbox.CFrame
+	visual.Parent = parent
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Name = "PoisonVfxWeld"
+	weld.Part0 = hitbox
+	weld.Part1 = visual
+	weld.Parent = visual
+
+	for _, descendant in ipairs(visual:GetDescendants()) do
+		if descendant:IsA("ParticleEmitter") or descendant:IsA("Smoke") then
+			descendant.Enabled = true
+		end
+	end
+	return visual
+end
+
 type ActiveFlag = {
 	Name: string,
 	ExpiresAt: number,
@@ -204,6 +244,7 @@ function FlagService.new(context)
 	self._context = context
 	self._activeFlags = {} :: { [Player]: { [string]: ActiveFlag } }
 	self._flagVisuals = {} :: { [Player]: { [string]: FlagVisual } }
+	self._poisonVfxParts = {} :: { [Player]: BasePart }
 	return self
 end
 
@@ -261,7 +302,38 @@ function FlagService:_hasActiveEffect(player: Player, effectName: string, except
 	return false
 end
 
+function FlagService:_removePoisonVfx(player: Player)
+	local visual = self._poisonVfxParts[player]
+	if visual then
+		if visual.Parent then visual:Destroy() end
+		self._poisonVfxParts[player] = nil
+	end
+end
+
+function FlagService:_ensurePoisonVfx(player: Player)
+	local existing = self._poisonVfxParts[player]
+	if existing and existing.Parent then return end
+
+	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local pawn = playerService and playerService:GetPawn(player)
+	local hitbox = playerService and playerService:GetHitbox(player)
+	if not (pawn and hitbox) then
+		if not poisonVfxHitboxWarned then
+			warn("[FlagService] Cannot attach Poison VFX because the affected Player Pawn/Hitbox is unavailable.")
+			poisonVfxHitboxWarned = true
+		end
+		return
+	end
+	self._poisonVfxParts[player] = clonePoisonVfx(pawn, hitbox)
+end
+
 function FlagService:_removeFlagVisual(player: Player, flagName: string)
+	if flagName == "Poison" then
+		if not self:HasFlag(player, "Poison") then
+			self:_removePoisonVfx(player)
+		end
+		return
+	end
 	local playerVisuals = self._flagVisuals[player]
 	local visual = playerVisuals and playerVisuals[flagName]
 	if not visual then
@@ -284,6 +356,7 @@ function FlagService:_removeFlagVisual(player: Player, flagName: string)
 end
 
 function FlagService:_clearFlagVisuals(player: Player)
+	self:_removePoisonVfx(player)
 	local playerVisuals = self._flagVisuals[player]
 	if not playerVisuals then
 		return
@@ -294,6 +367,10 @@ function FlagService:_clearFlagVisuals(player: Player)
 end
 
 function FlagService:_applyFlagVisual(player: Player, flagName: string, data: any?)
+	if flagName == "Poison" then
+		self:_ensurePoisonVfx(player)
+		return
+	end
 	local visualConfig = mergeVisualConfig(flagName, data)
 	local effectName = visualConfig.Effect
 	local attachmentName = visualConfig.Attachment
@@ -406,7 +483,7 @@ function FlagService:ApplyFlag(player: Player, flagName: string, duration: numbe
 	local stackable = (data and data.Stackable) == true or defaults.Stackable == true
 	local sourceScoped = isSourceScopedFlag(flagName, defaults)
 	local stacks = 1
-	if existing and existing.ExpiresAt > now and stackable and not sourceScoped then
+	if existing and existing.ExpiresAt > now and stackable and (not sourceScoped or flagName == "Poison") then
 		stacks = math.clamp((existing.Stacks or 1) + 1, 1, maxStack)
 	elseif existing and existing.ExpiresAt > now then
 		stacks = existing.Stacks or 1
