@@ -216,6 +216,7 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 	local now = os.clock()
 	foodDotState[stateKey] = {
 		food = food,
+		foodId = foodId,
 		flagName = flagName,
 		stacks = stacks,
 		damagePerTick = damagePerTick,
@@ -239,7 +240,9 @@ function EffectUtil.TickFoodDots(context)
 	local affectedFoods = {}
 	for stateKey, dotData in pairs(foodDotState) do
 		local food = dotData.food
-		if not (food and food.Parent) or now >= dotData.expiresAt then
+		if not (food and food.Parent)
+			or food:GetAttribute("FoodId") ~= dotData.foodId
+			or now >= dotData.expiresAt then
 			table.insert(toRemove, stateKey)
 			if food then affectedFoods[food] = true end
 		elseif now - (dotData.lastTickAt or now) >= dotData.tickInterval then
