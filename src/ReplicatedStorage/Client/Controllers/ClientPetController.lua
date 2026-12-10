@@ -721,6 +721,19 @@ function ClientPetController:_render(deltaTime: number)
 				followOrigin = movementAttachment.WorldCFrame
 			end
 			local look = followOrigin.LookVector
+			local castTarget = if rendered.abilityId == "PlasmaBall" and rendered.activeAction == "Cast"
+				then PetVisualSignal.GetCastTargetPosition(owner)
+				else nil
+			if castTarget then
+				local targetDirection = Vector3.new(
+					castTarget.X - followOrigin.Position.X,
+					0,
+					castTarget.Z - followOrigin.Position.Z
+				)
+				if targetDirection.Magnitude > 0.001 then
+					look = targetDirection.Unit
+				end
+			end
 			local flatLook = Vector3.new(look.X, 0, look.Z)
 			if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
 			local heading = CFrame.lookAt(followOrigin.Position, followOrigin.Position + flatLook.Unit)
