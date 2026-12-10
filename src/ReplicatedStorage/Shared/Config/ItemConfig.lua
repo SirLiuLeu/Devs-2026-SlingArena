@@ -76,11 +76,11 @@ ItemConfig.Items = {
 		effect = { kind = "GiftBox" },
 	},
 	{
-		id = "hp_potion", name = "HP Potion", description = "Restore 500 HP every 0.5 seconds for 3 seconds.",
-		script = "Hồi 500 HP mỗi 0,5 giây trong 3 giây, giúp phục hồi nhanh trong giao tranh.", shopPriceX1 = 35, shopPriceX10 = 300,
+		id = "hp_potion", name = "HP Potion", description = "Restore 1,000 HP every 0.5 seconds for 3 seconds.",
+		script = "Hồi 1.000 HP mỗi 0,5 giây trong 3 giây, giúp phục hồi nhanh trong giao tranh.", shopPriceX1 = 35, shopPriceX10 = 300,
 		 icon = "rbxassetid://138146402871393", 
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 3,
-		effect = { kind = "Flag", flagName = "HPRecovering", flagParams = { Duration = 3, TickInterval = 0.5, HealPerTick = 500 } },
+		effect = { kind = "Flag", flagName = "HPRecovering", flagParams = { Duration = 3, TickInterval = 0.5, HealPerTick = 1000 } },
 	},
 	{
 		id = "exp_buff_30", name = "30% EXP Buff", description = "Gain 30% more EXP for 5 minutes. Reuse refreshes duration.",
