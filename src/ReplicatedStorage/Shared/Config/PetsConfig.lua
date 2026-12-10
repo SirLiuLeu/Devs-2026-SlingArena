@@ -58,7 +58,8 @@ PetsConfig.LegacyPetDefinitionIdAliases = {
 	ThunderHammer = "LauncherBoost",
 	Medusa = "Poison",
 	IceCrystal = "PetBaseBoost",
-	GhostFlame = "Burn",
+	GhostFlame = "PlasmaBall",
+	Burn = "PlasmaBall",
 	Poison = "Lifesteal",
 	HealthCore = "MaxHPBoost",
 	PowerCore = "DamageBoost",
@@ -116,10 +117,10 @@ PetsConfig.Definitions = {
 		rarity = PetsConfig.Rarities.Legendary,
 		category = PetsConfig.Categories.PassiveStatModifier,
 	}),
-	Burn = pet("Burn", {
+	PlasmaBall = pet("PlasmaBall", {
 		modelName = "Phoenix",
 		rarity = PetsConfig.Rarities.Rare,
-		category = PetsConfig.Categories.DamageOverTime,
+		category = PetsConfig.Categories.ActiveAttack,
 		statModifiers = { Add = { baseDamage = 50 } },
 	}),
 	Lifesteal = pet("Lifesteal", {
