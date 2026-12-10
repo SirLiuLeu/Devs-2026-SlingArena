@@ -382,7 +382,7 @@ local function spherecastSkippingCommonFood(
 			return nil
 		end
 
-		local commonFoodModel = nil
+		local commonFoodModel: Model? = nil
 		if foodService and typeof(foodService.GetCommonFoodModelFromInstance) == "function" then
 			commonFoodModel = foodService:GetCommonFoodModelFromInstance(result.Instance)
 		end
