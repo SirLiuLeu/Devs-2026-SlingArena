@@ -916,6 +916,32 @@ function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player:
 	return true
 end
 
+-- Returns the active Common Food Model containing a raycast hit instance.
+-- Projectile callers can exclude the whole Model and continue the same swept cast.
+function FoodService:GetCommonFoodModelFromInstance(instance: Instance): Model?
+	if typeof(instance) ~= "Instance" then return nil end
+
+	local current: Instance? = instance
+	while current do
+		if current:IsA("Model") then
+			local entry = self._foodByInstance[current]
+			local rule = entry and FoodConfig.Foods[entry.FoodType]
+			if entry
+				and entry.IsActive == true
+				and entry.IsConsumed ~= true
+				and entry.IsPendingDestroy ~= true
+				and current.Parent ~= nil
+				and rule ~= nil
+				and rule.Type == "Common" then
+				return current
+			end
+		end
+		current = current.Parent
+	end
+
+	return nil
+end
+
 -- Returns only active HP-based Food that this Player recently damaged.
 -- Callers receive public target data, not the mutable internal Food entry.
 function FoodService:GetRecentDamagedHPFood(player: Player, maxAgeSeconds: number?): { any }
