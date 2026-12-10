@@ -178,7 +178,7 @@
 - PlayerStateService:SyncPetFromData replicates equipped Pet IDs as Player attributes. ClientPetController creates local Pet visuals only for players within PetRenderConfig.NearbyRenderDistance and destroys remote visuals when they move out of range.
 - UnitTestUI.RootFrame.LevelUp5 is wired through ProjectTreeSpec, LobbyClientService, and a Studio-only DebugLevelUp5 RemoteEvent; the server grants up to five levels and fires the normal LevelUp events.
 - UnitTestUI.RootFrame.CompleteQuest is wired through UIController and DailyQuestLogicService to the Studio-only DebugCompleteQuest RemoteEvent; QuestService completes only the server-selected active task metric, then sends a normal QuestUpdate snapshot. Reward claiming remains a separate player action.
-- Runtime status: these changes have been source-reviewed against the repository, but have not been executed in Roblox Studio in this pass. Verify the Team GUI/Teams instances, all Launcher textures, Assets.Prefabs.PlasmaBall and SlowBall, level-up growth, and two/multi-client nearby-Pet behavior in Studio.
+- Runtime status: these source changes have not yet been executed in Roblox Studio. Verify the Team GUI/Teams instances, Launcher textures, the required `Assets.Prefabs.PlasmaBall` Model hierarchy/PrimaryPart/VFX, level-up growth, Phoenix Player/HP Food targeting and impacts, and two/multi-client nearby-Pet behavior. `SlowBall` is no longer required.
 
 
 ## Implementation update (2026-10-18)
