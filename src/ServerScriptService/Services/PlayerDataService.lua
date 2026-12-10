@@ -147,7 +147,7 @@ function PlayerDataService:BuildDefaultData(player: Player): { [string]: any }
 		OwnedLaunchers = { default_normal_launcher = { definitionId = "Normalduck", star = 1, rarity = "Common", level = 1, acquiredAt = os.time() } },
 		EquippedLauncherInstanceId = "default_normal_launcher",
 		OwnedPets = buildStarterPetInventory(),
-		EquippedPets = { [1] = nil, [2] = nil, [3] = nil },
+		EquippedPets = { [1] = nil, [2] = nil },
 		PetIdentityMigrationVersion = PET_IDENTITY_MIGRATION_VERSION,
 	}
 end
@@ -352,9 +352,9 @@ function PlayerDataService:_ensurePetData(data: { [string]: any })
 	-- Do not mutate EquippedPets while iterating it: legacy and numeric keys can
 	-- represent the same slot, and pairs() does not define an order. Numeric keys take
 	-- precedence over numeric-string aliases and then legacy slot names.
-	local legacySlotNames = { "Core", "Module", "Charm" }
+	local legacySlotNames = { "Core", "Module" }
 	local normalizedEquipped = {}
-	for slot = 1, 3 do
+	for slot = 1, 2 do
 		local candidateKeys = { slot, tostring(slot), legacySlotNames[slot] }
 		for _, candidateKey in ipairs(candidateKeys) do
 			local instanceId = data.EquippedPets[candidateKey]
