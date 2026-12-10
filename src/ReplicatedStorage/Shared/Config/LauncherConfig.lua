@@ -32,7 +32,7 @@ LauncherConfig.BaseStats = {
 	maxHP = 30000,
 	baseDamage = 1000,
 	reflectDamagePercent = 0.05,
-	regenPerSecond = 2,
+	regen = 2,
 	size = 1,
 	weight = 100,
 }
