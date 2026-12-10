@@ -10,7 +10,7 @@ local GameConfig = {
 		Slow = { Duration = 3, Priority = 50, Stackable = false, MaxStack = 1, SlowAmount = 0.25 },
 
 		Burn = { Duration = 4, Stackable = false, MaxStack = 1, TickInterval = 1, DamagePerTick = 250, KnockbackTailDuration = 1.5 },
-		Poison = { Duration = 5, Stackable = false, MaxStack = 1, TickInterval = 1, DamagePerTick = 150, SlowAmount = 0.25, SlowDuration = 3, KnockbackTailDuration = 1 },
+		Poison = { Duration = 5, Stackable = true, MaxStack = 3, TickInterval = 1, DamagePerTick = 500, SlowAmount = 0.25, SlowDuration = 3, KnockbackTailDuration = 1 },
 
 		PoisonTrap = { Duration = 5, Stackable = true, MaxStack = 5, TickInterval = 1, DamagePerTick = 150, SourceScoped = true },
 
