@@ -11,13 +11,13 @@ local BalanceConfig = {
 	ExpPerLevel = 0.8,
 	LauncherRegenIdleDelaySeconds = 3,
 	LauncherRegenIntervalSeconds = 5,
-	LauncherRegenPlanarSpeedThreshold = 1,
+	LauncherRegenSpeedThreshold = 1,
 	KillExp = 120,
 	TeamExpShareRadius = 30,
 	TeamExpShareMultiplier = 0.5,
 	DefaultHpPotions = 25,
-	HpPotionHealAmount = 120,
-	HpPotionCooldown = 1.5,
+	HpPotionHealAmount = 1000,
+	HpPotionCooldown = 3,
 }
 
 return BalanceConfig
