@@ -93,7 +93,6 @@ DataModel
 │  │  │   │   ├── E3 (Mesh)
 │  │  │   │   ├── E4 (Mesh)
 │  │  │   │   └── E5 (Mesh)
-│  │  │   ├── PlasmaBall (Model)
 │  │  │   └── SlowBall (Model)
 │  │  │
 │  │  ├── Pets (Folder)
