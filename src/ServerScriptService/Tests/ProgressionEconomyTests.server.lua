@@ -207,6 +207,23 @@ runTest("Pet_Equip_Slots_Are_Limited_To_Two_Without_Losing_Ownership", function(
 	assertEqual(data.EquippedPets[2], "slotTwo", "Slot 2 remains equipped")
 	assertEqual(data.EquippedPets[3], nil, "Former Slot 3 is unequipped during migration")
 	assertEqual(data.OwnedPets.slotThree ~= nil, true, "Pet formerly in Slot 3 remains owned")
+
+	local legacyNamedSlots = {
+		Diamonds = 0,
+		OwnedItems = {},
+		PetIdentityMigrationVersion = 3,
+		OwnedPets = {
+			corePet = { abilityId = "Titan", level = 1 },
+			modulePet = { abilityId = "Poison", level = 1 },
+			charmPet = { abilityId = "Lifesteal", level = 1 },
+		},
+		EquippedPets = { Core = "corePet", Module = "modulePet", Charm = "charmPet" },
+	}
+	PlayerDataService._ensurePetData(PlayerDataService, legacyNamedSlots)
+	assertEqual(legacyNamedSlots.EquippedPets[1], "corePet", "Legacy Core slot maps to Slot 1")
+	assertEqual(legacyNamedSlots.EquippedPets[2], "modulePet", "Legacy Module slot maps to Slot 2")
+	assertEqual(legacyNamedSlots.EquippedPets[3], nil, "Legacy Charm slot is unequipped")
+	assertEqual(legacyNamedSlots.OwnedPets.charmPet ~= nil, true, "Legacy Charm Pet remains owned")
 end)
 
 runTest("Pet_Definitions_Use_AbilityID_As_Sole_Identity", function()
