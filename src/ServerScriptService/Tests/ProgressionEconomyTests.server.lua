@@ -236,6 +236,9 @@ runTest("Pet_Definitions_Use_AbilityID_As_Sole_Identity", function()
 	assertEqual(titan.effectId, nil, "Duplicate effectId field is removed")
 	assertEqual(titan.activeAbilityId, nil, "No separate active ability identifier is retained")
 	assertEqual(PetsConfig.GetByAbilityId("PlasmaCannon"), nil, "Retired Pet ID is not a catalog key")
+	assertEqual(PetsConfig.GetByAbilityId("Burn"), nil, "Phoenix no longer uses Burn as a Pet AbilityID")
+	assertEqual(PetsConfig.GetByAbilityId("PlasmaBall").modelName, "Phoenix", "PlasmaBall resolves the Phoenix model")
+	assertEqual(PetsConfig.LegacyPetDefinitionIdAliases.GhostFlame, "PlasmaBall", "Legacy GhostFlame resolves to Phoenix PlasmaBall")
 	assertEqual(PetsConfig.LegacyPetDefinitionIdAliases.PlasmaCannon, "Titan", "Old Pet ID migrates to Titan AbilityID")
 	assertEqual(PetsConfig.GetByAbilityId("HealthCore"), nil, "Retired HealthCore ID is not a catalog key")
 	assertEqual(PetsConfig.LegacyPetDefinitionIdAliases.HealthCore, "MaxHPBoost", "HealthCore migrates to its AbilityID")
@@ -289,7 +292,7 @@ runTest("Pet_AbilityID_Migration_Is_One_Time_And_Preserves_Ownership", function(
 	assertEqual(legacyV0.OwnedPets.oldHydra.level, 4, "Old Hydra level is preserved")
 	assertEqual(legacyV0.OwnedPets.oldDragon.level, 5, "Old Dragon level is preserved")
 	assertEqual(legacyV0.OwnedPets.oldElephant.level, 8, "Old Elephant level is preserved")
-	assertEqual(legacyV0.PetIdentityMigrationVersion, 3, "Profile advances to canonical roster migration version 3")
+	assertEqual(legacyV0.PetIdentityMigrationVersion, 4, "Profile advances to Phoenix PlasmaBall migration version 4")
 
 	local legacyV1 = {
 		Diamonds = 0,
@@ -325,7 +328,7 @@ runTest("Pet_AbilityID_Migration_Is_One_Time_And_Preserves_Ownership", function(
 	PlayerDataService._ensurePetData(PlayerDataService, legacyV1AbilityOnly)
 	assertEqual(legacyV1AbilityOnly.OwnedPets.snake.abilityId, "Poison", "Ability-only Snake record is not passed through Pet-ID aliases")
 	assertEqual(legacyV1AbilityOnly.OwnedPets.caterpillar.abilityId, "Lifesteal", "Ability-only Lifesteal record remains canonical")
-	assertEqual(legacyV1AbilityOnly.OwnedPets.phoenix.abilityId, "Burn", "Legacy ability aliases still migrate ability-only records")
+	assertEqual(legacyV1AbilityOnly.OwnedPets.phoenix.abilityId, "PlasmaBall", "Legacy Fire Phoenix record migrates to PlasmaBall")
 	assertEqual(legacyV1AbilityOnly.OwnedPets.oldOctopus.abilityId, "Titan", "Ability-only retired PlasmaCannon Pet ID migrates to Titan")
 	assertEqual(legacyV1AbilityOnly.OwnedPets.oldElephant.abilityId, "IronBody", "Ability-only v2 AbsorbShield Pet ID migrates to Elephant IronBody")
 	assertEqual(legacyV1AbilityOnly.EquippedPets[1], "snake", "Ability-only Snake keeps its equipped slot")
@@ -358,7 +361,7 @@ runTest("Pet_AbilityID_Migration_Is_One_Time_And_Preserves_Ownership", function(
 	assertEqual(currentV2.EquippedPets[2], "caterpillar", "Version-2 Caterpillar instance remains equipped")
 	assertEqual(currentV2.EquippedPets[3], nil, "Migrated Unicorn in the former third slot is unequipped")
 	assertEqual(currentV2.OwnedPets.unicorn ~= nil, true, "Migrated Unicorn remains owned after its slot is cleared")
-	assertEqual(currentV2.PetIdentityMigrationVersion, 3, "Repeated normalization remains at version 3")
+	assertEqual(currentV2.PetIdentityMigrationVersion, 4, "Repeated normalization remains at version 4")
 end)
 
 runTest("Mock_Pet_Profiles_Use_Current_Identity_Migration_Version", function()
@@ -371,11 +374,39 @@ runTest("Mock_Pet_Profiles_Use_Current_Identity_Migration_Version", function()
 	local mockProfile = provider:LoadPlayerData(mockPlayer, {})
 	PlayerDataService._ensurePetData(PlayerDataService, mockProfile)
 
-	assertEqual(mockProfile.PetIdentityMigrationVersion, 3, "Mock profiles declare the current Pet identity schema")
+	assertEqual(mockProfile.PetIdentityMigrationVersion, 4, "Mock profiles declare the current Pet identity schema")
+	assertEqual(mockProfile.OwnedPets.eq_alpha_PlasmaBall.abilityId, "PlasmaBall", "Mock Phoenix uses the canonical projectile identity")
 	assertEqual(mockProfile.OwnedPets.eq_alpha_AbsorbShield.abilityId, "AbsorbShield", "Mock Unicorn identity is not re-migrated to IronBody")
 	assertEqual(PetsConfig.GetByAbilityId(mockProfile.OwnedPets.eq_alpha_AbsorbShield.abilityId).modelName, "Unicorn", "Mock AbsorbShield resolves to Unicorn")
 	assertEqual(mockProfile.OwnedPets.eq_alpha_IronBody.abilityId, "IronBody", "Mock Elephant identity remains IronBody")
 	assertEqual(PetsConfig.GetByAbilityId(mockProfile.OwnedPets.eq_alpha_IronBody.abilityId).modelName, "Elephant", "Mock IronBody resolves to Elephant")
+end)
+
+runTest("Phoenix_Burn_Profiles_Migrate_To_PlasmaBall_Without_Losing_Equipped_Slots", function()
+	local legacyV3 = {
+		Diamonds = 0,
+		OwnedItems = {},
+		PetIdentityMigrationVersion = 3,
+		OwnedPets = {
+			phoenixBurn = { abilityId = "Burn", level = 17, rarity = "Rare", acquiredAt = 1111 },
+			phoenixFire = { abilityId = "Fire", level = 22, rarity = "Rare", acquiredAt = 2222 },
+			phoenixGhostFlame = { abilityId = "Burn", definitionId = "GhostFlame", level = 31, rarity = "Rare", acquiredAt = 3333 },
+		},
+		EquippedPets = { [1] = "phoenixBurn", [2] = "phoenixFire" },
+	}
+	PlayerDataService._ensurePetData(PlayerDataService, legacyV3)
+	assertEqual(legacyV3.PetIdentityMigrationVersion, 4, "Version-3 profile migrates to version 4")
+	assertEqual(legacyV3.OwnedPets.phoenixBurn.abilityId, "PlasmaBall", "Current Burn Phoenix identity is migrated")
+	assertEqual(legacyV3.OwnedPets.phoenixFire.abilityId, "PlasmaBall", "Legacy Fire Phoenix identity is migrated")
+	assertEqual(legacyV3.OwnedPets.phoenixGhostFlame.abilityId, "PlasmaBall", "Legacy GhostFlame definitionId is migrated")
+	assertEqual(legacyV3.OwnedPets.phoenixBurn.level, 17, "Phoenix level is preserved")
+	assertEqual(legacyV3.OwnedPets.phoenixFire.acquiredAt, 2222, "Phoenix acquisition timestamp is preserved")
+	assertEqual(legacyV3.OwnedPets.phoenixGhostFlame.level, 31, "GhostFlame Pet level is preserved")
+	assertEqual(legacyV3.OwnedPets.phoenixGhostFlame.definitionId, nil, "Legacy Phoenix definitionId is cleared")
+	assertEqual(legacyV3.EquippedPets[1], "phoenixBurn", "Equipped Phoenix in slot 1 is preserved")
+	assertEqual(legacyV3.EquippedPets[2], "phoenixFire", "Equipped Phoenix in slot 2 is preserved")
+	PlayerDataService._ensurePetData(PlayerDataService, legacyV3)
+	assertEqual(legacyV3.OwnedPets.phoenixBurn.abilityId, "PlasmaBall", "Repeated migration does not alter the canonical identity")
 end)
 
 runTest("Pet_Linear_Cost_And_Rarity_Multipliers", function()
@@ -672,12 +703,17 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertEqual(LevelConfig.MaxLevel, 100, "Titan growth spans the full 100 Player Levels")
 	assertNear(titan50.incomingKnockbackMultiplier, 0.6625, "Titan level-50 incoming knockback target")
 
-	local burn1 = PetAbilityProgressionConfig.GetParams("Burn", 1)
-	local burn20 = PetAbilityProgressionConfig.GetParams("Burn", 20)
-	local burn50 = PetAbilityProgressionConfig.GetParams("Burn", 50)
-	assertNear(burn1.damagePerTick, 250, "Burn level-1 damage")
-	assertNear(burn20.damagePerTick, 325, "Burn level-20 damage")
-	assertNear(burn50.damagePerTick, 375, "Burn level-50 damage")
+	local plasma1 = PetAbilityProgressionConfig.GetParams("PlasmaBall", 1)
+	local plasma20 = PetAbilityProgressionConfig.GetParams("PlasmaBall", 20)
+	local plasma50 = PetAbilityProgressionConfig.GetParams("PlasmaBall", 50)
+	assertNear(plasma1.attackInterval, 2, "Phoenix fires every two seconds")
+	assertNear(plasma1.projectileSpeed, 150, "Phoenix projectile speed")
+	assertNear(plasma1.projectileDamage, 3000, "Phoenix direct projectile damage")
+	assertNear(plasma1.targetRange, 250, "Phoenix configurable target range")
+	assertNear(plasma1.foodRecentHitWindow, 5, "Phoenix HP Food recent-owner-hit window")
+	assertNear(plasma20.projectileDamage, plasma1.projectileDamage, "Phoenix damage is fixed through level 20")
+	assertNear(plasma50.projectileDamage, plasma1.projectileDamage, "Phoenix damage remains fixed at level 50")
+	assertEqual(plasma50.maxActiveProjectiles, 1, "Phoenix allows one active projectile per Pet")
 
 	local poison1 = PetAbilityProgressionConfig.GetParams("Poison", 1)
 	local poison20 = PetAbilityProgressionConfig.GetParams("Poison", 20)
@@ -795,7 +831,7 @@ end)
 runTest("Pet_Rarity_Assignments_Match_Redesigned_Tiers", function()
 	local expected = {
 		ExpBonus = "Common", MoveSpeedBoost = "Common",
-		LaunchBooster = "Rare", QuickReload = "Rare", Regeneration = "Rare", Lifesteal = "Rare", Burn = "Rare",
+		LaunchBooster = "Rare", QuickReload = "Rare", Regeneration = "Rare", Lifesteal = "Rare", PlasmaBall = "Rare",
 		Poison = "Rare", MaxHPBoost = "Rare", DamageBoost = "Rare",
 		Titan = "Epic", LastStand = "Epic", LauncherBoost = "Epic", FullForce = "Epic", ThornArmor = "Epic", IronBody = "Rare",
 		PetBaseBoost = "Legendary", AbsorbShield = "Legendary",
@@ -862,7 +898,8 @@ runTest("Pet_Animation_Config_Uses_The_Pet_AbilityID_Catalog", function()
 	assertEqual(PetAnimationConfig.Animations.IronBody ~= nil, true, "Elephant IronBody has an animation row")
 	assertEqual(PetAnimationConfig.Animations.AbsorbShield ~= nil, true, "Unicorn AbsorbShield has an animation row")
 	assertEqual(PetAnimationConfig.Animations.Poison.Cast ~= nil, true, "Snake has a Cast animation slot")
-	assertEqual(PetAnimationConfig.Animations.Burn.Cast ~= nil, true, "Phoenix has a Cast animation slot")
+	assertEqual(PetAnimationConfig.Animations.PlasmaBall.Cast ~= nil, true, "Phoenix has a Cast animation slot")
+	assertEqual(PetAnimationConfig.Animations.Burn, nil, "Burn is no longer a Pet animation key")
 	assertEqual(PetAnimationConfig.Animations.AbsorbShield.Cast ~= nil, true, "Unicorn has a Cast animation slot")
 	assertEqual(PetAnimationConfig.Animations.IdleStealth, nil, "Retired IdleStealth animation row is removed")
 end)
@@ -881,12 +918,18 @@ runTest("Pet_Visual_Cast_Signal_Uses_Changing_Player_Attribute", function()
 	local poisonSignal = mockPlayer:GetAttribute(PetVisualSignal.AttributeName)
 	assertEqual(PetVisualSignal.DecodeCast(poisonSignal), "Poison", "Snake Cast signal decodes its AbilityID")
 
-	PetVisualSignal.TriggerCast(mockPlayer, "Burn")
-	local burnSignal = mockPlayer:GetAttribute(PetVisualSignal.AttributeName)
-	assertEqual(PetVisualSignal.DecodeCast(burnSignal), "Burn", "Phoenix Cast signal decodes its AbilityID")
-	assertEqual(burnSignal ~= poisonSignal, true, "Repeated Cast signals always change the replicated attribute")
+	local targetPosition = Vector3.new(120, 15, -45)
+	PetVisualSignal.TriggerCast(mockPlayer, "PlasmaBall", targetPosition, 1.25)
+	local plasmaSignal = mockPlayer:GetAttribute(PetVisualSignal.AttributeName)
+	assertEqual(PetVisualSignal.DecodeCast(plasmaSignal), "PlasmaBall", "Phoenix Cast signal decodes its canonical AbilityID")
+	assertEqual(plasmaSignal ~= poisonSignal, true, "Repeated Cast signals always change the replicated attribute")
+	assertEqual(mockPlayer:GetAttribute(PetVisualSignal.TargetPositionAttributeName), targetPosition, "Phoenix target position is replicated for facing")
+	assertEqual(PetVisualSignal.GetCastTargetPosition(mockPlayer), targetPosition, "Phoenix cast target is available while its visual signal is active")
+	PetVisualSignal.TriggerCast(mockPlayer, "Poison")
+	assertEqual(PetVisualSignal.GetCastTargetPosition(mockPlayer), nil, "A normal Cast clears the temporary Phoenix target")
+	local poisonSignalAfter = mockPlayer:GetAttribute(PetVisualSignal.AttributeName)
 	PetVisualSignal.TriggerCast(mockPlayer, "")
-	assertEqual(mockPlayer:GetAttribute(PetVisualSignal.AttributeName), burnSignal, "Empty AbilityID does not emit a Cast signal")
+	assertEqual(mockPlayer:GetAttribute(PetVisualSignal.AttributeName), poisonSignalAfter, "Empty AbilityID does not emit a Cast signal")
 
 	PetVisualSignal.TriggerDance(mockPlayer)
 	local firstDanceSequence = mockPlayer:GetAttribute(PetVisualSignal.DanceAttributeName)
