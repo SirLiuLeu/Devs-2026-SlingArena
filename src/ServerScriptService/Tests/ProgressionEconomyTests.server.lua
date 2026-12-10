@@ -32,6 +32,7 @@ local TrapConfig = require(ReplicatedStorage.Shared.Config.TrapConfig)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.QuestConfig)
 local PlayerDataService = require(script.Parent.Parent.Services.PlayerDataService)
 local PetService = require(script.Parent.Parent.Services.PetService.PetService)
+local FoodService = require(script.Parent.Parent.Services.FoodService)
 local MockProvider = require(script.Parent.Parent.Services.DataProviders.MockProvider)
 
 local function assertEqual(actual: any, expected: any, message: string)
@@ -956,6 +957,67 @@ end)
 runTest("UpgradePet_Remote_Accepts_Levels_Through_50", function()
 	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.UpgradePet, "test-pet", 50), true, "Level 50 validation")
 	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.UpgradePet, "test-pet", 51), false, "Level 51 rejection")
+end)
+
+runTest("Phoenix_Recent_HP_Food_Targeting_Uses_Server_Attribution_And_FoodId", function()
+	local owner: any = { Parent = Players }
+	local otherOwner: any = { Parent = Players }
+	local food = Instance.new("Model")
+	food.Name = "PhoenixTargetFoodTest"
+	local hitbox = Instance.new("Part")
+	hitbox.Name = "Hitbox"
+	hitbox.Anchored = true
+	hitbox.Parent = food
+	food.Parent = workspace
+	food:SetAttribute("FoodId", "phoenix-target-food-1")
+
+	local entry = {
+		Id = "phoenix-target-food-1",
+		Instance = food,
+		FoodType = "RareAmber",
+		IsActive = true,
+		IsConsumed = false,
+		IsPendingDestroy = false,
+		CurrentHP = 5000,
+		MaxHP = 5000,
+		LastHitBy = otherOwner,
+		LastHitAt = nil,
+	}
+	local service = setmetatable({
+		_context = {
+			ServiceRegistry = {
+				GetOptional = function(_self, _name)
+					return nil
+				end,
+			},
+		},
+		_foodEntries = { [food] = entry },
+		_foodByInstance = { [food] = entry },
+	}, FoodService)
+
+	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Another Player's HP Food damage is not a Phoenix target")
+	local damaged = service:ApplyDamageToFood(food, 250, owner, false)
+	assertEqual(damaged, true, "Owner can damage HP Food through the normal FoodService path")
+	assertEqual(type(entry.LastHitAt), "number", "Actual Food HP damage records LastHitAt")
+	assertEqual(service:IsRecentDamagedHPFood(owner, food, entry.Id, 5), true, "Recent owner hit and matching FoodId validate")
+
+	local targets = service:GetRecentDamagedHPFood(owner, 5)
+	assertEqual(#targets, 1, "Recent HP Food query returns exactly the owned target")
+	assertEqual(targets[1].Model, food, "Recent HP Food query returns the active Food Model")
+	assertEqual(targets[1].FoodId, "phoenix-target-food-1", "Recent HP Food query exposes the stable FoodId")
+
+	entry.LastHitBy = otherOwner
+	assertEqual(service:IsRecentDamagedHPFood(owner, food, entry.Id, 5), false, "A later hit by another Player removes Phoenix eligibility")
+	entry.LastHitBy = owner
+	food:SetAttribute("FoodId", "reused-food-id")
+	assertEqual(service:IsRecentDamagedHPFood(owner, food, entry.Id, 5), false, "A pooled/reused Model cannot be hit under its old FoodId")
+	food:SetAttribute("FoodId", entry.Id)
+	entry.IsPendingDestroy = true
+	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Pending-destroy Food is not a valid target")
+	entry.IsPendingDestroy = false
+	entry.LastHitAt = os.clock() - 6
+	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Expired owner-hit timestamp is no longer a Phoenix target")
+	food:Destroy()
 end)
 
 runTest("FoodSpawn_Uses_Zone_Specific_Layouts", function()
