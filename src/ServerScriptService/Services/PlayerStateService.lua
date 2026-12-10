@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
 local LevelConfig = require(ReplicatedStorage.Shared.Config.LevelConfig)
@@ -66,6 +67,7 @@ function PlayerStateService.new(context: Context)
 	self._lastAttacker = {} :: { [Player]: Player }
 	self._damageDealt = {} :: { [Player]: number }
 	self._launcherRuntime = {} :: { [Player]: any }
+	self._stationaryRegenRuntime = {} :: { [Player]: any }
 	self._lastPublishedStates = {} :: { [Player]: any }
 	self._snapshotRequestCooldowns = {} :: { [Player]: number }
 	self._stateUpdateRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.StateUpdate) :: RemoteEvent
@@ -102,7 +104,7 @@ local function buildDefaultState(player: Player): PlayerState
 		BaseDamage = launcher.baseDamage,
 		LauncherBaseDamage = launcher.baseDamage,
 		PetBonusDamage = 0,
-		RegenerationRate = launcher.regenPerSecond,
+		RegenerationRate = launcher.regen,
 		ReflectDamage = launcher.reflectDamagePercent,
 		LaunchSpeed = PhysicsConfig.Launch.SpeedMax,
 		Weight = launcher.weight or 100,
@@ -125,7 +127,7 @@ local function buildDefaultState(player: Player): PlayerState
 			},
 		},
 		OwnedPets = {},
-		EquippedPets = { [1] = nil, [2] = nil, [3] = nil },
+		EquippedPets = { [1] = nil, [2] = nil },
 		ChargeValue = 0,
 		CurrentVelocity = Vector3.zero,
 		InvulnerableUntil = 0,
@@ -247,6 +249,7 @@ function PlayerStateService:Init()
 			flagService:ClearPlayer(player)
 		end
 		self._launcherRuntime[player] = nil
+		self._stationaryRegenRuntime[player] = nil
 		self._lastPublishedStates[player] = nil
 		self._snapshotRequestCooldowns[player] = nil
 	end)
@@ -265,6 +268,9 @@ function PlayerStateService:Init()
 		self:SyncPetFromData(player)
 		self:RecalculateDerivedStats(player, true)
 	end
+	self._stationaryRegenConnection = RunService.Heartbeat:Connect(function()
+		self:_tickLauncherRegeneration()
+	end)
 end
 
 function PlayerStateService:_syncInventoryFromData(player: Player)
@@ -684,6 +690,57 @@ function PlayerStateService:Heal(player: Player, amount: number, bypassPetHealin
 	end
 	self:PublishState(player)
 	return restored
+end
+
+function PlayerStateService:_tickLauncherRegeneration()
+	local now = os.clock()
+	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local idleDelay = math.max(0, tonumber(BalanceConfig.LauncherRegenIdleDelaySeconds) or 3)
+	local regenInterval = math.max(0.1, tonumber(BalanceConfig.LauncherRegenIntervalSeconds) or 5)
+	local speedThreshold = math.max(0, tonumber(BalanceConfig.LauncherRegenPlanarSpeedThreshold) or 1)
+
+	for player, state in pairs(self._states) do
+		local eligible = state.IsAlive == true
+			and state.ActivePlayerMode == GameStates.PlayerMode.Launcher
+			and state.LocationState ~= GameStates.SessionState.Lobby
+			and state.MovementState == MOVEMENT_STATE.Idle
+			and state.IsCharging ~= true
+			and (tonumber(state.RegenerationRate) or 0) > 0
+		if not eligible then
+			self._stationaryRegenRuntime[player] = nil
+			continue
+		end
+
+		local root = playerService and playerService:GetRoot(player)
+		if not root then
+			self._stationaryRegenRuntime[player] = nil
+			continue
+		end
+		local velocity = root.AssemblyLinearVelocity
+		local planarSpeed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		if planarSpeed > speedThreshold then
+			self._stationaryRegenRuntime[player] = nil
+			continue
+		end
+
+		local runtime = self._stationaryRegenRuntime[player]
+		if not runtime or runtime.lastDamageTime ~= state.LastDamageTime then
+			self._stationaryRegenRuntime[player] = {
+				lastDamageTime = state.LastDamageTime,
+				nextHealAt = now + idleDelay,
+			}
+			continue
+		end
+
+		if now >= runtime.nextHealAt then
+			local maxHP = math.max(0, tonumber(state.MaxHP) or 0)
+			local regenPercent = math.max(0, tonumber(state.RegenerationRate) or 0)
+			if state.CurrentHP < maxHP and maxHP > 0 and regenPercent > 0 then
+				self:Heal(player, maxHP * (regenPercent / 100))
+			end
+			runtime.nextHealAt = now + regenInterval
+		end
+	end
 end
 
 function PlayerStateService:TryConsumeHpPotion(player: Player): (boolean, string?)
@@ -1123,7 +1180,7 @@ function PlayerStateService:SyncPetFromData(player: Player)
 	state.EquippedPets = data.EquippedPets or {}
 	local ownedPets = state.OwnedPets
 	local equippedPets = state.EquippedPets
-	for slot = 1, 3 do
+	for slot = 1, 2 do
 		local instanceValue = equippedPets[slot] or equippedPets[tostring(slot)]
 		local instanceId = if instanceValue == nil then nil else tostring(instanceValue)
 		local ownedInstance = instanceId and ownedPets[instanceId] or nil
@@ -1135,6 +1192,11 @@ function PlayerStateService:SyncPetFromData(player: Player)
 		if player:GetAttribute(abilityAttribute) ~= abilityId then player:SetAttribute(abilityAttribute, abilityId) end
 		if player:GetAttribute(retiredDefinitionAttribute) ~= nil then
 			player:SetAttribute(retiredDefinitionAttribute, nil)
+		end
+	end
+	for _, attributeName in ipairs({ "EquippedPetSlot3InstanceId", "EquippedPetSlot3AbilityId", "EquippedPetSlot3DefinitionId" }) do
+		if player:GetAttribute(attributeName) ~= nil then
+			player:SetAttribute(attributeName, nil)
 		end
 	end
 	self:PublishState(player)
