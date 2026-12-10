@@ -191,7 +191,7 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 | `Poison` | 5s | 150 dmg/tick every 1s, plus a 25% slow for 3s scheduled after knockback resolves |
 | `PoisonTrap` | 5s, stacks to 5 | Source-scoped (per source) |
 
-| `HPRecovering` | 3s | 500 heal/tick every 0.5s (used by HP Potion, see §7.2) |
+| `HPRecovering` | 3s | 1,000 heal/tick every 0.5s (used by HP Potion, see §7.2) |
 | `EXPBoosted` | 300s | +100% EXP |
 | `DamageBoosted` | 30s | +100% damage |
 | `Invisible` | Explicit duration only (no default in `FlagConfig`) | Used by Shadow Cloak and by `LauncherAbilityService`'s post-launch stealth window |
