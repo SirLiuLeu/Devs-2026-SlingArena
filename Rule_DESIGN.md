@@ -168,6 +168,7 @@ The current runtime catalog defines five Launchers: `Normalduck`, `Kingduck`, `W
 
 - Nearby Pet models are rendered locally by `ClientPetController` and range-gated through `PetRenderConfig`; the server replicates equipped Pet identity rather than welding Pet models to every pawn.
 - The former PlasmaCannon and SlowBlaster Pet projectile abilities and their visual pipeline have been retired. Do not add their modules or remote back to the current Pet runtime.
+- **Planned Phoenix redesign (Phase 5, not implemented):** rename the Phoenix Pet's canonical AbilityID from `Burn` to `PlasmaBall`, preserving existing Phoenix ownership via a versioned profile migration. Keep the generic `Burn` status flag and Launcher Burn/Fire DoT unchanged. The new server-authoritative projectile is planned at 2-second intervals, 150 studs/second, and 3,000 direct impact damage, prioritizing valid enemy Players and falling back to recently owner-damaged HP Food. See the detailed Phase 5 roadmap in `AI_CONTEXT.md`.
 
 ## 5.5 Legacy Equipment documentation
 
