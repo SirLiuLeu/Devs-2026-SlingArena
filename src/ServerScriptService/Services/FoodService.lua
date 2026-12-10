@@ -916,6 +916,36 @@ function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player:
 	return true
 end
 
+-- Returns an active HP Food Model hit by a projectile or other collision query.
+-- This intentionally does not require recent owner damage: an HP Food that physically
+-- intercepts a shot aimed at a Player must receive that shot's damage.
+function FoodService:GetActiveHPFoodFromInstance(instance: Instance): (Model?, string?)
+	if typeof(instance) ~= "Instance" then return nil, nil end
+
+	local current: Instance? = instance
+	while current do
+		if current:IsA("Model") then
+			local entry = self._foodByInstance[current]
+			local rule = entry and FoodConfig.Foods[entry.FoodType]
+			if entry
+				and entry.IsActive == true
+				and entry.IsConsumed ~= true
+				and entry.IsPendingDestroy ~= true
+				and entry.CurrentHP > 0
+				and current.Parent ~= nil
+				and current:GetAttribute("FoodId") == entry.Id
+				and rule ~= nil
+				and rule.Touch ~= true
+				and rule.Type ~= "Common" then
+				return current, entry.Id
+			end
+		end
+		current = current.Parent
+	end
+
+	return nil, nil
+end
+
 -- Returns the active Common Food Model containing a raycast hit instance.
 -- Projectile callers can exclude the whole Model and continue the same swept cast.
 function FoodService:GetCommonFoodModelFromInstance(instance: Instance): Model?
