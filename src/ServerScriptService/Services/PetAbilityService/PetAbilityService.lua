@@ -276,10 +276,13 @@ function PetAbilityService:Dispatch(player, lifecycleName: string, ...)
 	end
 	for instanceId, effectState in pairs(playerEffects) do
 		local handler = effectState.module[lifecycleName]
-		tracePet(effectState.context.definition, string.format("lifecycle=%s player=%s instanceId=%s handler=%s", lifecycleName, player and player.Name or "nil", tostring(instanceId), tostring(typeof(handler) == "function")))
+		-- Heartbeat is high-frequency; per-frame Pet trace output would flood the server log.
+		if shouldTraceDispatch then
+			tracePet(effectState.context.definition, string.format("lifecycle=%s player=%s instanceId=%s handler=%s", lifecycleName, player and player.Name or "nil", tostring(instanceId), tostring(typeof(handler) == "function")))
+		end
 		if typeof(handler) == "function" then
 			handler(effectState.context, ...)
-		elseif TRACE_ABILITY_IDS[effectState.context.definition.abilityId] then
+		elseif shouldTraceDispatch and TRACE_ABILITY_IDS[effectState.context.definition.abilityId] then
 			print(string.format("[PET_ATTACK_TRACE][%s] lifecycle skipped: no %s handler", effectState.context.definition.abilityId, lifecycleName))
 		end
 	end
