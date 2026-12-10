@@ -18,6 +18,7 @@ local LauncherStatResolver = require(ReplicatedStorage.Shared.Utils.LauncherStat
 local PetStatResolver = require(ReplicatedStorage.Shared.Utils.PetStatResolver)
 local PetProgression = require(ReplicatedStorage.Shared.Utils.PetProgression)
 local PetDisplayFormatter = require(ReplicatedStorage.Shared.Utils.PetDisplayFormatter)
+local PetAbilityDisplayConfig = require(ReplicatedStorage.Shared.Config.PetAbilityDisplayConfig)
 local DamagePipelineService = require(script.Parent.Parent.Services.DamagePipelineService)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local VelocityDecay = require(ReplicatedStorage.Shared.Utils.VelocityDecay)
