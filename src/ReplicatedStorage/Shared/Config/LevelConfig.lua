@@ -3,7 +3,7 @@
 local BalanceConfig = require(script.Parent.BalanceConfig)
 
 local LevelConfig = {
-	MaxLevel = 200,
+	MaxLevel = 100,
 	StartingLevel = 1,
 	StartingExp = 0,
 	StartingDiamonds = 1000,
@@ -12,7 +12,8 @@ local LevelConfig = {
 }
 
 function LevelConfig.RequiredExp(level: number): number
-	return BalanceConfig.BaseExp * (math.max(level, 1) ^ BalanceConfig.ExpExponent)
+	local safeLevel = math.max(1, math.floor(tonumber(level) or 1))
+	return BalanceConfig.BaseExp + (safeLevel * BalanceConfig.ExpPerLevel)
 end
 
 return LevelConfig
