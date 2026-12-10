@@ -604,10 +604,10 @@ function UIController:_renderHudValues(diamonds: number?, hpPotions: number?, ex
 		self.ExpBarFill.Size = UDim2.new(ratio, 0, self.ExpBarFill.Size.Y.Scale, self.ExpBarFill.Size.Y.Offset)
 	end
 	if self.ExpValueLabel then
-		self.ExpValueLabel.Text = string.format("%d / %d", currentExp, required)
+		self.ExpValueLabel.Text = if isMaxLevel then "MAX" else string.format("%d / %d", currentExp, required)
 	end
 	if self.ExpLevelLabel then
-		self.ExpLevelLabel.Text = string.format("Lv.%d", resolvedLevel)
+		self.ExpLevelLabel.Text = if isMaxLevel then string.format("Lv.%d MAX", resolvedLevel) else string.format("Lv.%d", resolvedLevel)
 	end
 end
 
