@@ -26,9 +26,9 @@ PetAbilityDisplayConfig.Descriptions = {
 		vi = "Nhân {petBaseStatsMultiplier} phần HP và sát thương cơ bản đến từ rarity và level của toàn bộ Pet đang trang bị.",
 		en = "Multiplies the rarity-and-level base HP and damage from all equipped Pets by {petBaseStatsMultiplier}.",
 	},
-	Burn = {
-		vi = "Va chạm áp dụng Burn lên người chơi hoặc thức ăn, gây {damagePerTick} sát thương mỗi giây; đồng thời tăng {baseDamage} sát thương cơ bản.",
-		en = "Collisions apply Burn to players or Food, dealing {damagePerTick} damage per second; also adds {baseDamage} base damage.",
+	PlasmaBall = {
+		vi = "Phoenix tự động bắn PlasmaBall mỗi 2 giây, gây tối đa 3.000 sát thương cơ bản mỗi phát. Ưu tiên Player địch, sau đó mới nhắm HP Food mà chủ sở hữu vừa gây sát thương.",
+		en = "Phoenix automatically fires a PlasmaBall every 2 seconds for 3,000 base damage per hit. It prioritizes enemy Players, then HP Food recently damaged by its owner.",
 	},
 	Lifesteal = {
 		vi = "Lifesteal: hồi {playerLifestealPercent} sát thương thực tế gây lên người chơi và {foodLifestealPercent} sát thương gây lên thức ăn; đồng thời tăng {baseDamage} sát thương cơ bản.",
