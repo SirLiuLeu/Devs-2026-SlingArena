@@ -146,7 +146,7 @@ The current runtime catalog defines five Launchers: `Normalduck`, `Kingduck`, `W
 
 - `PetsConfig.lua` is the Pet catalog keyed by `abilityId`. This same AbilityID is used for owned Pet data, progression, descriptions, animations, Shop and runtime dispatch; `modelName` is only the visual asset name.
 - `PlayerDataService` owns server-side `OwnedPets` and `EquippedPets` data. Pet ownership and equip requests are instance-based: the client supplies an `instanceId`, and `PetService` validates that the instance belongs to the player.
-- The runtime profile has three equipped Pet slots. `PetService` owns equip, unequip and upgrade mutations; Pet model presentation is handled separately on the client.
+- The runtime profile has two equipped Pet slots. `PetService` owns equip, unequip and upgrade mutations; Pet model presentation is handled separately on the client. On profile normalization, old slots 1–2 are preserved; the old third-slot Pet is unequipped but remains in `OwnedPets`. An explicit request for slot 3 is rejected.
 
 ## 5.2 Upgrade progression
 
@@ -240,8 +240,8 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 
 ## 8.1 EXP
 
-* `LevelConfig.RequiredExp(level) = BaseExp(100) × level^ExpExponent(1.3)`. ✅ matches original design intent.
-* `LevelConfig.MaxLevel = 200` for the current round-scoped Player Level.
+* `LevelConfig.RequiredExp(level) = 24 + 0.8 × level`.
+* `LevelConfig.MaxLevel = 100` for the current round-scoped Player Level. The curve requires 4,424 cumulative EXP to reach Level 80 and 6,336 to reach Level 100; excess EXP is cleared at the cap.
 * Player Level/EXP are not persistent profile progression. Lobby players cannot gain Round EXP; valid progression is scoped to the current RoundId and resets after results or an abandoned empty Arena. Direct Experience consumables and EXPBoosted flag consumables are rejected without being consumed outside a valid round. Online Reward is a server-authoritative Diamonds/item reward path; it does not grant Round EXP.
 * Kill EXP: a flat **`BalanceConfig.KillExp = 120`** is granted to the killer (`GrowthService`), **not** "50% of the target's lost EXP" as previously documented. ⚠️ See §13.
 * ❌ **No EXP-loss-on-death penalty is applied anywhere.** `PlayerStateService:TryApplyExpPenalty` and `DamagePipelineService:ApplyExpPenalty` exist as functions, but `HandlePlayerDeath` never calls them. The "lose 30% EXP on death" rule from the previous doc does not run in the current codebase.
@@ -261,9 +261,20 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 
 ## 8.4 HP Potion — ⚠️ Two Conflicting Definitions
 
-* `BalanceConfig.HpPotionHealAmount = 120` and `BalanceConfig.HpPotionCooldown = 1.5` exist but are **effectively dead** — `PlayerStateService:TryConsumeHpPotion` always resolves cooldown/heal parameters from `ItemConfig.GetById("hp_potion")` first, and that definition is always present, so the `BalanceConfig` fallback values are never reached in normal play.
-* The real, live HP Potion (via `ItemConfig.Items` → `HPRecovering` flag): **500 HP every 0.5s for 3s (6 ticks = 3,000 total HP)**, on a **3-second** cooldown (`useCooldown = 3`).
+* `BalanceConfig.HpPotionHealAmount` / `HpPotionCooldown` are fallback values; they now match the live `ItemConfig` values (1,000 HP per tick / 3 seconds). `ItemConfig.GetById("hp_potion")` remains the active source in normal play.
+* The real, live HP Potion (via `ItemConfig.Items` → `HPRecovering` flag): **1,000 HP every 0.5s for 3s (up to 6 ticks = 6,000 total HP)**, on a **3-second** cooldown (`useCooldown = 3`). Healing is clamped at MaxHP.
 * `LevelConfig`/`PlayerStateService` starting inventory: `DefaultHpPotions = 25`.
+
+## 8.5 Launcher passive regeneration
+
+* `LauncherStatResolver.Resolve().regen` is a percentage of MaxHP restored per regeneration tick, not HP/s. The current base Launcher rates are Normal 1.0%, King 1.4%, Witch 0.8%, Drake 0.9%, and Shield 1.2%.
+* Passive Launcher regeneration runs only for living Launcher-mode players in EarlyGame/FinalPhase. The player must be in Idle and have total AssemblyLinearVelocity at or below 1 stud/s continuously for 3 seconds; the first heal then occurs, with subsequent ticks every 5 seconds.
+* Each tick heals `MaxHP × regen / 100`, clamped by MaxHP. Movement, non-Idle states, damage, death, mode change and leaving combat phases reset/stop regeneration. The UI displays `% MaxHP / 5s`, not HP/s.
+
+## 8.6 Snake Poison
+
+* Snake AbilityID `Poison` deals 500 damage per stack every 1 second, up to 3 stacks per source. Player stacks are source-scoped; separate owners do not overwrite each other. HP Food stacks are tracked per owning player.
+* Player and HP Food Poison share the `ReplicatedStorage.Assets.EffectVfx.PoisionPart` Part and its `Poision` Attachment. Player VFX is attached by FlagService to the Player Hitbox; Food VFX is attached by EffectUtil to the HP Food Hitbox. FoodId validation prevents a DoT from persisting when FoodService reuses a pooled model.
 
 ---
 
