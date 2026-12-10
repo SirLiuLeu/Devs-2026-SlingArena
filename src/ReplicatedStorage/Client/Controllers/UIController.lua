@@ -588,10 +588,11 @@ end
 
 function UIController:_renderHudValues(diamonds: number?, hpPotions: number?, exp: number?, level: number?)
 	if DebugConfig.VerboseTrace then print(string.format("[DIAG][UIController] renderHud diamonds=%s hpPotions=%s exp=%s level=%s t=%.3f", tostring(diamonds), tostring(hpPotions), tostring(exp), tostring(level), os.clock())) end
-	local resolvedLevel = math.max(1, math.floor(level or 1))
-	local currentExp = math.max(0, math.floor(exp or 0))
+	local resolvedLevel = math.clamp(math.floor(level or 1), 1, LevelConfig.MaxLevel)
+	local isMaxLevel = resolvedLevel >= LevelConfig.MaxLevel
+	local currentExp = if isMaxLevel then 0 else math.max(0, math.floor(exp or 0))
 	local required = getRequiredExp(resolvedLevel)
-	local ratio = math.clamp(currentExp / required, 0, 1)
+	local ratio = if isMaxLevel then 1 else math.clamp(currentExp / required, 0, 1)
 
 	if self.DiamondValueLabel and diamonds ~= nil then
 		self.DiamondValueLabel.Text = tostring(math.max(0, math.floor(diamonds)))
