@@ -239,7 +239,7 @@ local function getProjectileTemplate(): Model?
 	return template
 end
 
-local function getSpawnFrame(context): (CFrame?, Model?)
+local function getSpawnFrame(context, targetPosition: Vector3, params: { [string]: any }): (CFrame?, Model?)
 	local playerService = context.PlayerService
 	if not playerService or typeof(playerService.GetRoot) ~= "function" then
 		return nil, nil
@@ -253,12 +253,30 @@ local function getSpawnFrame(context): (CFrame?, Model?)
 	local frame = if movementAttachment and movementAttachment:IsA("Attachment")
 		then movementAttachment.WorldCFrame
 		else root.CFrame
+	local targetDirection = Vector3.new(
+		targetPosition.X - frame.Position.X,
+		0,
+		targetPosition.Z - frame.Position.Z
+	)
+	if targetDirection.Magnitude < 0.001 then
+		targetDirection = Vector3.new(frame.LookVector.X, 0, frame.LookVector.Z)
+	end
+	if targetDirection.Magnitude < 0.001 then
+		targetDirection = Vector3.zAxis
+	end
+	local heading = CFrame.lookAt(frame.Position, frame.Position + targetDirection.Unit)
+	-- Match ClientPetController's lateral slot spacing / follow distance. The
+	-- muzzle offset moves the origin slightly forward from the local Pet center.
 	local slot = math.clamp(math.floor(tonumber(context.slot) or 1), 1, 2)
-	local sideOffset = if slot == 1 then -0.85 else 0.85
-	local origin = frame.Position
-		+ frame.RightVector * sideOffset
-		+ frame.UpVector * 0.8
-		+ frame.LookVector * 1.0
+	local slotSpacing = math.max(0, tonumber(params.spawnSlotSpacing) or 3)
+	local sideOffset = (slot - 1.5) * slotSpacing
+	local followDistance = math.max(0, tonumber(params.spawnFollowDistance) or 6)
+	local muzzleForwardOffset = math.max(0, tonumber(params.spawnMuzzleForwardOffset) or 1)
+	local height = tonumber(params.spawnHeight) or 1
+	local origin = heading.Position
+		+ heading.RightVector * sideOffset
+		+ heading.UpVector * height
+		- heading.LookVector * math.max(0, followDistance - muzzleForwardOffset)
 	return CFrame.new(origin), pawn
 end
 
@@ -472,7 +490,7 @@ function PlasmaBall.OnTick(context, dt: number)
 		return
 	end
 
-	local spawnFrame, ownerPawn = getSpawnFrame(context)
+	local spawnFrame, ownerPawn = getSpawnFrame(context, targetPosition, params)
 	if not (spawnFrame and ownerPawn) then
 		runtime.nextAttackAt = now + 0.5
 		return
