@@ -136,7 +136,7 @@ function PetService:Grant(player: Player, abilityId: string, fields: { [string]:
 end
 
 function PetService:_normalizeSlot(slot: any): number?
-	local legacySlotMap = { Core = 1, Module = 2, Charm = 3 }
+	local legacySlotMap = { Core = 1, Module = 2 }
 	local slotNumber = tonumber(slot) or legacySlotMap[slot]
 	if slotNumber and slotNumber % 1 == 0 and slotNumber >= 1 and slotNumber <= PetsConfig.EquippedSlotCount then
 		return slotNumber
