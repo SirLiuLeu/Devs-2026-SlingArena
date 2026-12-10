@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PetsConfig = require(ReplicatedStorage.Shared.Config.PetsConfig)
 local PetProgression = require(ReplicatedStorage.Shared.Utils.PetProgression)
+local EffectUtil = require(script.Parent.PetAbilities.EffectUtil)
 local DebugConfig = require(ReplicatedStorage.Shared.Config.DebugConfig)
 local ServiceResolver = require(script.Parent.Parent.Infrastructure.ServiceResolver)
 
@@ -285,6 +286,12 @@ function PetAbilityService:Dispatch(player, lifecycleName: string, ...)
 end
 
 function PetAbilityService:_onHeartbeat(dt: number)
+	-- Food DoT state is service-owned and must keep ticking even after its Pet
+	-- source is unequipped; run it once per Heartbeat rather than per active Pet.
+	local foodService = ServiceResolver.Get(self._context, "FoodService")
+	if foodService then
+		EffectUtil.TickFoodDots({ FoodService = foodService })
+	end
 	for player in pairs(self._activeEffects) do
 		self:Dispatch(player, "OnTick", dt)
 	end
