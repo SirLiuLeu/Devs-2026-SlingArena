@@ -25,6 +25,7 @@ type DamageOptions = {
 	SuppressFeedback: boolean?,
 	SuppressDeathHandling: boolean?,
 	SuppressKnockback: boolean?,
+	SuppressReflect: boolean?,
 	KnockbackDuration: number?,
 	AttackerAbsoluteSpeed: number?,
 	InitialImpactSpeed: number?,
@@ -537,7 +538,7 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 			if not suppressFeedback then
 				self:_sendFeedback(attacker, "DamageDealt", { Amount = actualDamage })
 			end
-			if victimStats and attacker ~= victim then
+			if victimStats and attacker ~= victim and not (options and options.SuppressReflect == true) then
 				local reflectPct = math.clamp(victimStats.Reflect, 0, 0.5)
 				if reflectPct > 0 then
 					local reflected = actualDamage * reflectPct
