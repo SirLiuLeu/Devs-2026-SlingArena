@@ -117,14 +117,10 @@ function PetAbilityService:Init()
 				if equippedInstanceId == instanceId then
 					local oldEffect = self._activeEffects[player] and self._activeEffects[player][instanceId]
 					if oldEffect and oldEffect.context.definition and oldEffect.context.definition.abilityId == "Titan" then
-						-- Refresh Titan's pet-level stats in place while retaining Player Level growth.
+						-- Refresh pet-level stats; Titan derives Player-Level growth from the current round Level.
 						local context = oldEffect.context
 						context.ownedInstance = ownedInstance
 						context.progression = PetProgression.Resolve(ownedInstance)
-						context.preservedTitanGeometryGrowth = {
-							multiplier = tonumber(context._earnedGeometryMultiplier) or 1,
-							levels = math.max(0, math.floor(tonumber(context._geometryGrowthLevels) or 0)),
-						}
 						if typeof(oldEffect.module.OnInit) == "function" then oldEffect.module.OnInit(context) end
 					else
 						self:ActivatePet(player, slotType, instanceId, ownedInstance)
