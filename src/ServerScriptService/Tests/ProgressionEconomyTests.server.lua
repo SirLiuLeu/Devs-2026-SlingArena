@@ -784,7 +784,8 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	local plasma20 = PetAbilityProgressionConfig.GetParams("PlasmaBall", 20)
 	local plasma50 = PetAbilityProgressionConfig.GetParams("PlasmaBall", 50)
 	assertNear(plasma1.attackInterval, 2, "Phoenix fires every two seconds")
-	assertNear(plasma1.projectileSpeed, 150, "Phoenix projectile speed")
+	assertNear(plasma1.projectileSpeed, 100, "Phoenix homing projectile speed")
+	assertNear(plasma1.homingTurnRate, 12, "Phoenix configured homing turn response")
 	assertNear(plasma1.projectileDamage, 3000, "Phoenix direct projectile damage")
 	assertNear(plasma1.targetRange, 20, "Phoenix target range is limited to 20 studs")
 	assertNear(plasma1.foodRecentHitWindow, 5, "Phoenix HP Food recent-owner-hit window")
@@ -797,6 +798,9 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 15).targetRange, 20, "Phoenix Level 15 target range")
 	assertNear(plasma20.targetRange, 20, "Phoenix Level 20 target range")
 	assertNear(plasma50.targetRange, 20, "Phoenix Level 50 target range")
+	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 5).projectileSpeed, 100, "Phoenix Level 5 homing speed")
+	assertNear(plasma20.projectileSpeed, 100, "Phoenix Level 20 homing speed")
+	assertNear(plasma50.projectileSpeed, 100, "Phoenix Level 50 homing speed")
 	assertNear(PetRenderConfig.CastLiftHeight, 5, "Phoenix rises five studs total during Cast")
 	assertEqual(PetsConfig.GetByAbilityId("PlasmaBall").category, PetsConfig.Categories.ActiveAttack, "Phoenix is an automatic active attack Pet")
 	assertEqual(type(PlasmaBallAbility.OnInit), "function", "Phoenix module initializes")
@@ -1106,6 +1110,9 @@ runTest("Phoenix_Recent_HP_Food_Targeting_Uses_Server_Attribution_And_FoodId", f
 	service._foodByInstance[commonFood] = commonEntry
 	assertEqual(service:GetCommonFoodModelFromInstance(commonHitbox), commonFood, "Projectile filter identifies active Common Food by hit descendant")
 	assertEqual(service:GetCommonFoodModelFromInstance(hitbox), nil, "HP Food is not classified as pass-through Common Food")
+	local interceptedFood, interceptedFoodId = service:GetActiveHPFoodFromInstance(hitbox)
+	assertEqual(interceptedFood, food, "Active HP Food can be resolved from the actual projectile collision")
+	assertEqual(interceptedFoodId, entry.Id, "HP Food collision lookup returns the current FoodId even when another Player last hit it")
 	commonEntry.IsActive = false
 	assertEqual(service:GetCommonFoodModelFromInstance(commonHitbox), nil, "Inactive Common Food is not returned as a pass-through target")
 	commonFood:Destroy()
@@ -1129,9 +1136,16 @@ runTest("Phoenix_Recent_HP_Food_Targeting_Uses_Server_Attribution_And_FoodId", f
 	food:SetAttribute("FoodId", entry.Id)
 	entry.IsPendingDestroy = true
 	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Pending-destroy Food is not a valid target")
+	local pendingFood = service:GetActiveHPFoodFromInstance(hitbox)
+	assertEqual(pendingFood, nil, "Pending-destroy HP Food cannot intercept a projectile")
 	entry.IsPendingDestroy = false
 	entry.LastHitAt = os.clock() - 6
-	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Expired owner-hit timestamp is no longer a Phoenix target")
+	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Expired owner-hit timestamp is no longer a Phoenix fallback target")
+	local expiredOwnerTarget = service:GetActiveHPFoodFromInstance(hitbox)
+	assertEqual(expiredOwnerTarget, food, "Expired owner-hit window does not stop active HP Food from intercepting a Player-directed shot")
+	entry.CurrentHP = 0
+	local depletedFood = service:GetActiveHPFoodFromInstance(hitbox)
+	assertEqual(depletedFood, nil, "Depleted HP Food cannot receive another projectile impact")
 	food:Destroy()
 end)
 
