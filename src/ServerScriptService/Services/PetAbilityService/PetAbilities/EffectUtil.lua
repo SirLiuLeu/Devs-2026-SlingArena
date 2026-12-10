@@ -76,7 +76,7 @@ end
 local function trace(context, message: string)
 	local definition = context and context.definition
 	local abilityId = definition and definition.abilityId or "unknown"
-	if abilityId == "Poison" or abilityId == "Burn" or abilityId == "Lifesteal" then
+	if abilityId == "Poison" or abilityId == "Lifesteal" then
 		print(string.format("[PET_ATTACK_TRACE][%s] %s", abilityId, message))
 	end
 end
@@ -141,7 +141,7 @@ end
 function EffectUtil.ApplyDotFlag(context, victim: Player)
 	local effect = context.definition.combatEffect or {}
 	local abilityId = context.definition.abilityId
-	local flagName = effect.dotFlag or (if abilityId == "Burn" or abilityId == "Poison" then abilityId else nil)
+	local flagName = effect.dotFlag or (if abilityId == "Poison" then abilityId else nil)
 	if not flagName then trace(context, "ApplyDotFlag aborted: dotFlag missing"); return end
 	local stateService = context.PlayerStateService
 	if not stateService then trace(context, "ApplyDotFlag aborted: PlayerStateService missing"); return end
@@ -160,7 +160,7 @@ function EffectUtil.ApplyDotFlag(context, victim: Player)
 		DamagePerTick = damagePerTick,
 	})
 	trace(context, string.format("ApplyDotFlag result=%s", tostring(applied)))
-	if applied and (abilityId == "Poison" or abilityId == "Burn") then
+	if applied and abilityId == "Poison" then
 		PetVisualSignal.TriggerCast(context.player, abilityId)
 	end
 	-- Only apply Poison's optional slow component when a Pet progression
@@ -197,7 +197,7 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 	ensurePlayerRemovingCleanup()
 	local effect = context.definition.combatEffect or {}
 	local abilityId = context.definition.abilityId
-	local flagName = effect.dotFlag or (if abilityId == "Burn" or abilityId == "Poison" then abilityId else nil)
+	local flagName = effect.dotFlag or (if abilityId == "Poison" then abilityId else nil)
 	if not flagName then return false end
 	local foodId = food:GetAttribute("FoodId")
 	if typeof(foodId) ~= "string" then return false end
@@ -228,7 +228,7 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 	if flagName == "Poison" then
 		reconcileFoodPoisonVfx(food)
 	end
-	if abilityId == "Poison" or abilityId == "Burn" then
+	if abilityId == "Poison" then
 		PetVisualSignal.TriggerCast(context.player, abilityId)
 	end
 	return true
