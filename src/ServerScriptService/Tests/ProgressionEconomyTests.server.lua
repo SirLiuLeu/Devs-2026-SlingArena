@@ -613,6 +613,32 @@ runTest("Titan_Visual_And_Hitbox_Share_One_Geometry_Multiplier", function()
 	currentPlayerLevel = 1
 	TitanAbility.OnRoundReset(context)
 	assertNear(attributes.PetTitanGeometryMultiplier, 1.475, "Round reset clears Player-Level growth but retains Pet-Level geometry")
+
+	local lateAttributes: { [string]: any } = {}
+	local latePlayer: any = { Name = "TitanLateEquipTest" }
+	function latePlayer:GetAttribute(attributeName: string): any
+		return lateAttributes[attributeName]
+	end
+	function latePlayer:SetAttribute(attributeName: string, value: any)
+		lateAttributes[attributeName] = value
+	end
+	local lateEquipContext = {
+		player = latePlayer,
+		progression = context.progression,
+		PlayerStateService = {
+			GetState = function(_self, _player)
+				return { Level = 40 }
+			end,
+		},
+	}
+	TitanAbility.OnInit(lateEquipContext)
+	assertNear(
+		lateAttributes.PetTitanGeometryMultiplier,
+		1.475 * (1 + (39 / 99)),
+		"Titan equipped at Player Level 40 immediately catches up to current Level growth"
+	)
+	TitanAbility.OnDestroy(lateEquipContext)
+
 	TitanAbility.OnDestroy(context)
 	assertEqual(attributes.PetTitanGeometryMultiplier, nil, "Titan cleanup clears unified geometry attribute")
 end)
