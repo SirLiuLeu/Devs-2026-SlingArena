@@ -141,9 +141,9 @@ Cross-service communication must use `EventBus` for decoupled flow.
 
 ### PetAbilityService
 - **Owns:** Runtime orchestration of equipped Pet effects and active abilities, plus the centralized Heartbeat for Food DoT state.
-- **Responsibilities:** Register Pet effect modules, maintain active effects per player, dispatch lifecycle hooks, and tick Food DoTs exactly once per Heartbeat even after the source Pet is unequipped. Per-Pet `OnTick` remains available for effects that are truly owned by an active Pet.
+- **Responsibilities:** Register Pet effect modules, maintain active effects per player, dispatch lifecycle hooks, and tick Food DoTs exactly once per Heartbeat even after the source Pet is unequipped. Own the equipped Phoenix `PlasmaBall` server loop: cooldown/target selection, server-derived spawn origin, swept projectile movement, target revalidation, impact delegation, active projectile cap and lifecycle cleanup. Per-Pet `OnTick` remains available for active Pet behaviors.
 - **Called by:** Pet lifecycle events and gameplay EventBus signals.
-- **Dependencies:** PetsConfig, PetProgression, EffectUtil, FoodService, FlagService, PlayerStateService, PlayerDataService, EventBus, and combat/target-validation services.
+- **Dependencies:** PetsConfig, PetProgression, EffectUtil, FoodService, DamagePipelineService, PlayerService, PlayerStateService, PlayerDataService, RoundService, FlagService, EventBus and Workspace queries.
 
 ### FoodService
 - **Owns:** Food entity lifecycle and food-type classification.
@@ -152,6 +152,7 @@ Cross-service communication must use `EventBus` for decoupled flow.
   - Classify food:
     - Mini Food = touch-based.
     - HP Food = combat-based resolution.
+  - Expose recent-owner-damaged HP Food target queries and FoodId/HP/owner revalidation for Phoenix projectiles, without exposing mutable `_foodEntries`.
   - Expose area-damage entry points that reuse the normal food damage/LastHit/reward path.
   - Publish reward intents/events only; no direct EXP grants.
 - **Called by:** MapService load/resource activation, collision/touch hooks, BombService area blasts.
