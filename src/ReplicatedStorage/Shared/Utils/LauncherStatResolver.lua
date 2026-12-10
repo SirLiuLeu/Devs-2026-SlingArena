@@ -72,7 +72,7 @@ function LauncherStatResolver.Resolve(definitionId: string, star: number?, launc
 	local baseDamage = (launcherStats.baseDamage or base.baseDamage)
 		* rarityAndLauncherLevelMultiplier * playerLevelMultiplier
 		* readPassiveMultiplier(passive, "damageMultiplier")
-	local regen = (launcherStats.regen or base.regenPerSecond)
+	local regen = (launcherStats.regen or base.regen)
 		* rarityAndLauncherLevelMultiplier * readPassiveMultiplier(passive, "regenMultiplier")
 	local launchPower = (launcherStats.launchPower or 1) * launcherLevelMultiplier
 	local speed = (launcherStats.speed or PhysicsConfig.Movement.MoveSpeed) * readPassiveMultiplier(passive, "moveSpeedMultiplier")
