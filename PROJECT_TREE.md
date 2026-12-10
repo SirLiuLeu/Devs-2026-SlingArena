@@ -69,6 +69,8 @@ DataModel
 │  │  │   ├── Burn (Fire)
 │  │  │   ├── ExplosionPart (Part)
 │  │  │   │   └── Explosion (Attachment)
+│  │  │   ├── PoisionPart (Part)
+│  │  │   │   └── Poision (Attachment)
 │  │  │   ├── Frost (ParticleEmitter)
 │  │  │   ├── Poison (Smoke)
 │  │  │   └── Stun (ParticleEmitter)
