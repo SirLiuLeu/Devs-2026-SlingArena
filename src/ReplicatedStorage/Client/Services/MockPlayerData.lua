@@ -172,7 +172,7 @@ function MockPlayerData.SpendDiamonds(amount: number, reason: string?): boolean
 end
 
 local function applyExpOverflow()
-	MOCK_PLAYER_DATA.Level = math.max(1, math.floor(MOCK_PLAYER_DATA.Level or LevelConfig.StartingLevel))
+	MOCK_PLAYER_DATA.Level = math.clamp(math.floor(MOCK_PLAYER_DATA.Level or LevelConfig.StartingLevel), 1, LevelConfig.MaxLevel)
 	MOCK_PLAYER_DATA.Exp = math.max(0, math.floor(MOCK_PLAYER_DATA.Exp or LevelConfig.StartingExp))
 
 	while MOCK_PLAYER_DATA.Level < LevelConfig.MaxLevel do
@@ -182,6 +182,9 @@ local function applyExpOverflow()
 		end
 		MOCK_PLAYER_DATA.Exp -= requiredExp
 		MOCK_PLAYER_DATA.Level += 1
+	end
+	if MOCK_PLAYER_DATA.Level >= LevelConfig.MaxLevel then
+		MOCK_PLAYER_DATA.Exp = 0
 	end
 end
 
