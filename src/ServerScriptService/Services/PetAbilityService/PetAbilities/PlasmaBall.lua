@@ -68,7 +68,7 @@ local function isLauncherParticipant(
 	local state = getPlayerState(context, player)
 	if not state or state.IsAlive ~= true then return false end
 	if state.ActivePlayerMode ~= GameStates.PlayerMode.Launcher then return false end
-	if state.LocationState == GameStates.SessionState.Lobby then return false end
+	if state.LocationState ~= GameStates.SessionState.InGame then return false end
 	if stateService and typeof(stateService.IsHuman) == "function" and stateService:IsHuman(player) then
 		return false
 	end
