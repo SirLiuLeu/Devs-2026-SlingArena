@@ -52,7 +52,7 @@ MockData.MOCK_SCHEMA_DEFAULTS = {
 	DailyLoginState = { SchemaVersion = 1, CycleId = 1, CurrentDay = 1, LastClaimDayKey = 0, SelectedBundleIds = {} },
 	OwnedPets = {},
 	-- Mock fixtures already use the canonical AbilityID roster; do not run legacy Pet identity aliases on them.
-	PetIdentityMigrationVersion = 3,
+	PetIdentityMigrationVersion = 4,
 	EquippedPets = { [1] = nil, [2] = nil },
 	OwnedLaunchers = buildMockLauncherInventory(),
 	EquippedLauncherInstanceId = "default_normal_launcher",
