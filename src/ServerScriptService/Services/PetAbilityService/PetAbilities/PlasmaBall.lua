@@ -12,6 +12,7 @@ local PlasmaBall = {}
 local PROJECTILE_FOLDER_NAME = "PetAbilityProjectiles"
 local warnedMissingPrefab = false
 local warnedInvalidPrefab = false
+local MAX_COMMON_FOOD_PASSTHROUGHS_PER_CAST = 32
 
 type Target = {
 	kind: string,
@@ -120,7 +121,7 @@ local function chooseTarget(context, params: { [string]: any }): (Target?, Vecto
 	local ownerHitbox = playerService and playerService:GetHitbox(owner)
 	if not ownerHitbox then return nil, nil end
 
-	local targetRange = math.max(1, tonumber(params.targetRange) or 250)
+	local targetRange = math.max(1, tonumber(params.targetRange) or 20)
 	local nearestPlayerTarget: Target? = nil
 	local nearestPlayerPosition: Vector3? = nil
 	local nearestPlayerDistance = targetRange
@@ -362,6 +363,48 @@ local function isTargetHit(resultInstance: Instance, targetModel: Model): boolea
 	return resultInstance == targetModel or resultInstance:IsDescendantOf(targetModel)
 end
 
+local function spherecastSkippingCommonFood(
+	origin: Vector3,
+	radius: number,
+	displacement: Vector3,
+	raycastParams: RaycastParams,
+	foodService: any
+): RaycastResult?
+	local originalFilter = raycastParams.FilterDescendantsInstances
+	local filteredInstances = table.clone(originalFilter)
+	local result: RaycastResult? = nil
+
+	for _ = 1, MAX_COMMON_FOOD_PASSTHROUGHS_PER_CAST do
+		raycastParams.FilterDescendantsInstances = filteredInstances
+		result = Workspace:Spherecast(origin, radius, displacement, raycastParams)
+		if not result then
+			raycastParams.FilterDescendantsInstances = originalFilter
+			return nil
+		end
+
+		local commonFoodModel = nil
+		if foodService and typeof(foodService.GetCommonFoodModelFromInstance) == "function" then
+			commonFoodModel = foodService:GetCommonFoodModelFromInstance(result.Instance)
+		end
+		if not commonFoodModel then
+			raycastParams.FilterDescendantsInstances = originalFilter
+			return result
+		end
+
+		-- Exclude the whole Common Food Model, then repeat the same swept cast
+		-- so a Player, HP Food, or map obstruction behind it is still detected.
+		table.insert(filteredInstances, commonFoodModel)
+	end
+
+	-- Bounded fallback: inspect one final hit after the pass-through budget.
+	-- If another Common Food is still in the way, it blocks rather than letting
+	-- a projectile tunnel through an unbounded number of Models in one frame.
+	raycastParams.FilterDescendantsInstances = filteredInstances
+	result = Workspace:Spherecast(origin, radius, displacement, raycastParams)
+	raycastParams.FilterDescendantsInstances = originalFilter
+	return result
+end
+
 local function applyProjectileImpact(context, projectileState: ProjectileState, params: { [string]: any })
 	local target = projectileState.target
 	local targetModel = resolveTarget(context, target, params)
@@ -415,7 +458,13 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 	if travelDistance <= 0 then return true end
 	local displacement = direction * travelDistance
 	local radius = math.max(0.1, tonumber(params.projectileRadius) or 1.5)
-	local result = Workspace:Spherecast(projectileState.position, radius, displacement, projectileState.raycastParams)
+	local result = spherecastSkippingCommonFood(
+		projectileState.position,
+		radius,
+		displacement,
+		projectileState.raycastParams,
+		context.FoodService
+	)
 	if result then
 		if isTargetHit(result.Instance, targetModel) then
 			applyProjectileImpact(context, projectileState, params)
