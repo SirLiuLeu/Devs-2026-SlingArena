@@ -37,7 +37,7 @@ type PetDefinitionOptions = {
 
 PetsConfig.EquippedSlotCount = 2
 -- Slot names remain accepted only for migration of old EquippedPets layouts.
-PetsConfig.SlotTypes = { Universal = "Universal", Core = "Core", Module = "Module", Charm = "Charm" }
+PetsConfig.SlotTypes = { Universal = "Universal", Core = "Core", Module = "Module" }
 PetsConfig.Rarities = { Common = "Common", Rare = "Rare", Epic = "Epic", Legendary = "Legendary" }
 PetsConfig.MaxLevel = 50
 PetsConfig.Categories = {
