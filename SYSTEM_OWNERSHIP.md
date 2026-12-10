@@ -52,6 +52,12 @@ Cross-service communication must use `EventBus` for decoupled flow.
 - **Called by:** PlayerStateService and authoritative combat/effect modules.
 - **Dependencies:** GameConfig, StatusEffectVfx, PlayerService, PlayerStateService, DamagePipelineService.
 
+### PetAbilityService
+- **Owns:** Equipped Pet effect lifecycle orchestration and the centralized Heartbeat for Food DoT state.
+- **Responsibilities:** Activate/deactivate per-Pet lifecycle modules, dispatch collisions/launches/attacks, and tick Food DoTs once per Heartbeat even after their source Pet is unequipped. Pet module OnTick remains available for per-Pet effects.
+- **Called by:** PetService/EventBus lifecycle events and validated collision/launch events.
+- **Dependencies:** PetsConfig, PetProgression, EffectUtil, FoodService, PlayerStateService, PlayerDataService.
+
 ### QuestService
 - **Owns:** Ten-step Daily Quest orchestration and the authoritative task lifecycle.
 - **Responsibilities:** Select one task at a time within the current Step; track 24 total possible assignments across configured per-Step task counts; track Food, kill, round and actual Player HP damage metrics; build client snapshots; validate Claim/Skip AssignmentIds; apply the configured 90-second skip cooldown; issue the next task after cooldown/reconnect; preserve the independent Weekly reward flow.
