@@ -176,11 +176,13 @@ runTest("Pet_Level_Cap_And_Linear_Stats", function()
 end)
 
 runTest("Snake_Poison_Uses_500_Damage_And_Three_Stacks", function()
-	local poison = GameConfig.FlagConfig.Poison
-	assertEqual(poison.Stackable, true, "Poison can stack")
-	assertEqual(poison.MaxStack, 3, "Poison stack cap")
-	assertEqual(poison.TickInterval, 1, "Poison ticks every second")
-	assertEqual(poison.DamagePerTick, 500, "Poison baseline damage per stack")
+	local poison = PetAbilityProgressionConfig.GetParams("Poison", 1)
+	assertEqual(poison.maxStack, 3, "Snake Poison stack cap")
+	assertEqual(poison.damagePerTick, 500, "Snake Poison damage per stack")
+	assertEqual(GameConfig.FlagConfig.Poison.Stackable, false, "Generic Poison flags retain non-stacking behavior")
+	assertEqual(GameConfig.FlagConfig.Poison.MaxStack, 1, "Generic Poison max stack remains unchanged")
+	assertEqual(GameConfig.FlagConfig.Poison.DamagePerTick, 150, "Generic Poison damage remains unchanged")
+	assertEqual(GameConfig.FlagConfig.Poison.TickInterval, 1, "Poison tick interval remains one second")
 end)
 
 runTest("Pet_Equip_Slots_Are_Limited_To_Two_Without_Losing_Ownership", function()
