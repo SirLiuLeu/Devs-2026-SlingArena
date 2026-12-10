@@ -28,6 +28,7 @@ local PlayerStateService = require(script.Parent.Parent.Services.PlayerStateServ
 local TitanAbility = require(script.Parent.Parent.Services.PetAbilityService.PetAbilities.Titan)
 local PlasmaBallAbility = require(script.Parent.Parent.Services.PetAbilityService.PetAbilities.PlasmaBall)
 local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
+local PetRenderConfig = require(ReplicatedStorage.Shared.Config.PetRenderConfig)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local FoodConfig = require(script.Parent.Parent.Config.FoodConfig)
 local TrapConfig = require(ReplicatedStorage.Shared.Config.TrapConfig)
@@ -714,12 +715,16 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertNear(plasma1.attackInterval, 2, "Phoenix fires every two seconds")
 	assertNear(plasma1.projectileSpeed, 150, "Phoenix projectile speed")
 	assertNear(plasma1.projectileDamage, 3000, "Phoenix direct projectile damage")
-	assertNear(plasma1.targetRange, 250, "Phoenix configurable target range")
+	assertNear(plasma1.targetRange, 20, "Phoenix target range is limited to 20 studs")
 	assertNear(plasma1.foodRecentHitWindow, 5, "Phoenix HP Food recent-owner-hit window")
 	assertNear(plasma1.spawnFollowDistance, 6, "Phoenix spawn aligns with client Pet follow distance")
 	assertNear(plasma1.spawnMuzzleForwardOffset, 1, "Phoenix spawn advances slightly from Pet center")
 	assertNear(plasma1.spawnHeight, 1, "Phoenix spawn matches Pet follow height")
 	assertNear(plasma1.spawnSlotSpacing, 3, "Phoenix spawn matches two-slot Pet spacing")
+	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 5).targetRange, 20, "Phoenix Level 5 target range")
+	assertNear(plasma20.targetRange, 20, "Phoenix Level 20 target range")
+	assertNear(plasma50.targetRange, 20, "Phoenix Level 50 target range")
+	assertNear(PetRenderConfig.CastLiftHeight, 2, "Phoenix rises two studs during Cast")
 	assertEqual(PetsConfig.GetByAbilityId("PlasmaBall").category, PetsConfig.Categories.ActiveAttack, "Phoenix is an automatic active attack Pet")
 	assertEqual(type(PlasmaBallAbility.OnInit), "function", "Phoenix module initializes")
 	assertEqual(type(PlasmaBallAbility.OnTick), "function", "Phoenix module owns the server projectile loop")
@@ -1009,6 +1014,28 @@ runTest("Phoenix_Recent_HP_Food_Targeting_Uses_Server_Attribution_And_FoodId", f
 		_foodEntries = { [food] = entry },
 		_foodByInstance = { [food] = entry },
 	}, FoodService)
+
+	local commonFood = Instance.new("Model")
+	commonFood.Name = "PhoenixCommonFoodPassThroughTest"
+	local commonHitbox = Instance.new("Part")
+	commonHitbox.Name = "Hitbox"
+	commonHitbox.Anchored = true
+	commonHitbox.Parent = commonFood
+	commonFood.Parent = workspace
+	local commonEntry = {
+		Id = "phoenix-common-food-test",
+		Instance = commonFood,
+		FoodType = "CommonRed",
+		IsActive = true,
+		IsConsumed = false,
+		IsPendingDestroy = false,
+	}
+	service._foodByInstance[commonFood] = commonEntry
+	assertEqual(service:GetCommonFoodModelFromInstance(commonHitbox), commonFood, "Projectile filter identifies active Common Food by hit descendant")
+	assertEqual(service:GetCommonFoodModelFromInstance(hitbox), nil, "HP Food is not classified as pass-through Common Food")
+	commonEntry.IsActive = false
+	assertEqual(service:GetCommonFoodModelFromInstance(commonHitbox), nil, "Inactive Common Food is not returned as a pass-through target")
+	commonFood:Destroy()
 
 	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Another Player's HP Food damage is not a Phoenix target")
 	local damaged = service:ApplyDamageToFood(food, 250, owner, false)
