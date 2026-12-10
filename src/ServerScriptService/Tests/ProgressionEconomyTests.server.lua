@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 
 local PetsConfig = require(ReplicatedStorage.Shared.Config.PetsConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
@@ -493,6 +494,76 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Depleted AbsorbShield publishes an inactive visual state")
 end)
 
+runTest("DamagePipeline_PetDamage_DoesNotReflect_To_Owner", function()
+	local owner: any = { Name = "PetDamageOwner" }
+	local victim: any = { Name = "ReflectingVictim" }
+	local states = {
+		[owner] = { CurrentHP = 1000, MaxHP = 1000, IsAlive = true },
+		[victim] = { CurrentHP = 1000, MaxHP = 1000, IsAlive = true },
+	}
+	local stats = {
+		[owner] = { Armor = 0, Reflect = 0 },
+		[victim] = { Armor = 0, Reflect = 0.5 },
+	}
+	local playerStateService: any = {}
+	function playerStateService:IsHuman(_player: any): boolean return false end
+	function playerStateService:IsInvulnerable(_player: any): boolean return false end
+	function playerStateService:GetState(player: any): any return states[player] end
+	function playerStateService:GetFinalStats(player: any): any return stats[player] end
+	function playerStateService:ApplyDamage(player: any, amount: number): boolean
+		states[player].CurrentHP = math.max(0, states[player].CurrentHP - amount)
+		return true
+	end
+	function playerStateService:SetLastAttacker(_victim: any, _attacker: any) end
+	function playerStateService:AddDamageDealt(_attacker: any, _amount: number) end
+
+	local services = {
+		PlayerStateService = playerStateService,
+		RoundService = {
+			GetState = function(_self)
+				return GameStates.MapRoundState.EarlyGame
+			end,
+		},
+	}
+	local registry = {
+		GetOptional = function(_self, name: string)
+			return services[name]
+		end,
+	}
+	local service: any = setmetatable({
+		_context = {
+			ServiceRegistry = registry,
+			EventBus = {
+				Fire = function(_self, _eventName: string, _attacker: any, _victim: any, _amount: number) end,
+			},
+		},
+	}, DamagePipelineService)
+	function service:CanDamagePlayer(_attacker: any, _victim: any): boolean return true end
+	function service:_getIronBodyDamageMultiplier(_player: any): number return 1 end
+	function service:_applyAbsorbShield(_player: any, amount: number, _bypass: boolean?): (number, number)
+		return amount, 0
+	end
+	function service:_showAbsorbedDamage(_player: any, _amount: number) end
+	function service:_sendFeedback(_player: any, _feedbackType: string, _payload: any) end
+	function service:_getPetAbilityParams(_player: any, _abilityId: string, _paramName: string): number return 0 end
+
+	local petHitApplied = service:ApplyDamage(victim, 100, owner, nil, {
+		SourceType = "PetProjectile",
+		SuppressReflect = true,
+	})
+	assertEqual(petHitApplied, true, "Pet projectile damage still applies to the victim")
+	assertEqual(states[victim].CurrentHP, 900, "Pet projectile damage reduces victim HP normally")
+	assertEqual(states[owner].CurrentHP, 1000, "Pet projectile hit does not reflect damage to its owner")
+
+	states[victim].CurrentHP = 1000
+	states[owner].CurrentHP = 1000
+	local launcherHitApplied = service:ApplyDamage(victim, 100, owner, nil, {
+		SourceType = "LauncherCombat",
+	})
+	assertEqual(launcherHitApplied, true, "Ordinary Launcher damage still applies")
+	assertEqual(states[owner].CurrentHP, 950, "Ordinary Launcher damage still triggers victim Reflect")
+end)
+
 runTest("Knockback_Uses_One_Second_Initial_Stun", function()
 	assertNear(PhysicsConfig.Knockback.InitialStunSeconds, 1.0, "Shared Knockback initial control lock")
 end)
@@ -726,7 +797,7 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 15).targetRange, 20, "Phoenix Level 15 target range")
 	assertNear(plasma20.targetRange, 20, "Phoenix Level 20 target range")
 	assertNear(plasma50.targetRange, 20, "Phoenix Level 50 target range")
-	assertNear(PetRenderConfig.CastLiftHeight, 2, "Phoenix rises two studs during Cast")
+	assertNear(PetRenderConfig.CastLiftHeight, 5, "Phoenix rises five studs total during Cast")
 	assertEqual(PetsConfig.GetByAbilityId("PlasmaBall").category, PetsConfig.Categories.ActiveAttack, "Phoenix is an automatic active attack Pet")
 	assertEqual(type(PlasmaBallAbility.OnInit), "function", "Phoenix module initializes")
 	assertEqual(type(PlasmaBallAbility.OnTick), "function", "Phoenix module owns the server projectile loop")
