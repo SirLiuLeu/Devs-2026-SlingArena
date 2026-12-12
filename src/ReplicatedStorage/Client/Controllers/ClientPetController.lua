@@ -13,6 +13,7 @@ local PetRenderConfig = require(ReplicatedStorage.Shared.Config.PetRenderConfig)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local PawnLocator = require(ReplicatedStorage.Shared.Utils.PawnLocator)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
+local PetFollowLayout = require(ReplicatedStorage.Shared.Utils.PetFollowLayout)
 
 local ClientPetController = {}
 ClientPetController.__index = ClientPetController
@@ -720,37 +721,50 @@ function ClientPetController:_render(deltaTime: number)
 			if movementAttachment and movementAttachment:IsA("Attachment") then
 				followOrigin = movementAttachment.WorldCFrame
 			end
-			local look = followOrigin.LookVector
-			local flatLook = Vector3.new(look.X, 0, look.Z)
-			if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
-			-- Follow position is always anchored to the owner's heading. Cast aim
-			-- changes only the Pet's own rotation, never its orbit/slot around owner.
-			local followHeading = CFrame.lookAt(
-				followOrigin.Position,
-				followOrigin.Position + flatLook.Unit
-			)
-			local castTarget = if rendered.abilityId == "PlasmaBall" and rendered.activeAction == "Cast"
-				then PetVisualSignal.GetCastTargetPosition(owner)
-				else nil
-			local isCasting = castTarget ~= nil
-			local target = followHeading * CFrame.new(
-				lateralOffset + (if isCasting then 0 else swayOffset),
-				FOLLOW_HEIGHT + (if isCasting then PetRenderConfig.CastLiftHeight else bobOffset),
-				FOLLOW_DISTANCE
-			)
+			local isPhoenix = rendered.abilityId == "PlasmaBall"
+			local isCasting = isPhoenix and rendered.activeAction == "Cast"
+			local castTarget = if isCasting then PetVisualSignal.GetCastTargetPosition(owner) else nil
+			local target: CFrame
 
-			if castTarget then
-				local targetDirection = Vector3.new(
-					castTarget.X - target.Position.X,
-					0,
-					castTarget.Z - target.Position.Z
+			if isPhoenix then
+				-- Phoenix uses the same deterministic follow transform as the server
+				-- projectile origin. No per-client sway/bob or target-based slot rotation.
+				target = PetFollowLayout.GetFollowCFrame(
+					followOrigin,
+					slot,
+					if isCasting then PetRenderConfig.CastLiftHeight else 0
 				)
-				if targetDirection.Magnitude > 0.001 then
-					target = CFrame.lookAt(target.Position, target.Position + targetDirection.Unit)
+				if castTarget then
+					local targetDirection = Vector3.new(
+						castTarget.X - target.Position.X,
+						0,
+						castTarget.Z - target.Position.Z
+					)
+					if targetDirection.Magnitude > 0.001 then
+						target = CFrame.lookAt(target.Position, target.Position + targetDirection.Unit)
+					end
 				end
+			else
+				local look = followOrigin.LookVector
+				local flatLook = Vector3.new(look.X, 0, look.Z)
+				if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
+				local followHeading = CFrame.lookAt(
+					followOrigin.Position,
+					followOrigin.Position + flatLook.Unit
+				)
+				target = followHeading * CFrame.new(
+					lateralOffset + swayOffset,
+					FOLLOW_HEIGHT + bobOffset,
+					FOLLOW_DISTANCE
+				)
 			end
+
 			local current = rendered.model:GetPivot()
-			if (current.Position - target.Position).Magnitude >= SNAP_DISTANCE then
+			if isPhoenix and not isCasting then
+				-- Keep the steady Phoenix pivot exactly on the shared server/client
+				-- transform; only the Cast lift is interpolated for a smooth rise.
+				rendered.model:PivotTo(target)
+			elseif (current.Position - target.Position).Magnitude >= SNAP_DISTANCE then
 				rendered.model:PivotTo(target)
 			else
 				rendered.model:PivotTo(current:Lerp(target, alpha))
