@@ -89,19 +89,15 @@ PetAbilityProgressionConfig.Abilities = {
 		-- Fixed projectile tuning across Pet levels; numeric values remain config-owned.
 		[1] = {
 			attackInterval = 2,
-			projectileSpeed = 100,
+			projectileSpeed = 15,
 			homingTurnRate = 12,
 			projectileDamage = 3000,
 			targetRange = 20,
 			projectileRadius = 1.5,
-			projectileLifetime = 2,
+			projectileLifetime = 5,
 			foodRecentHitWindow = 5,
 			maxActiveProjectiles = 1,
 			castFacingDuration = 1.25,
-			spawnFollowDistance = 6,
-			spawnMuzzleForwardOffset = 1,
-			spawnHeight = 1,
-			spawnSlotSpacing = 3,
 		},
 		[5] = {
 			attackInterval = 2,
