@@ -8,6 +8,7 @@ local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local PetFollowLayout = require(ReplicatedStorage.Shared.Utils.PetFollowLayout)
 local PetRenderConfig = require(ReplicatedStorage.Shared.Config.PetRenderConfig)
+local ProjectileGeometry = require(ReplicatedStorage.Shared.Utils.ProjectileGeometry)
 
 local PlasmaBall = {}
 
@@ -358,7 +359,8 @@ local function spherecastSkippingCommonFood(
 	radius: number,
 	displacement: Vector3,
 	raycastParams: RaycastParams,
-	foodService: any
+	foodService: any,
+	ignoredModel: Model?
 ): RaycastResult?
 	local originalFilter = raycastParams.FilterDescendantsInstances
 	local filteredInstances = table.clone(originalFilter)
@@ -376,14 +378,20 @@ local function spherecastSkippingCommonFood(
 		if foodService and typeof(foodService.GetCommonFoodModelFromInstance) == "function" then
 			commonFoodModel = foodService:GetCommonFoodModelFromInstance(result.Instance)
 		end
-		if not commonFoodModel then
+		local isIgnoredModelHit = ignoredModel ~= nil and isTargetHit(result.Instance, ignoredModel)
+		if not commonFoodModel and not isIgnoredModelHit then
 			raycastParams.FilterDescendantsInstances = originalFilter
 			return result
 		end
 
-		-- Common Food is transparent to this projectile. Excluding the whole Model
-		-- lets the same swept cast find HP Food, Players, or map obstructions behind it.
-		table.insert(filteredInstances, commonFoodModel)
+		-- Common Food is transparent to this projectile. For a Player target,
+		-- its body is also excluded from this sweep: damage is resolved separately
+		-- at the configured distance from the target Hitbox center.
+		if commonFoodModel then
+			table.insert(filteredInstances, commonFoodModel)
+		elseif ignoredModel then
+			table.insert(filteredInstances, ignoredModel)
+		end
 	end
 
 	-- Bound pass-through work for one Heartbeat. Any further hit is still a
@@ -457,6 +465,13 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 
 	local offset = targetHitbox.Position - projectileState.position
 	local distance = offset.Magnitude
+	local playerImpactCenterRadius = if projectileState.target.kind == "Player"
+		then math.max(0, tonumber(params.playerImpactCenterRadius) or 4)
+		else nil
+	if playerImpactCenterRadius and distance <= playerImpactCenterRadius then
+		applyProjectileImpactToInstance(context, targetHitbox, params)
+		return false
+	end
 	if distance < 0.001 then
 		applyProjectileImpactToInstance(context, targetHitbox, params)
 		return false
@@ -482,30 +497,56 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 	if travelDistance <= 0 then return true end
 	local displacement = direction * travelDistance
 	local radius = math.max(0.1, tonumber(params.projectileRadius) or 1.5)
+	local nextPosition = projectileState.position + displacement
+
+	-- For Player targets, compute the exact first point where the projectile
+	-- center enters the configured radius around the target Hitbox center.
+	-- Stop the world sweep at that point so earlier HP Food/map obstructions
+	-- still take precedence, while the Player's broad body bounds cannot hit early.
+	local playerImpactPosition = if playerImpactCenterRadius
+		then ProjectileGeometry.GetFirstSegmentPointWithinRadius(
+			projectileState.position,
+			nextPosition,
+			targetHitbox.Position,
+			playerImpactCenterRadius
+		)
+		else nil
+	local castDisplacement = if playerImpactPosition
+		then playerImpactPosition - projectileState.position
+		else displacement
 	local result = spherecastSkippingCommonFood(
 		projectileState.position,
 		radius,
-		displacement,
+		castDisplacement,
 		projectileState.raycastParams,
-		context.FoodService
+		context.FoodService,
+		if playerImpactCenterRadius then targetModel else nil
 	)
 	if result then
 		applyProjectileImpactToInstance(context, result.Instance, params)
-		-- The projectile stops on its first non-Common collision. Only a valid
-		-- HP Food or enemy Launcher pawn receives damage.
+		-- The projectile stops on its first non-Common collision. HP Food or
+		-- world obstructions before the Player impact radius retain precedence.
 		return false
 	end
 
-	local nextPosition = projectileState.position + displacement
+	if playerImpactPosition then
+		projectileState.position = playerImpactPosition
+		model:PivotTo(CFrame.lookAt(playerImpactPosition, playerImpactPosition + direction))
+		applyProjectileImpactToInstance(context, targetHitbox, params)
+		return false
+	end
+
 	projectileState.position = nextPosition
 	model:PivotTo(CFrame.lookAt(nextPosition, nextPosition + direction))
 
-	-- Covers a tiny final-step gap when intended target bounds overlap the
-	-- projectile even though the swept cast did not report its Hitbox.
-	local targetRadius = targetHitbox.Size.Magnitude * 0.5
-	if (targetHitbox.Position - nextPosition).Magnitude <= targetRadius + radius then
-		applyProjectileImpactToInstance(context, targetHitbox, params)
-		return false
+	-- Food targets retain their physical Hitbox collision behavior. Player
+	-- targets never use their broad Hitbox bounds as an early-impact shortcut.
+	if projectileState.target.kind == "Food" then
+		local targetRadius = targetHitbox.Size.Magnitude * 0.5
+		if (targetHitbox.Position - nextPosition).Magnitude <= targetRadius + radius then
+			applyProjectileImpactToInstance(context, targetHitbox, params)
+			return false
+		end
 	end
 	return true
 end
