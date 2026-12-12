@@ -55,6 +55,7 @@ DataModel
 │  │  │  ├─ PathResolver.lua
 │  │  │  ├─ PetDisplayFormatter.lua
 │  │  │  ├─ PetProgression.lua
+│  │  │  ├─ PetFollowLayout.lua
 │  │  │  ├─ PlayerModeState.lua
 │  │  │  ├─ RewardRoller.lua
 │  │  │  ├─ SoundManager.lua
