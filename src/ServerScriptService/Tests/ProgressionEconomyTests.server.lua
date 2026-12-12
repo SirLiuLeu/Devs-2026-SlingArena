@@ -501,7 +501,7 @@ runTest("ProjectileGeometry_Uses_First_Segment_Entry_Into_Target_Radius", functi
 	local finish = Vector3.new(10, 0, 0)
 	local center = Vector3.new(10, 0, 0)
 	local entry = ProjectileGeometry.GetFirstSegmentPointWithinRadius(start, finish, center, 4)
-	assertEqual(entry ~= nil, true, "Segment crossing the target radius returns an impact point")
+	if not entry then error("Segment crossing the target radius did not return an impact point") end
 	assertNear((entry - Vector3.new(6, 0, 0)).Magnitude, 0, "First entry is exactly four studs from target center")
 
 	local miss = ProjectileGeometry.GetFirstSegmentPointWithinRadius(
@@ -518,6 +518,7 @@ runTest("ProjectileGeometry_Uses_First_Segment_Entry_Into_Target_Radius", functi
 		center,
 		4
 	)
+	if not alreadyInside then error("Segment starting inside the target radius did not return its start point") end
 	assertNear((alreadyInside - Vector3.new(8, 0, 0)).Magnitude, 0, "Segment starting inside the target radius impacts immediately")
 end)
 
