@@ -32,6 +32,7 @@ local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationC
 local PetRenderConfig = require(ReplicatedStorage.Shared.Config.PetRenderConfig)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local PetFollowLayout = require(ReplicatedStorage.Shared.Utils.PetFollowLayout)
+local ProjectileGeometry = require(ReplicatedStorage.Shared.Utils.ProjectileGeometry)
 local FoodConfig = require(script.Parent.Parent.Config.FoodConfig)
 local TrapConfig = require(ReplicatedStorage.Shared.Config.TrapConfig)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.QuestConfig)
@@ -495,6 +496,31 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Depleted AbsorbShield publishes an inactive visual state")
 end)
 
+runTest("ProjectileGeometry_Uses_First_Segment_Entry_Into_Target_Radius", function()
+	local start = Vector3.new(0, 0, 0)
+	local finish = Vector3.new(10, 0, 0)
+	local center = Vector3.new(10, 0, 0)
+	local entry = ProjectileGeometry.GetFirstSegmentPointWithinRadius(start, finish, center, 4)
+	assertEqual(entry ~= nil, true, "Segment crossing the target radius returns an impact point")
+	assertNear((entry - Vector3.new(6, 0, 0)).Magnitude, 0, "First entry is exactly four studs from target center")
+
+	local miss = ProjectileGeometry.GetFirstSegmentPointWithinRadius(
+		start,
+		finish,
+		Vector3.new(5, 5, 0),
+		4
+	)
+	assertEqual(miss, nil, "Near miss outside the target radius does not count as an impact")
+
+	local alreadyInside = ProjectileGeometry.GetFirstSegmentPointWithinRadius(
+		Vector3.new(8, 0, 0),
+		finish,
+		center,
+		4
+	)
+	assertNear((alreadyInside - Vector3.new(8, 0, 0)).Magnitude, 0, "Segment starting inside the target radius impacts immediately")
+end)
+
 runTest("Phoenix_Shared_Follow_Layout_Aligns_Client_And_Server_Spawn", function()
 	local followOrigin = CFrame.lookAt(
 		Vector3.new(12, 30, -8),
@@ -814,16 +840,22 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertNear(plasma1.homingTurnRate, 12, "Phoenix configured homing turn response")
 	assertNear(plasma1.projectileDamage, 3000, "Phoenix direct projectile damage")
 	assertNear(plasma1.targetRange, 20, "Phoenix target range is limited to 20 studs")
+	assertNear(plasma1.playerImpactCenterRadius, 4, "Phoenix only damages a Player within four studs of the target Hitbox center")
 	assertNear(plasma1.foodRecentHitWindow, 5, "Phoenix HP Food recent-owner-hit window")
 	assertNear(plasma1.projectileLifetime, 5, "Phoenix homing projectile expires after five seconds")
 	assertNear(PetRenderConfig.FollowDistance, 6, "Phoenix shared follow distance")
 	assertNear(PetRenderConfig.FollowHeight, 1, "Phoenix shared follow height")
 	assertNear(PetRenderConfig.SlotSpacing, 3, "Phoenix shared two-slot spacing")
 	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 5).targetRange, 20, "Phoenix Level 5 target range")
+	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 5).playerImpactCenterRadius, 4, "Phoenix Level 5 Player impact center radius")
 	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 10).targetRange, 20, "Phoenix Level 10 target range")
+	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 10).playerImpactCenterRadius, 4, "Phoenix Level 10 Player impact center radius")
 	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 15).targetRange, 20, "Phoenix Level 15 target range")
+	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 15).playerImpactCenterRadius, 4, "Phoenix Level 15 Player impact center radius")
 	assertNear(plasma20.targetRange, 20, "Phoenix Level 20 target range")
+	assertNear(plasma20.playerImpactCenterRadius, 4, "Phoenix Level 20 Player impact center radius")
 	assertNear(plasma50.targetRange, 20, "Phoenix Level 50 target range")
+	assertNear(plasma50.playerImpactCenterRadius, 4, "Phoenix Level 50 Player impact center radius")
 	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 5).projectileSpeed, 15, "Phoenix Level 5 homing speed")
 	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 10).projectileSpeed, 15, "Phoenix Level 10 homing speed")
 	assertNear(PetAbilityProgressionConfig.GetParams("PlasmaBall", 15).projectileSpeed, 15, "Phoenix Level 15 homing speed")
