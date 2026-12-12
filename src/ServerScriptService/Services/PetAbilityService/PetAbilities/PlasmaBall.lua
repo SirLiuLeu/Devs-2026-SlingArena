@@ -398,6 +398,13 @@ local function spherecastSkippingCommonFood(
 	-- stopping collision instead of allowing unbounded model filtering.
 	raycastParams.FilterDescendantsInstances = filteredInstances
 	result = Workspace:Spherecast(origin, radius, displacement, raycastParams)
+	-- The bounded fallback may reach the targeted Player after many Common Food
+	-- pass-throughs. Never let that broad-body result bypass the center-radius rule.
+	if result and ignoredModel and isTargetHit(result.Instance, ignoredModel) then
+		table.insert(filteredInstances, ignoredModel)
+		raycastParams.FilterDescendantsInstances = filteredInstances
+		result = Workspace:Spherecast(origin, radius, displacement, raycastParams)
+	end
 	raycastParams.FilterDescendantsInstances = originalFilter
 	return result
 end
