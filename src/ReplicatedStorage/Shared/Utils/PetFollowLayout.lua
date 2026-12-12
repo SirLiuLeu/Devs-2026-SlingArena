@@ -2,6 +2,7 @@
 
 -- Shared deterministic follow transform for the Phoenix visual and its server
 -- projectile origin. Keep this free of render-time bob/sway so both sides agree.
+-- The caller may rotate the returned CFrame toward a target, but must not change its position.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PetRenderConfig = require(ReplicatedStorage.Shared.Config.PetRenderConfig)
 
