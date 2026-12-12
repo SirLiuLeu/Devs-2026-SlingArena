@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
 local PetFollowLayout = require(ReplicatedStorage.Shared.Utils.PetFollowLayout)
+local PetRenderConfig = require(ReplicatedStorage.Shared.Config.PetRenderConfig)
 
 local PlasmaBall = {}
 
@@ -258,10 +259,14 @@ local function getSpawnFrame(context): (CFrame?, Model?)
 		then movementAttachment.WorldCFrame
 		else root.CFrame
 
-	-- This is the exact same shared transform used by ClientPetController.
-	-- Do not rotate the offset toward the target or apply a separate muzzle offset:
-	-- the projectile Model must begin at the visible Phoenix pivot in its follow slot.
-	local spawnFrame = PetFollowLayout.GetFollowCFrame(followOrigin, context.slot, 0)
+	-- ClientPetController snaps Phoenix to this shared slot plus CastLiftHeight
+	-- as the Cast begins. Spawn PlasmaBall at that same apex position so the shot
+	-- visibly leaves from above; target-facing rotation does not alter this position.
+	local spawnFrame = PetFollowLayout.GetFollowCFrame(
+		followOrigin,
+		context.slot,
+		PetRenderConfig.CastLiftHeight
+	)
 	return spawnFrame, pawn
 end
 
