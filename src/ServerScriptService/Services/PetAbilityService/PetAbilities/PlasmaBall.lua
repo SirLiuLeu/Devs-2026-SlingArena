@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local PetVisualSignal = require(ReplicatedStorage.Shared.Utils.PetVisualSignal)
+local PetFollowLayout = require(ReplicatedStorage.Shared.Utils.PetFollowLayout)
 
 local PlasmaBall = {}
 
@@ -241,7 +242,7 @@ local function getProjectileTemplate(): Model?
 	return template
 end
 
-local function getSpawnFrame(context, targetPosition: Vector3, params: { [string]: any }): (CFrame?, Model?)
+local function getSpawnFrame(context): (CFrame?, Model?)
 	local playerService = context.PlayerService
 	if not playerService or typeof(playerService.GetRoot) ~= "function" then
 		return nil, nil
@@ -251,35 +252,17 @@ local function getSpawnFrame(context, targetPosition: Vector3, params: { [string
 	if not (root and root:IsA("BasePart") and pawn and pawn.Parent) then
 		return nil, nil
 	end
+
 	local movementAttachment = root:FindFirstChild("LauncherMovementAttachment")
-	local frame = if movementAttachment and movementAttachment:IsA("Attachment")
+	local followOrigin = if movementAttachment and movementAttachment:IsA("Attachment")
 		then movementAttachment.WorldCFrame
 		else root.CFrame
-	local targetDirection = Vector3.new(
-		targetPosition.X - frame.Position.X,
-		0,
-		targetPosition.Z - frame.Position.Z
-	)
-	if targetDirection.Magnitude < 0.001 then
-		targetDirection = Vector3.new(frame.LookVector.X, 0, frame.LookVector.Z)
-	end
-	if targetDirection.Magnitude < 0.001 then
-		targetDirection = Vector3.zAxis
-	end
-	local heading = CFrame.lookAt(frame.Position, frame.Position + targetDirection.Unit)
-	-- Match ClientPetController's lateral slot spacing / follow distance. The
-	-- muzzle offset moves the origin slightly forward from the local Pet center.
-	local slot = math.clamp(math.floor(tonumber(context.slot) or 1), 1, 2)
-	local slotSpacing = math.max(0, tonumber(params.spawnSlotSpacing) or 3)
-	local sideOffset = (slot - 1.5) * slotSpacing
-	local followDistance = math.max(0, tonumber(params.spawnFollowDistance) or 6)
-	local muzzleForwardOffset = math.max(0, tonumber(params.spawnMuzzleForwardOffset) or 1)
-	local height = tonumber(params.spawnHeight) or 1
-	local origin = heading.Position
-		+ heading.RightVector * sideOffset
-		+ heading.UpVector * height
-		- heading.LookVector * math.max(0, followDistance - muzzleForwardOffset)
-	return CFrame.new(origin), pawn
+
+	-- This is the exact same shared transform used by ClientPetController.
+	-- Do not rotate the offset toward the target or apply a separate muzzle offset:
+	-- the projectile Model must begin at the visible Phoenix pivot in its follow slot.
+	local spawnFrame = PetFollowLayout.GetFollowCFrame(followOrigin, context.slot, 0)
+	return spawnFrame, pawn
 end
 
 local function destroyProjectile(projectileState: ProjectileState)
@@ -456,7 +439,7 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 		return false
 	end
 	local deltaTime = math.max(0, dt)
-	local lifetime = math.max(0.1, tonumber(params.projectileLifetime) or 2)
+	local lifetime = math.max(0.1, tonumber(params.projectileLifetime) or 5)
 	projectileState.age += deltaTime
 	if projectileState.age >= lifetime then
 		return false
@@ -489,7 +472,7 @@ local function updateProjectile(context, projectileState: ProjectileState, dt: n
 		else desiredDirection
 	projectileState.direction = direction
 
-	local speed = math.max(1, tonumber(params.projectileSpeed) or 100)
+	local speed = math.max(1, tonumber(params.projectileSpeed) or 15)
 	local travelDistance = math.min(speed * deltaTime, distance)
 	if travelDistance <= 0 then return true end
 	local displacement = direction * travelDistance
@@ -574,7 +557,7 @@ function PlasmaBall.OnTick(context, dt: number)
 		return
 	end
 
-	local spawnFrame, ownerPawn = getSpawnFrame(context, targetPosition, params)
+	local spawnFrame, ownerPawn = getSpawnFrame(context)
 	if not (spawnFrame and ownerPawn) then
 		runtime.nextAttackAt = now + 0.5
 		return
