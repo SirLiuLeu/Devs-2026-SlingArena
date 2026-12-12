@@ -722,8 +722,10 @@ function ClientPetController:_render(deltaTime: number)
 				followOrigin = movementAttachment.WorldCFrame
 			end
 			local isPhoenix = rendered.abilityId == "PlasmaBall"
-			local isCasting = isPhoenix and rendered.activeAction == "Cast"
-			local castTarget = if isCasting then PetVisualSignal.GetCastTargetPosition(owner) else nil
+			local castTarget = if isPhoenix and rendered.activeAction == "Cast"
+				then PetVisualSignal.GetCastTargetPosition(owner)
+				else nil
+			local isCasting = castTarget ~= nil
 			local target: CFrame
 
 			if isPhoenix then
@@ -760,11 +762,7 @@ function ClientPetController:_render(deltaTime: number)
 			end
 
 			local current = rendered.model:GetPivot()
-			if isPhoenix and not isCasting then
-				-- Keep the steady Phoenix pivot exactly on the shared server/client
-				-- transform; only the Cast lift is interpolated for a smooth rise.
-				rendered.model:PivotTo(target)
-			elseif (current.Position - target.Position).Magnitude >= SNAP_DISTANCE then
+			if (current.Position - target.Position).Magnitude >= SNAP_DISTANCE then
 				rendered.model:PivotTo(target)
 			else
 				rendered.model:PivotTo(current:Lerp(target, alpha))
