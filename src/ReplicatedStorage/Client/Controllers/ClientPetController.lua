@@ -762,7 +762,21 @@ function ClientPetController:_render(deltaTime: number)
 			end
 
 			local current = rendered.model:GetPivot()
-			if (current.Position - target.Position).Magnitude >= SNAP_DISTANCE then
+			if isPhoenix then
+				local delta = current.Position - target.Position
+				local horizontalDelta = Vector3.new(delta.X, 0, delta.Z).Magnitude
+				local recoveringFromCast = not isCasting
+					and delta.Y > 0.05
+					and horizontalDelta <= 0.5
+					and delta.Magnitude <= PetRenderConfig.CastLiftHeight + 0.5
+				if recoveringFromCast then
+					rendered.model:PivotTo(current:Lerp(target, alpha))
+				else
+					-- Snap the normal Phoenix follow pivot to the server-derived slot.
+					-- Smooth interpolation is reserved for the intentional Cast lift/drop.
+					rendered.model:PivotTo(target)
+				end
+			elseif (current.Position - target.Position).Magnitude >= SNAP_DISTANCE then
 				rendered.model:PivotTo(target)
 			else
 				rendered.model:PivotTo(current:Lerp(target, alpha))
