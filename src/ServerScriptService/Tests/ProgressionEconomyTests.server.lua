@@ -502,15 +502,22 @@ runTest("Phoenix_Shared_Follow_Layout_Aligns_Client_And_Server_Spawn", function(
 	)
 	local slotOne = PetFollowLayout.GetFollowCFrame(followOrigin, 1, 0)
 	local slotTwo = PetFollowLayout.GetFollowCFrame(followOrigin, 2, 0)
+	local castSlotOne = PetFollowLayout.GetFollowCFrame(followOrigin, 1, PetRenderConfig.CastLiftHeight)
+	local castSlotTwo = PetFollowLayout.GetFollowCFrame(followOrigin, 2, PetRenderConfig.CastLiftHeight)
 	local expectedHeading = CFrame.lookAt(followOrigin.Position, followOrigin.Position + Vector3.zAxis * -1)
 	local expectedSlotOne = expectedHeading * CFrame.new(-PetRenderConfig.SlotSpacing / 2, PetRenderConfig.FollowHeight, PetRenderConfig.FollowDistance)
 	local expectedSlotTwo = expectedHeading * CFrame.new(PetRenderConfig.SlotSpacing / 2, PetRenderConfig.FollowHeight, PetRenderConfig.FollowDistance)
 	assertNear((slotOne.Position - expectedSlotOne.Position).Magnitude, 0, "Phoenix slot 1 follows the same owner-oriented offset")
 	assertNear((slotTwo.Position - expectedSlotTwo.Position).Magnitude, 0, "Phoenix slot 2 follows the same owner-oriented offset")
 
-	local targetFacing = CFrame.lookAt(slotOne.Position, slotOne.Position + Vector3.xAxis)
-	assertNear((targetFacing.Position - slotOne.Position).Magnitude, 0, "Turning Phoenix toward a target does not move its slot position")
-	assertNear((slotOne.Position - slotTwo.Position).Magnitude, PetRenderConfig.SlotSpacing, "Two Phoenix slot positions remain consistently spaced")
+	local castDelta = castSlotOne.Position - slotOne.Position
+	assertNear(Vector3.new(castDelta.X, 0, castDelta.Z).Magnitude, 0, "Phoenix Cast lift keeps the same horizontal slot position")
+	assertNear(castDelta.Y, PetRenderConfig.CastLiftHeight, "Phoenix projectile Cast origin is five studs above the idle follow pivot")
+	assertNear(castSlotTwo.Position.Y - slotTwo.Position.Y, PetRenderConfig.CastLiftHeight, "Second Phoenix slot uses the same Cast apex height")
+
+	local targetFacing = CFrame.lookAt(castSlotOne.Position, castSlotOne.Position + Vector3.xAxis)
+	assertNear((targetFacing.Position - castSlotOne.Position).Magnitude, 0, "Turning Phoenix toward a target does not move its elevated slot position")
+	assertNear((castSlotOne.Position - castSlotTwo.Position).Magnitude, PetRenderConfig.SlotSpacing, "Two Phoenix Cast positions remain consistently spaced")
 end)
 
 runTest("DamagePipeline_PetDamage_DoesNotReflect_To_Owner", function()
