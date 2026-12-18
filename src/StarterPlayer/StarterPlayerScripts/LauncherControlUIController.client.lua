@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local PlayerModeState = require(ReplicatedStorage.Shared.Utils.PlayerModeState)
@@ -351,12 +352,7 @@ local function updateChargeBar(percent: number)
 end
 
 local function formatCooldownText(remainingTime: number): (string, number)
-	if remainingTime > 1 then
-		local rounded = math.max(1, math.round(remainingTime))
-		return tostring(rounded), rounded
-	end
-
-	local rounded = math.max(0.1, math.round(remainingTime * 10) / 10)
+	local rounded = math.max(0.1, math.round(math.max(0, remainingTime) * 10) / 10)
 	local bucket = math.round(rounded * 10)
 	return string.format("%.1f", rounded), bucket
 end
@@ -520,7 +516,7 @@ local function stopUiLoopIfIdle()
 	if isHolding then
 		return
 	end
-	if cooldownService:IsActive() then
+	if cooldownService:IsActive(Workspace:GetServerTimeNow()) then
 		return
 	end
 	if uiUpdateConnection then
@@ -548,7 +544,7 @@ local function stepUi()
 
 	local cooldownRatio = 0
 	local remainingTime = 0
-	local now = os.clock()
+	local now = Workspace:GetServerTimeNow()
 	if cooldownService:IsActive(now) then
 		cooldownRatio = cooldownService:GetRatio(now)
 		remainingTime = cooldownService:GetRemainingTime(now)
@@ -568,7 +564,7 @@ local function ensureUiLoopRunning()
 end
 
 local function beginCooldown(duration: number, endTime: number?)
-	local cooldownState = cooldownService:Begin(duration, endTime)
+	local cooldownState = cooldownService:Begin(duration, endTime, Workspace:GetServerTimeNow())
 	cooldownStartTime = cooldownState.cooldownStartTime
 	cooldownEndTime = cooldownState.cooldownEndTime
 	cooldownDuration = cooldownState.cooldownDuration
@@ -616,7 +612,7 @@ end
 
 local function syncCooldownFromServerState(state: { [string]: any })
 	local serverCooldownEnd = state.CooldownEndTime
-	if typeof(serverCooldownEnd) ~= "number" or serverCooldownEnd <= os.clock() then
+	if typeof(serverCooldownEnd) ~= "number" or serverCooldownEnd <= Workspace:GetServerTimeNow() then
 		if not isHolding then
 			clearCooldown()
 		end
@@ -626,7 +622,7 @@ local function syncCooldownFromServerState(state: { [string]: any })
 	local releaseDuration = state.LastReleaseDuration
 	local resolvedDuration = if typeof(releaseDuration) == "number" and releaseDuration > 0 then releaseDuration else DEFAULT_COOLDOWN_DURATION
 	local episode = string.format("%.3f:%.3f", serverCooldownEnd, resolvedDuration)
-	if episode ~= lastSyncedCooldownEpisode or not cooldownService:IsActive() then
+	if episode ~= lastSyncedCooldownEpisode or not cooldownService:IsActive(Workspace:GetServerTimeNow()) then
 		lastSyncedCooldownEpisode = episode
 		beginCooldown(resolvedDuration, serverCooldownEnd)
 	end
@@ -639,7 +635,7 @@ local function startHold(input: InputObject)
 	if isHolding then
 		return
 	end
-	if cooldownService:IsActive() then
+	if cooldownService:IsActive(Workspace:GetServerTimeNow()) then
 		return
 	end
 	if lastKnownServerState and lastKnownServerState.MovementState == GameStates.PlayerState.Knockback then
@@ -837,7 +833,7 @@ if stateUpdateRemote then
 			awaitingReleaseAck = false
 		end
 
-		if typeof(state.CooldownEndTime) == "number" and state.CooldownEndTime > os.clock() then
+		if typeof(state.CooldownEndTime) == "number" and state.CooldownEndTime > Workspace:GetServerTimeNow() then
 			awaitingReleaseAck = false
 			syncCooldownFromServerState(state)
 		elseif awaitingReleaseAck == false and state.IsCharging ~= true then
@@ -866,7 +862,7 @@ local function handlePotentialLauncherUi(child: Instance)
 	bindJoystickInput()
 	if lastKnownServerState and lastKnownServerState.IsAlive == false then
 		resetVisualState()
-	elseif lastKnownServerState and typeof(lastKnownServerState.CooldownEndTime) == "number" and lastKnownServerState.CooldownEndTime > os.clock() then
+	elseif lastKnownServerState and typeof(lastKnownServerState.CooldownEndTime) == "number" and lastKnownServerState.CooldownEndTime > Workspace:GetServerTimeNow() then
 		syncCooldownFromServerState(lastKnownServerState)
 	end
 	applyJoystickVisibilityFromState(lastKnownServerState)
