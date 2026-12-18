@@ -83,15 +83,15 @@ function ItemService:TryConsume(player: Player, itemId: string): (boolean, strin
 	local effect = item.effect
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local requiresRoundProgression = effect.kind == "Experience"
-		or (effect.kind == "Flag" and effect.flagName == "EXPBoosted")
+		or (effect.kind == "Flag" and (effect.flagName == "EXPBoosted" or effect.flagName == "LuckBoosted"))
 	if requiresRoundProgression then
 		if not stateService or typeof(stateService.CanGainRoundExp) ~= "function" or not stateService:CanGainRoundExp(player) then
 			self:_feedback(player, itemId, "NotInRound")
 			return false, "NotInRound"
 		end
-		-- The round-start reset clears temporary flags. Do not allow a timed EXP
-		-- boost to be consumed in Awaits just before that reset discards it.
-		if effect.kind == "Flag" and effect.flagName == "EXPBoosted" then
+		-- The round-start reset clears temporary flags. Do not allow timed EXP
+		-- or Diamond Drop boosts to be consumed in Awaits just before that reset.
+		if effect.kind == "Flag" and (effect.flagName == "EXPBoosted" or effect.flagName == "LuckBoosted") then
 			local roundService = ServiceResolver.Get(self._context, "RoundService")
 			if not roundService or typeof(roundService.IsPlayingState) ~= "function" or not roundService:IsPlayingState() then
 				self:_feedback(player, itemId, "NotInRound")
