@@ -244,14 +244,15 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 
 ## 8.1 EXP
 
-* `LevelConfig.RequiredExp(level) = 24 + 0.8 × level`.
-* `LevelConfig.MaxLevel = 100` for the current round-scoped Player Level. The curve requires 4,424 cumulative EXP to reach Level 80 and 6,336 to reach Level 100; excess EXP is cleared at the cap.
+* `LevelConfig.RequiredExp(level) = 24 + 0.8 × level + 50`, where the +50 flat requirement bonus is `BalanceConfig.LevelRequiredExpFlatBonus`.
+* `LevelConfig.MaxLevel = 100` for the current round-scoped Player Level. With the flat bonus, the curve requires 8,374 cumulative EXP to reach Level 80 and 11,286 to reach Level 100; excess EXP is cleared at the cap.
 * Player Level/EXP are not persistent profile progression. Lobby players cannot gain Round EXP; valid progression is scoped to the current RoundId and resets after results or an abandoned empty Arena. Direct Experience consumables and EXPBoosted flag consumables are rejected without being consumed outside a valid round. Online Reward is a server-authoritative Diamonds/item reward path; it does not grant Round EXP.
 * Kill EXP: a flat **`BalanceConfig.KillExp = 120`** is granted to the killer (`GrowthService`), **not** "50% of the target's lost EXP" as previously documented. ⚠️ See §13.
 * ❌ **No EXP-loss-on-death penalty is applied anywhere.** `PlayerStateService:TryApplyExpPenalty` and `DamagePipelineService:ApplyExpPenalty` exist as functions, but `HandlePlayerDeath` never calls them. The "lose 30% EXP on death" rule from the previous doc does not run in the current codebase.
 
 ## 8.2 Diamonds
 
+* The 3-Leaf Clover applies `LuckBoosted` for 300 seconds with `DiamondDropChanceBonusPercent = 30`. In `FoodService`, this multiplies the base random Diamond drop chance of HP Food by 1.3 and caps the result at 100%; it does not increase the fixed Diamond amount and does not alter fixed Player Kill/Quest/GiftBox rewards.
 * `PlayerDataService` is the sole authoritative Diamonds ledger (via `PlayerStateService:SpendDiamonds`/reads).
 * Diamond income has three active round sources: the fourfold HP Food drop chance (§7.2), per-kill Diamonds with the existing anti-repeat multiplier, and round-end participation + score + placement rewards.
 * Current round reward tuning is 300 participation Diamonds, up to 400 from round score (1 Diamond per round point), placement bonuses of 300/200/100/50, and 40 Diamonds per eligible kill (the second kill of the same victim in 60 seconds receives 20; later repeats receive 0). Runtime tests should verify whether this reaches the intended average of about 1,000 Diamonds per round before increasing these values.
