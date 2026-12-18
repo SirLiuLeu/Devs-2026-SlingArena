@@ -1,6 +1,8 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local ProjectTreeSpec = require(ReplicatedStorage.Shared.ProjectTreeSpec)
@@ -110,6 +112,17 @@ local function getRemainingSeconds(flag: any, now: number): number
 	return math.max(0, flag.ExpiresAt - now)
 end
 
+local function isActiveFlag(flag: any, now: number): boolean
+	return type(flag) == "table"
+		and type(flag.ExpiresAt) == "number"
+		and flag.ExpiresAt > now
+end
+
+local function formatMinutesSeconds(remaining: number): string
+	local totalSeconds = math.max(0, math.ceil(remaining))
+	return string.format("%02d:%02d", math.floor(totalSeconds / 60), totalSeconds % 60)
+end
+
 local function setBuffVisible(buffObject: Instance?, visible: boolean)
 	if buffObject and buffObject:IsA("GuiObject") then
 		buffObject.Visible = visible
@@ -167,6 +180,8 @@ function UIController.new(playerGui: PlayerGui, dependencies: Dependencies)
 	self._UiResolveQueued = false
 	self._UiResolveRefreshHudQueued = false
 	self._lastAppliedUiState = nil
+	self._buffTimerAccumulator = 0
+	self._warnedMissingLuckyBuffUi = false
 	self._connectedScopedUiRoots = {}
 	self.SoundEnabled = SoundManager.IsEnabled()
 	self.ConfirmationUIController = ConfirmationUIController.new(playerGui)
@@ -280,6 +295,15 @@ function UIController:_resolveUiReferences()
 	self.DamageBuffValueText = self.DamageBuffValueText or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.DamageValueText, { shouldWarn = false })
 	self.ExpBuff = self.ExpBuff or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.ExpBuff, { shouldWarn = false })
 	self.ExpBuffValueText = self.ExpBuffValueText or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.ExpValueText, { shouldWarn = false })
+	self.LuckyBuff = self.LuckyBuff or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.LuckyBuff, { shouldWarn = false })
+	self.LuckyBuffIcon = self.LuckyBuffIcon or resolveImageLabel(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.LuckyIcon, false)
+	self.LuckyBuffTimeText = self.LuckyBuffTimeText or resolveTextLabel(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.LuckyTime, false)
+	if (not self.LuckyBuff or not self.LuckyBuffIcon or not self.LuckyBuffTimeText) and not self._warnedMissingLuckyBuffUi then
+		warn("[UI_MISSING] MainHUD.Root.BuffContainer.LuckyBuff(LuckyIcon, Time) is incomplete. Create the Frame and children manually in Studio.")
+		self._warnedMissingLuckyBuffUi = true
+	elseif self.LuckyBuff and self.LuckyBuffIcon and self.LuckyBuffTimeText then
+		self._warnedMissingLuckyBuffUi = false
+	end
 	self.HPRecoveryBuff = self.HPRecoveryBuff or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.HPRecovery, { shouldWarn = false })
 	self.HPRecoveryTimeText = self.HPRecoveryTimeText or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.HPRecoveryTime, { shouldWarn = false })
 	self.HomeButton = self.HomeButton or resolveGuiButton(playerGui, ProjectTreeSpec.UI.MainHub.HomeButton, false)
@@ -367,12 +391,69 @@ function UIController:_clearRemovedUiReferences(removedRoot: Instance)
 	self:_clearReferenceIfRemoved("DamageBuffValueText", removedRoot, nil)
 	self:_clearReferenceIfRemoved("ExpBuff", removedRoot, nil)
 	self:_clearReferenceIfRemoved("ExpBuffValueText", removedRoot, nil)
+	self:_clearReferenceIfRemoved("LuckyBuff", removedRoot, nil)
+	self:_clearReferenceIfRemoved("LuckyBuffIcon", removedRoot, nil)
+	self:_clearReferenceIfRemoved("LuckyBuffTimeText", removedRoot, nil)
 	self:_clearReferenceIfRemoved("HPRecoveryBuff", removedRoot, nil)
 	self:_clearReferenceIfRemoved("HPRecoveryTimeText", removedRoot, nil)
 	self:_clearReferenceIfRemoved("DiamondValueLabel", removedRoot, nil)
 	self:_clearReferenceIfRemoved("ExpBarFill", removedRoot, nil)
 	self:_clearReferenceIfRemoved("ExpValueLabel", removedRoot, nil)
 	self:_clearReferenceIfRemoved("ExpLevelLabel", removedRoot, nil)
+end
+
+function UIController:_refreshBuffState(state: any?)
+	local currentState = state or self.LastAuthoritativeState
+	if type(currentState) ~= "table" then
+		setBuffVisible(self.DamageBuff, false)
+		setBuffVisible(self.ExpBuff, false)
+		setBuffVisible(self.LuckyBuff, false)
+		setBuffVisible(self.HPRecoveryBuff, false)
+		setBuffText(self.LuckyBuffTimeText, "00:00")
+		return
+	end
+
+	local activeFlags = currentState.ActiveFlags or {}
+	local now = Workspace:GetServerTimeNow()
+
+	local damageFlag = activeFlags.DamageBoosted
+	local damageBonusPercent = math.max(0, ((tonumber(currentState.DamageMultiplier) or 1) - 1) * 100)
+	if isActiveFlag(damageFlag, now) then
+		local damageData = getActiveFlagData(activeFlags, "DamageBoosted")
+		if damageData and type(damageData.DamageBonusPercent) == "number" then
+			damageBonusPercent += math.max(0, damageData.DamageBonusPercent)
+		end
+	end
+	local displayedDamageBonus = math.max(0, math.floor(damageBonusPercent + 0.5))
+	setBuffVisible(self.DamageBuff, displayedDamageBonus > 0)
+	setBuffText(self.DamageBuffValueText, if displayedDamageBonus > 0 then string.format("+%d%%", displayedDamageBonus) else "")
+
+	local expFlag = activeFlags.EXPBoosted
+	local expBonusPercent = math.max(0, tonumber(currentState.ExpBonus) or 0) * 100
+	if isActiveFlag(expFlag, now) then
+		local expData = getActiveFlagData(activeFlags, "EXPBoosted")
+		if expData and type(expData.ExpBonusPercent) == "number" then
+			expBonusPercent += math.max(0, expData.ExpBonusPercent)
+		end
+	end
+	local displayedExpBonus = math.max(0, math.floor(expBonusPercent + 0.5))
+	setBuffVisible(self.ExpBuff, displayedExpBonus > 0)
+	setBuffText(self.ExpBuffValueText, if displayedExpBonus > 0 then string.format("+%d%%", displayedExpBonus) else "")
+
+	local luckyFlag = activeFlags.LuckBoosted
+	local luckyRemaining = if isActiveFlag(luckyFlag, now) then getRemainingSeconds(luckyFlag, now) else 0
+	setBuffVisible(self.LuckyBuff, luckyRemaining > 0)
+	setBuffText(self.LuckyBuffTimeText, if luckyRemaining > 0 then formatMinutesSeconds(luckyRemaining) else "00:00")
+
+	local hpRecoveryFlag = activeFlags.HPRecovering
+	local hpRemaining = if isActiveFlag(hpRecoveryFlag, now) then getRemainingSeconds(hpRecoveryFlag, now) else 0
+	setBuffVisible(self.HPRecoveryBuff, hpRemaining > 0)
+	if hpRemaining > 0 then
+		local tickInterval = if type(hpRecoveryFlag.TickInterval) == "number" then hpRecoveryFlag.TickInterval else 0.5
+		setBuffText(self.HPRecoveryTimeText, formatSteppedCooldown(hpRemaining, tickInterval))
+	else
+		setBuffText(self.HPRecoveryTimeText, "0")
+	end
 end
 
 function UIController:_printPlayerStats()
@@ -755,11 +836,14 @@ function UIController:Start()
 	self:_bindResolvedUiReferences()
 	self:_connectScopedUiRoots()
 
-	setBuffVisible(self.DamageBuff, true)
-	setBuffText(self.DamageBuffValueText, "100%")
-	setBuffVisible(self.ExpBuff, true)
-	setBuffText(self.ExpBuffValueText, "100%")
+	setBuffVisible(self.DamageBuff, false)
+	setBuffText(self.DamageBuffValueText, "")
+	setBuffVisible(self.ExpBuff, false)
+	setBuffText(self.ExpBuffValueText, "")
+	setBuffVisible(self.LuckyBuff, false)
+	setBuffText(self.LuckyBuffTimeText, "00:00")
 	setBuffVisible(self.HPRecoveryBuff, false)
+	self:_refreshBuffState()
 	self:_refreshQuickHpCooldown()
 
 	if self.HudDataService then
@@ -816,32 +900,7 @@ function UIController:Start()
 		if self.HudDataService then self.HudDataService:SetFromState(state) end
 		self:_refreshQuickHpCooldown()
 
-		local activeFlags = state.ActiveFlags or {}
-		local now = os.clock()
-		local damageFlag = getActiveFlagData(activeFlags, "DamageBoosted")
-		local damageTotalPercent = 100 * math.max(0, state.DamageMultiplier or 1)
-		if damageFlag and type(damageFlag.DamageBonusPercent) == "number" then
-			damageTotalPercent += math.max(0, damageFlag.DamageBonusPercent)
-		end
-		setBuffVisible(self.DamageBuff, true)
-		setBuffText(self.DamageBuffValueText, string.format("%d%%", math.floor(damageTotalPercent + 0.5)))
-
-		local expTotalPercent = 100 + math.max(0, state.ExpBonus or 0) * 100
-		local expFlag = getActiveFlagData(activeFlags, "EXPBoosted")
-		if expFlag and type(expFlag.ExpBonusPercent) == "number" then
-			expTotalPercent += math.max(0, expFlag.ExpBonusPercent)
-		end
-		setBuffVisible(self.ExpBuff, true)
-		setBuffText(self.ExpBuffValueText, string.format("%d%%", math.floor(expTotalPercent + 0.5)))
-
-		local hpRecoveryFlag = activeFlags.HPRecovering
-		setBuffVisible(self.HPRecoveryBuff, hpRecoveryFlag ~= nil)
-		if hpRecoveryFlag then
-			local tickInterval = if type(hpRecoveryFlag) == "table" and type(hpRecoveryFlag.TickInterval) == "number" then hpRecoveryFlag.TickInterval else 0.5
-			setBuffText(self.HPRecoveryTimeText, formatSteppedCooldown(getRemainingSeconds(hpRecoveryFlag, now), tickInterval))
-		else
-			setBuffText(self.HPRecoveryTimeText, "0")
-		end
+		self:_refreshBuffState(state)
 	end)
 	if stateConnection then
 		table.insert(self.Connections, stateConnection)
@@ -893,8 +952,13 @@ function UIController:Start()
 		self:_handlePlayerGuiChildRemoved(child)
 	end))
 
-	table.insert(self.Connections, game:GetService("RunService").Heartbeat:Connect(function()
+	table.insert(self.Connections, RunService.Heartbeat:Connect(function(deltaTime)
 		self:_refreshQuickHpCooldown()
+		self._buffTimerAccumulator = (self._buffTimerAccumulator or 0) + deltaTime
+		if self._buffTimerAccumulator >= 0.1 then
+			self._buffTimerAccumulator %= 0.1
+			self:_refreshBuffState()
+		end
 	end))
 
 	local scoreboardConnection = self.ClientService:BindMatchScoreboardUpdate(function(payload)
