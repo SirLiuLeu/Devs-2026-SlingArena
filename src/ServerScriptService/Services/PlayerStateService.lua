@@ -958,16 +958,12 @@ local function cloneStateValue(value: any, seen: { [any]: any }?): any
 	return clone
 end
 
--- State snapshots sent to clients convert server-local os.clock deadlines into the
--- shared Workspace clock. Server gameplay continues to use os.clock internally.
+-- State snapshots sent to clients convert ActiveFlags expiry deadlines from server-local
+-- os.clock into the shared Workspace clock. Server gameplay continues using os.clock.
 local function buildClientStateSnapshot(state: any): any
 	local snapshot = cloneStateValue(state)
 	local serverNow = Workspace:GetServerTimeNow()
 	local localNow = os.clock()
-
-	if type(snapshot.CooldownEndTime) == "number" and snapshot.CooldownEndTime > 0 then
-		snapshot.CooldownEndTime = serverNow + math.max(0, snapshot.CooldownEndTime - localNow)
-	end
 
 	local activeFlags = snapshot.ActiveFlags
 	if type(activeFlags) == "table" then
@@ -1148,7 +1144,10 @@ end
 function PlayerStateService:SetCooldownEndTime(player: Player, cooldownEndTime: number)
 	local state = self._states[player]
 	if not state then return end
-	state.CooldownEndTime = math.max(cooldownEndTime, 0)
+	-- Keep the replicated cooldown deadline stable in the shared Workspace clock.
+	-- LauncherService continues to validate its authoritative cooldown with os.clock().
+	local remaining = math.max(0, cooldownEndTime - os.clock())
+	state.CooldownEndTime = if cooldownEndTime > 0 then Workspace:GetServerTimeNow() + remaining else 0
 	self:PublishState(player)
 end
 
