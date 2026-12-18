@@ -20,9 +20,6 @@ ClientPetController.__index = ClientPetController
 
 local RENDER_FOLDER_NAME = "ClientPetRender"
 local ROOT_PART_NAME = "RootPart"
-local FOLLOW_DISTANCE = 6
-local FOLLOW_HEIGHT = 1
-local SLOT_SPACING = 3
 local FOLLOW_LERP_SPEED = 10
 local BOB_HEIGHT = 0.35
 local BOB_SPEED = 2.5
@@ -41,6 +38,7 @@ type RenderedPet = {
 	locomotionState: string?,
 	activeAction: string?,
 	isMoving: boolean,
+	isReturning: boolean,
 	actionStoppedConnection: RBXScriptConnection?,
 }
 
@@ -543,6 +541,7 @@ function ClientPetController:_createPet(owner: Player, slot: number, instanceId:
 		locomotionState = nil,
 		activeAction = nil,
 		isMoving = false,
+		isReturning = false,
 		actionStoppedConnection = nil,
 	}
 	playPetLocomotion(rendered)
@@ -711,9 +710,7 @@ function ClientPetController:_render(deltaTime: number)
 				continue
 			end
 			setModelVisible(rendered, true)
-			rendered.isMoving = ownerIsMoving[owner] == true
-			playPetLocomotion(rendered)
-			local lateralOffset = (slot - ((PetsConfig.EquippedSlotCount + 1) / 2)) * SLOT_SPACING
+			local lateralOffset = (slot - ((PetsConfig.EquippedSlotCount + 1) / 2)) * PetRenderConfig.SlotSpacing
 			local bobOffset = math.sin(now * BOB_SPEED + slot) * BOB_HEIGHT
 			local swayOffset = math.cos(now * SWAY_SPEED + slot * 0.7) * SWAY_DISTANCE
 			local followOrigin = rootPart.CFrame
@@ -727,10 +724,11 @@ function ClientPetController:_render(deltaTime: number)
 				else nil
 			local isCasting = castTarget ~= nil
 			local target: CFrame
+			local followHeading = followOrigin
 
 			if isPhoenix then
-				-- Phoenix uses the same deterministic follow transform as the server
-				-- projectile origin. No per-client sway/bob or target-based slot rotation.
+				-- Phoenix keeps the exact server-shared slot transform so PlasmaBall
+				-- always spawns at the visible Cast apex.
 				target = PetFollowLayout.GetFollowCFrame(
 					followOrigin,
 					slot,
@@ -750,37 +748,92 @@ function ClientPetController:_render(deltaTime: number)
 				local look = followOrigin.LookVector
 				local flatLook = Vector3.new(look.X, 0, look.Z)
 				if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
-				local followHeading = CFrame.lookAt(
+				followHeading = CFrame.lookAt(
 					followOrigin.Position,
 					followOrigin.Position + flatLook.Unit
 				)
 				target = followHeading * CFrame.new(
 					lateralOffset + swayOffset,
-					FOLLOW_HEIGHT + bobOffset,
-					FOLLOW_DISTANCE
+					PetRenderConfig.FollowHeight + bobOffset,
+					PetRenderConfig.FollowDistance
 				)
 			end
 
 			local current = rendered.model:GetPivot()
 			if isPhoenix then
-				local delta = current.Position - target.Position
+				local delta = target.Position - current.Position
 				local horizontalDelta = Vector3.new(delta.X, 0, delta.Z).Magnitude
 				local recoveringFromCast = not isCasting
-					and delta.Y > 0.05
+					and delta.Y < -0.05
 					and horizontalDelta <= 0.5
 					and delta.Magnitude <= PetRenderConfig.CastLiftHeight + 0.5
 				if recoveringFromCast then
-					rendered.model:PivotTo(current:Lerp(target, alpha))
+					local travelDistance = math.min(delta.Magnitude, PetRenderConfig.FollowSpeed * deltaTime)
+					local nextPosition = if delta.Magnitude > 0.001
+						then current.Position + (delta.Unit * travelDistance)
+						else target.Position
+					local interpolated = current:Lerp(target, alpha)
+					rendered.model:PivotTo(CFrame.new(nextPosition) * interpolated.Rotation)
 				else
-					-- Snap the normal Phoenix follow pivot to the server-derived slot.
-					-- Smooth interpolation is reserved for the intentional Cast lift/drop.
+					-- The server and client share this transform. Keep the normal
+					-- Phoenix slot/cast pivot exact to avoid projectile-origin drift.
 					rendered.model:PivotTo(target)
 				end
-			elseif (current.Position - target.Position).Magnitude >= SNAP_DISTANCE then
-				rendered.model:PivotTo(target)
+				rendered.isReturning = false
 			else
-				rendered.model:PivotTo(current:Lerp(target, alpha))
+				local ownerDistance = (current.Position - followOrigin.Position).Magnitude
+				if ownerDistance > PetRenderConfig.FollowHardTeleportDistance then
+					-- A very large separation is a direct recovery to the exact slot.
+					rendered.model:PivotTo(target)
+					rendered.isReturning = false
+				elseif ownerDistance > PetRenderConfig.FollowRecoveryTeleportDistance then
+					-- For medium separation, teleport beside the owner, then fly back
+					-- to the normal follow slot instead of snapping all the way there.
+					local sideSign = if lateralOffset < 0 then -1 else 1
+					local recoveryTarget = followHeading * CFrame.new(
+						lateralOffset + (sideSign * PetRenderConfig.FollowRecoverySideOffset),
+						PetRenderConfig.FollowHeight + bobOffset,
+						0
+					)
+					rendered.model:PivotTo(recoveryTarget)
+					rendered.isReturning = true
+				else
+					local positionDelta = target.Position - current.Position
+					local distanceToTarget = positionDelta.Magnitude
+					local rotationDelta = current.Rotation:ToObjectSpace(target.Rotation)
+					local rotationAxis, rotationAngle = rotationDelta:ToAxisAngle()
+					local rotationDegrees = math.deg(math.abs(rotationAngle))
+
+					if not rendered.isReturning then
+						if distanceToTarget >= PetRenderConfig.FollowPositionStartDistance
+							or rotationDegrees >= PetRenderConfig.FollowRotationStartDegrees then
+							rendered.isReturning = true
+						end
+					elseif distanceToTarget <= PetRenderConfig.FollowPositionSettleDistance
+						and rotationDegrees <= PetRenderConfig.FollowRotationSettleDegrees then
+						rendered.isReturning = false
+					end
+
+					if rendered.isReturning then
+						local travelDistance = math.min(distanceToTarget, PetRenderConfig.FollowSpeed * deltaTime)
+						local nextPosition = if distanceToTarget > 0.001
+							then current.Position + (positionDelta.Unit * travelDistance)
+							else target.Position
+						local rotationStep = math.min(
+							math.abs(rotationAngle),
+							math.rad(PetRenderConfig.FollowRotationSpeedDegreesPerSecond) * deltaTime
+						)
+						local nextRotation = current.Rotation
+						if rotationStep > 0.0001 then
+							nextRotation = current.Rotation * CFrame.fromAxisAngle(rotationAxis, rotationStep)
+						end
+						rendered.model:PivotTo(CFrame.new(nextPosition) * nextRotation)
+					end
+				end
 			end
+
+			rendered.isMoving = ownerIsMoving[owner] == true or (not isPhoenix and rendered.isReturning)
+			playPetLocomotion(rendered)
 		end
 		if next(ownerPets) == nil then self._renderedPets[owner] = nil end
 	end
