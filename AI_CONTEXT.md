@@ -360,7 +360,7 @@
 
 ## Progression, Pet slots, Launcher regeneration and Snake Poison (2026-12-10)
 
-- Round Player Level uses `LevelConfig.RequiredExp(level) = 24 + 0.8 × level` and caps at Level 100. This tuning reaches Level 80 at 4,424 cumulative EXP and Level 100 at 6,336 cumulative EXP. Remaining EXP is discarded once Level 100 is reached. Player Level/EXP remain round-scoped and are not persisted.
+- Round Player Level uses `LevelConfig.RequiredExp(level) = 24 + 0.8 × level + 50`, where the +50 flat requirement bonus is `BalanceConfig.LevelRequiredExpFlatBonus`. It caps at Level 100 and now requires 8,374 cumulative EXP to reach Level 80 and 11,286 to reach Level 100. Remaining EXP is discarded at the cap. Player Level/EXP remain round-scoped and are not persisted.
 - Titan's Player-Level geometry factor is `1 + (PlayerLevel - 1) / 99`, from 1.0x at Level 1 to 2.0x at Level 100. It is computed on equip/upgrade and refreshed on LevelUp/round reset; the same combined Pet-level × Player-level factor still drives the visual Launcher and Hitbox through the existing `PetTitanGeometryMultiplier` attribute.
 - The Pet equip cap is two slots. All server validation, passive resolution, Player attributes, client rendering, UI capacity, and mock profiles use slots 1–2. Profile normalization retains Pets in `OwnedPets`, preserves equipped slots 1–2 and unequips the old third slot without deleting its Pet. Requests that explicitly ask for slot 3 are rejected.
 - HP Potion applies 1,000 HP every 0.5 seconds for 3 seconds (up to six ticks / 6,000 HP total), with the existing 3-second use cooldown. Healing remains clamped to MaxHP.
