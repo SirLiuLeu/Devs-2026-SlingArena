@@ -9,6 +9,7 @@ local BalanceConfig = {
 	BaseDamage = 20,
 	BaseExp = 24,
 	ExpPerLevel = 0.8,
+	LevelRequiredExpFlatBonus = 50,
 	LauncherRegenIdleDelaySeconds = 3,
 	LauncherRegenIntervalSeconds = 5,
 	LauncherRegenSpeedThreshold = 1,
