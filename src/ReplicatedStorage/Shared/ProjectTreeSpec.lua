@@ -63,6 +63,9 @@ local ProjectTreeSpec = {
 				DamageValueText = "MainHUD.Root.BuffContainer.DamageBuff.ValueText", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.BuffContainer.DamageBuff.ValueText
 				ExpBuff = "MainHUD.Root.BuffContainer.ExpBuff", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.BuffContainer.ExpBuff
 				ExpValueText = "MainHUD.Root.BuffContainer.ExpBuff.ValueText", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.BuffContainer.ExpBuff.ValueText
+				LuckyBuff = "MainHUD.Root.BuffContainer.LuckyBuff", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.BuffContainer.LuckyBuff (Frame)
+				LuckyIcon = "MainHUD.Root.BuffContainer.LuckyBuff.LuckyIcon", -- [PROJECT_TREE_SPEC] ImageLabel
+				LuckyTime = "MainHUD.Root.BuffContainer.LuckyBuff.Time", -- [PROJECT_TREE_SPEC] TextLabel
 				HPRecovery = "MainHUD.Root.BuffContainer.HPRecovery", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.BuffContainer.HPRecovery
 				HPRecoveryTime = "MainHUD.Root.BuffContainer.HPRecovery.Time", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.BuffContainer.HPRecovery.Time
 			},
