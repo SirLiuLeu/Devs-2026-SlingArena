@@ -69,14 +69,39 @@ runTest("Round_Level_Progression_Reaches_Level_80_And_Caps_At_100", function()
 	for level = 1, 79 do
 		totalTo80 += LevelConfig.RequiredExp(level)
 	end
-	assertNear(totalTo80, 4424, "Total EXP required to reach Player Level 80")
+	assertNear(totalTo80, 8374, "Total EXP required to reach Player Level 80 with the flat requirement bonus")
 	local totalTo100 = totalTo80
 	for level = 80, 99 do
 		totalTo100 += LevelConfig.RequiredExp(level)
 	end
-	assertNear(totalTo100, 6336, "Total EXP required to reach Player Level 100")
-	assertNear(LevelConfig.RequiredExp(1), 24.8, "Level 1 required EXP")
-	assertNear(LevelConfig.RequiredExp(100), 104, "Level 100 required EXP")
+	assertNear(totalTo100, 11286, "Total EXP required to reach Player Level 100 with the flat requirement bonus")
+	assertNear(BalanceConfig.LevelRequiredExpFlatBonus, 50, "Flat EXP requirement bonus")
+	assertNear(LevelConfig.RequiredExp(1), 74.8, "Level 1 required EXP")
+	assertNear(LevelConfig.RequiredExp(100), 154, "Level 100 required EXP")
+end)
+
+runTest("Lucky_Clover_Uses_Server_Side_Diamond_Drop_Bonus", function()
+	local clover = ItemConfig.GetById("luck_buff_clover")
+	if not clover then error("3-Leaf Clover item config is missing") end
+	assertEqual(clover.effect.flagName, "LuckBoosted", "Clover applies the LuckBoosted flag")
+	assertEqual(clover.effect.flagParams.Duration, 300, "Clover duration remains five minutes")
+	assertEqual(clover.effect.flagParams.DiamondDropChanceBonusPercent, 30, "Clover bonus remains +30%")
+	assertEqual(GameConfig.FlagConfig.LuckBoosted.Duration, 300, "LuckBoosted default duration")
+	assertEqual(GameConfig.FlagConfig.LuckBoosted.DiamondDropChanceBonusPercent, 30, "LuckBoosted default Diamond chance bonus")
+	assertNear(math.clamp(FoodConfig.Foods.UncommonIce.DiamondRate * 1.3, 0, 1), 0.26, "Uncommon HP Food chance with Clover")
+	assertNear(math.clamp(FoodConfig.Foods.RareAmber.DiamondRate * 1.3, 0, 1), 0.416, "Rare HP Food chance with Clover")
+	assertNear(math.clamp(FoodConfig.Foods.EpicViolet.DiamondRate * 1.3, 0, 1), 0.624, "Epic HP Food chance with Clover")
+	assertNear(math.clamp(FoodConfig.Foods.LegendaryGold.DiamondRate * 1.3, 0, 1), 0.936, "Legendary HP Food chance with Clover")
+end)
+
+runTest("Pet_Follow_Comfort_Zone_And_Recovery_Tuning", function()
+	assertNear(PetRenderConfig.FollowSpeed, 20, "Pet follow movement speed")
+	assertNear(PetRenderConfig.FollowPositionStartDistance, 6, "Pet position deviation threshold")
+	assertNear(PetRenderConfig.FollowPositionSettleDistance, 0.75, "Pet position settle threshold")
+	assertNear(PetRenderConfig.FollowRotationStartDegrees, 120, "Pet rotation deviation threshold")
+	assertNear(PetRenderConfig.FollowRotationSettleDegrees, 15, "Pet rotation settle threshold")
+	assertNear(PetRenderConfig.FollowRecoveryTeleportDistance, 50, "Pet side-recovery teleport threshold")
+	assertNear(PetRenderConfig.FollowHardTeleportDistance, 100, "Pet direct-slot teleport threshold")
 end)
 
 runTest("Launcher_Regeneration_Uses_Stationary_Percent_MaxHP_Ticks", function()
