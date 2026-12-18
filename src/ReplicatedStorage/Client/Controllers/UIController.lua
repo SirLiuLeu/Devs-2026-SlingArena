@@ -290,7 +290,7 @@ function UIController:_resolveUiReferences()
 	self.ExpBuff = self.ExpBuff or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.ExpBuff, { shouldWarn = false })
 	self.ExpBuffValueText = self.ExpBuffValueText or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.ExpValueText, { shouldWarn = false })
 	self.LuckyBuff = self.LuckyBuff or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.LuckyBuff, { shouldWarn = false })
-	self.LuckyBuffIcon = self.LuckyBuffIcon or resolveImageLabel(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.LuckyIcon, false)
+	self.LuckyBuffIcon = self.LuckyBuffIcon or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.LuckyIcon, { shouldWarn = false })
 	self.LuckyBuffTimeText = self.LuckyBuffTimeText or resolveTextLabel(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.LuckyTime, false)
 	if (not self.LuckyBuff or not self.LuckyBuffIcon or not self.LuckyBuffTimeText) and not self._warnedMissingLuckyBuffUi then
 		warn("[UI_MISSING] MainHUD.Root.BuffContainer.LuckyBuff(LuckyIcon, Time) is incomplete. Create the Frame and children manually in Studio.")
