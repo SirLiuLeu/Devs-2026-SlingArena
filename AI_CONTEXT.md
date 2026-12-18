@@ -381,7 +381,7 @@
 
 ## Runtime implementation update (2026-12-19)
 
-- Client-facing StateUpdate snapshots convert CooldownEndTime and ActiveFlags[*].ExpiresAt from server-local os.clock() deadlines into the shared Workspace:GetServerTimeNow() clock. Canonical server state and server gameplay timers remain on os.clock(). Client countdowns that consume these replicated deadlines must use Workspace:GetServerTimeNow().
+- PlayerStateService converts CooldownEndTime once when the server sets it, storing a stable Workspace:GetServerTimeNow() deadline for replication; LauncherService's authoritative cooldown validation remains on os.clock(). Client-facing StateUpdate snapshots convert ActiveFlags[*].ExpiresAt from server-local os.clock() into the shared Workspace clock. Client countdowns that consume these replicated deadlines must use Workspace:GetServerTimeNow().
 - Launcher cooldown text consistently displays one decimal place (3.0, 2.5, 0.5). The client no longer compares a server-local cooldown timestamp against the client's unrelated os.clock() origin.
 - MainHUD.Root.BuffContainer.LuckyBuff is resolved through ProjectTreeSpec.UI.MainHub.BuffContainer with LuckyIcon and Time children. LuckyBuff reads the replicated LuckBoosted flag and displays its remaining duration as mm:ss; time is updated locally from the synchronized expiry timestamp.
 - Damage/EXP buff indicators show only positive bonus percentages as +N%; the default 100% baseline is hidden. Pet-derived DamageMultiplier/ExpBonus and active consumable Flag bonuses are both included.
