@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
 local LevelConfig = require(ReplicatedStorage.Shared.Config.LevelConfig)
@@ -957,6 +958,38 @@ local function cloneStateValue(value: any, seen: { [any]: any }?): any
 	return clone
 end
 
+-- State snapshots sent to clients convert server-local os.clock deadlines into the
+-- shared Workspace clock. Server gameplay continues to use os.clock internally.
+local function buildClientStateSnapshot(state: any): any
+	local snapshot = cloneStateValue(state)
+	local serverNow = Workspace:GetServerTimeNow()
+	local localNow = os.clock()
+
+	if type(snapshot.CooldownEndTime) == "number" and snapshot.CooldownEndTime > 0 then
+		snapshot.CooldownEndTime = serverNow + math.max(0, snapshot.CooldownEndTime - localNow)
+	end
+
+	local activeFlags = snapshot.ActiveFlags
+	if type(activeFlags) == "table" then
+		for _, flag in pairs(activeFlags) do
+			if type(flag) == "table" then
+				if type(flag.ExpiresAt) == "number" then
+					flag.ExpiresAt = serverNow + math.max(0, flag.ExpiresAt - localNow)
+				end
+				if type(flag.Sources) == "table" then
+					for _, sourceFlag in pairs(flag.Sources) do
+						if type(sourceFlag) == "table" and type(sourceFlag.ExpiresAt) == "number" then
+							sourceFlag.ExpiresAt = serverNow + math.max(0, sourceFlag.ExpiresAt - localNow)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return snapshot
+end
+
 local function stateValuesEqual(left: any, right: any, seen: { [any]: { [any]: boolean } }?): boolean
 	if left == right then
 		return true
@@ -996,7 +1029,7 @@ function PlayerStateService:PublishState(player: Player)
 
 	self._lastPublishedStates[player] = cloneStateValue(state)
 	if self._stateUpdateRemote then
-		self._stateUpdateRemote:FireClient(player, state)
+		self._stateUpdateRemote:FireClient(player, buildClientStateSnapshot(state))
 	end
 	self._context.EventBus:Fire("PlayerStateUpdated", player, state)
 end
@@ -1010,7 +1043,7 @@ function PlayerStateService:SendStateSnapshot(player: Player): boolean
 	-- This is a direct response to a client initialization handshake. Do not use
 	-- PublishState here: an unchanged state must still be resent to clients that
 	-- connected after the original PlayerAdded publication.
-	self._stateUpdateRemote:FireClient(player, cloneStateValue(state))
+	self._stateUpdateRemote:FireClient(player, buildClientStateSnapshot(state))
 	return true
 end
 
