@@ -27,7 +27,7 @@ local FloatingTextConfig = {
 		Absorbed = {
 			Color = Color3.fromRGB(80, 210, 255),
 			Prefix = "-",
-			Suffix = " SHIELD",
+			Suffix = "",
 			Scale = 0.95,
 			SpawnOffset = Vector3.new(0, 1.75, 0),
 		},

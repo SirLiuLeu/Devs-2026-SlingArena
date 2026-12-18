@@ -610,18 +610,15 @@ DataModel
 │  │     ├─ ProgressPoint
 │  │     │  └─ ValueText
 │  │     ├─ BuffContainer
-│  │     │  ├─ UIGridLayout
-│  │     │  ├─ UISizeConstraint
 │  │     │  ├─ DamageBuff
-│  │     │  │  ├─ UICorner
-│  │     │  │  ├─ UISizeConstraint
 │  │     │  │  ├─ DMGIcon
 │  │     │  │  └─ ValueText
 │  │     │  ├─ ExpBuff
-│  │     │  │  ├─ UICorner
-│  │     │  │  ├─ UISizeConstraint
 │  │     │  │  ├─ ExpIcon
 │  │     │  │  └─ ValueText
+│  │     │  ├─ LuckyBuff
+│  │     │  │  ├─ LuckyIcon
+│  │     │  │  └─ Time
 │  │     │  └─ HPRecovery
 │  │     │     ├─ UISizeConstraint
 │  │     │     ├─ HPIcon
