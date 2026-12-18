@@ -137,20 +137,14 @@ end
 
 
 local function formatQuickHpCooldown(remaining: number): string
-	if remaining > 0.5 then
-		return tostring(math.max(1, math.ceil(remaining - 0.001)))
-	end
-	local tenths = math.max(1, math.floor((remaining * 10) + 0.0001))
-	return string.format("%.1f", tenths / 10)
+	local rounded = math.max(0.1, math.round(math.max(0, remaining) * 10) / 10)
+	return string.format("%.1f", rounded)
 end
 
 local function formatSteppedCooldown(remaining: number, interval: number): string
 	local safeInterval = math.max(0.1, interval)
 	local stepped = math.ceil((remaining - 0.0001) / safeInterval) * safeInterval
 	stepped = math.max(safeInterval, stepped)
-	if math.abs(stepped - math.floor(stepped + 0.5)) < 0.001 then
-		return tostring(math.floor(stepped + 0.5))
-	end
 	return string.format("%.1f", stepped)
 end
 
