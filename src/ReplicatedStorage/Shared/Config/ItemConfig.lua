@@ -83,13 +83,13 @@ ItemConfig.Items = {
 		effect = { kind = "Flag", flagName = "HPRecovering", flagParams = { Duration = 3, TickInterval = 0.5, HealPerTick = 1000 } },
 	},
 	{
-		id = "exp_buff_30", name = "30% EXP Buff", description = "Gain 30% more EXP for 5 minutes. Reuse refreshes duration.",
+		id = "exp_buff_30", name = "30% EXP Buff", description = "Gain 30% more EXP for 5 minutes. Reuse refreshes the duration.",
 		script = "Tăng 30% EXP nhận được trong 5 phút. Sử dụng lại sẽ làm mới thời gian hiệu lực.", shopPriceX1 = 50, shopPriceX10 = 450, icon = "rbxassetid://16112286685",
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 1,
 		effect = { kind = "Flag", flagName = "EXPBoosted", flagParams = { Duration = 300, ExpBonusPercent = 30 } },
 	},
 	{
-		id = "damage_buff_20", name = "20% Damage Buff", description = "Deal 20% more damage for 60 seconds. Reuse refreshes duration.",
+		id = "damage_buff_20", name = "20% Damage Buff", description = "Deal 20% more damage for 60 seconds. Reuse refreshes the duration.",
 		script = "Tăng 20% sát thương gây ra trong 60 giây. Sử dụng lại sẽ làm mới hiệu lực.", shopPriceX1 = 70, shopPriceX10 = 630, icon = "rbxassetid://0",
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 1,
 		effect = { kind = "Flag", flagName = "DamageBoosted", flagParams = { Duration = 60, DamageBonusPercent = 20 } },
@@ -108,8 +108,8 @@ ItemConfig.Items = {
 		effect = { kind = "Experience", experienceAmount = 500 },
 	},
 	{
-		id = "luck_buff_clover", name = "3-Leaf Clover", description = "Increase server-side diamond-drop chance by 30% for 5 minutes. Reuse refreshes duration.",
-		script = "Tăng 30% cơ hội rơi Diamonds trong 5 phút. Sử dụng lại sẽ làm mới thời gian hiệu lực.", shopPriceX1 = 60, shopPriceX10 = 540,
+		id = "luck_buff_clover", name = "3-Leaf Clover", description = "Increase server-side diamond-drop chance by 30% for 5 minutes. Reuse adds another 5 minutes.",
+		script = "Tăng 30% cơ hội rơi Diamonds trong 5 phút. Mỗi lần sử dụng thêm cộng 5 phút vào thời gian còn lại.", shopPriceX1 = 60, shopPriceX10 = 540,
 		icon = "rbxassetid://132864992072277",
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 1,
 		effect = { kind = "Flag", flagName = "LuckBoosted", flagParams = { Duration = 300, DiamondDropChanceBonusPercent = 30 } },
