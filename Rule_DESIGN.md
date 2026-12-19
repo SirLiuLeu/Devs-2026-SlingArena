@@ -86,7 +86,7 @@ Backed by `GameStates.PlayerMode` (`Human` | `Launcher`) and `PlayerStateService
 
 * **On joining the Arena:** the player's active mode resolves to `Launcher`, **unless** they are currently forced into `Human` (`ShouldForceHuman`). (`RoundService:JoinArena` → `PlayerStateService:ResolveArenaSpawnMode`)
 * **On death:** `PlayerStateService:RecordDeath(player, roundState)` sets `ActivePlayerMode = Human` and `ForcedHuman = true` immediately if either:
-  * the player died while in `Launcher` mode (the common case — Human-mode players cannot take damage, see below), **or**
+  * the player died while in `Launcher` mode (Human characters can now take damage and respawn repeatedly, see below), **or**
   * the current round state is `FinalPhase`.
   * The **visible pawn respawn** (the character model actually reappearing) happens on a **3-second delay** via `PlayerService:RespawnAfterDelay(player, 3, ...)`, spawned in whatever mode `ActivePlayerMode` now holds. ✅ This matches the intended "3-second delay before reverting to Human" behavior, though technically the *state flag* flips immediately at the moment of death and the delay only gates the *pawn respawn*. See §13.
 
@@ -98,7 +98,12 @@ Confirmed via `IsHuman()` gates across services:
 |---|---|
 | Standard movement | ✅ Allowed |
 | Charge / Launch | ❌ Blocked (`LauncherService.lua`) |
-| Take / deal combat damage | ❌ Blocked (`PlayerStateService:ApplyDamage`, `DamagePipelineService`) |
+| Take damage from enemy Launchers and their Pets | ✅ Allowed during combat, subject to the existing team/friendly-fire rules |
+| Take damage from Lava and Bombs | ✅ Allowed through the shared damage pipeline |
+| Safe Zone ring damage | ✅ Allowed, but Human receives only 10% of normal ring damage (90% reduction) |
+| Deal direct Launcher combat damage | ❌ Blocked; Human cannot charge or launch |
+| Human HP | Fixed at 5,000; Launcher/Pet/HP buffs do not change this value |
+| Respawn after Human death | ✅ Unlimited, using the existing 3-second respawn delay; does not add match deaths or award a PlayerKill |
 | Consume Common Food | ✅ Allowed |
 | Consume HP-based Food (Uncommon/Rare/Epic/Legendary) | ❌ Blocked — these require a valid attack (`RequiresLaunching`), which Human mode cannot perform (`FoodService.lua`, `CollisionValidation.lua`) |
 
@@ -192,8 +197,9 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 | `PoisonTrap` | 5s, stacks to 5 | Source-scoped (per source) |
 
 | `HPRecovering` | 3s | 1,000 heal/tick every 0.5s (used by HP Potion, see §7.2) |
-| `EXPBoosted` | 300s | +100% EXP |
-| `DamageBoosted` | 30s | +100% damage |
+| `EXPBoosted` | 300s | +30% EXP; can be consumed in any round state; preserved through round-start and respawn resets |
+| `DamageBoosted` | 60s | +20% damage; can be consumed in any round state; preserved through round-start and respawn resets |
+| `LuckBoosted` | +300s per use | +30% relative Diamond drop chance per stack, capped at 5 stacks; each reuse adds five minutes; preserved through round-start and respawn resets |
 | `Invisible` | Explicit duration only (no default in `FlagConfig`) | Used by Shadow Cloak and by `LauncherAbilityService`'s post-launch stealth window |
 
 * Freeze/Petrify precedence: applying `Petrify` clears an active `Stun`; applying `Stun` while `Petrify` is active is rejected.
@@ -246,13 +252,13 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 
 * `LevelConfig.RequiredExp(level) = 24 + 0.8 × level + 50`, where the +50 flat requirement bonus is `BalanceConfig.LevelRequiredExpFlatBonus`.
 * `LevelConfig.MaxLevel = 100` for the current round-scoped Player Level. With the flat bonus, the curve requires 8,374 cumulative EXP to reach Level 80 and 11,286 to reach Level 100; excess EXP is cleared at the cap.
-* Player Level/EXP are not persistent profile progression. Lobby players cannot gain Round EXP; valid progression is scoped to the current RoundId and resets after results or an abandoned empty Arena. Direct Experience consumables and EXPBoosted flag consumables are rejected without being consumed outside a valid round. Online Reward is a server-authoritative Diamonds/item reward path; it does not grant Round EXP.
+* Player Level/EXP are not persistent profile progression. Lobby players cannot gain Round EXP; valid progression is scoped to the current RoundId and resets after results or an abandoned empty Arena. Direct Experience consumables remain restricted to a valid round; timed EXP, Damage, and Luck buffs can be consumed in any round state, and the timed flags survive round-start/respawn resets. An EXP boost consumed in Lobby/Awaits does not create Round EXP until progression is valid. Online Reward is a server-authoritative Diamonds/item reward path; it does not grant Round EXP.
 * Kill EXP: a flat **`BalanceConfig.KillExp = 120`** is granted to the killer (`GrowthService`), **not** "50% of the target's lost EXP" as previously documented. ⚠️ See §13.
 * ❌ **No EXP-loss-on-death penalty is applied anywhere.** `PlayerStateService:TryApplyExpPenalty` and `DamagePipelineService:ApplyExpPenalty` exist as functions, but `HandlePlayerDeath` never calls them. The "lose 30% EXP on death" rule from the previous doc does not run in the current codebase.
 
 ## 8.2 Diamonds
 
-* The 3-Leaf Clover applies `LuckBoosted` for 300 seconds with `DiamondDropChanceBonusPercent = 30`. In `FoodService`, this multiplies the base random Diamond drop chance of HP Food by 1.3 and caps the result at 100%; it does not increase the fixed Diamond amount and does not alter fixed Player Kill/Quest/GiftBox rewards.
+* The 3-Leaf Clover applies `LuckBoosted` for 300 seconds per use. Reuse increases the active stack count by one (maximum 5) and adds another 300 seconds to the remaining duration; each stack adds +30% relative to the base random Diamond drop chance for HP Food. `FoodService` clamps the final chance at 100%; this does not increase the fixed Diamond amount or alter fixed Player Kill/Quest/GiftBox rewards.
 * `PlayerDataService` is the sole authoritative Diamonds ledger (via `PlayerStateService:SpendDiamonds`/reads).
 * Diamond income has three active round sources: the fourfold HP Food drop chance (§7.2), per-kill Diamonds with the existing anti-repeat multiplier, and round-end participation + score + placement rewards.
 * Current round reward tuning is 300 participation Diamonds, up to 400 from round score (1 Diamond per round point), placement bonuses of 300/200/100/50, and 40 Diamonds per eligible kill (the second kill of the same victim in 60 seconds receives 20; later repeats receive 0). Runtime tests should verify whether this reaches the intended average of about 1,000 Diamonds per round before increasing these values.
