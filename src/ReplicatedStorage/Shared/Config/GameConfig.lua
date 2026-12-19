@@ -19,8 +19,8 @@ local GameConfig = {
 		EXPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, PreserveOnReset = true, ExpBonusPercent = 30 },
 		DamageBoosted = { Duration = 60, Stackable = false, MaxStack = 1, PreserveOnReset = true, DamageBonusPercent = 20 },
 		HPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, MaxHPBonusPercent = 30 },
-		-- Clover reuse adds another five minutes to the remaining duration; its +30% chance does not multiply.
-		LuckBoosted = { Duration = 300, Stackable = false, MaxStack = 1, PreserveOnReset = true, StackDuration = true, DiamondDropChanceBonusPercent = 30 },
+		-- Each Clover adds +30% relative drop chance and five minutes, up to five bonus stacks.
+		LuckBoosted = { Duration = 300, Stackable = true, MaxStack = 5, PreserveOnReset = true, StackDuration = true, DiamondDropChanceBonusPercent = 30 },
 
 	},
 
