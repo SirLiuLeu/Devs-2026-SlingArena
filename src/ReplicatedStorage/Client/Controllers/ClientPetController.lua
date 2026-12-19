@@ -675,10 +675,10 @@ local function resolveFollowOrigin(rootPart: BasePart): CFrame
 	return followOrigin
 end
 
-local function getGenericFollowTransform(followOrigin: CFrame, slot: number, now: number): (CFrame, CFrame, number, number)
+local function getPetFollowTransform(followOrigin: CFrame, slot: number, now: number, abilityId: string): (CFrame, CFrame, number, number)
 	local lateralOffset = (slot - ((PetsConfig.EquippedSlotCount + 1) / 2)) * PetRenderConfig.SlotSpacing
-	local bobOffset = math.sin(now * BOB_SPEED + slot) * BOB_HEIGHT
-	local swayOffset = math.cos(now * SWAY_SPEED + slot * 0.7) * SWAY_DISTANCE
+	local bobOffset = if abilityId == "PlasmaBall" then 0 else math.sin(now * BOB_SPEED + slot) * BOB_HEIGHT
+	local swayOffset = if abilityId == "PlasmaBall" then 0 else math.cos(now * SWAY_SPEED + slot * 0.7) * SWAY_DISTANCE
 	local look = followOrigin.LookVector
 	local flatLook = Vector3.new(look.X, 0, look.Z)
 	if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
@@ -686,11 +686,13 @@ local function getGenericFollowTransform(followOrigin: CFrame, slot: number, now
 		followOrigin.Position,
 		followOrigin.Position + flatLook.Unit
 	)
-	local target = followHeading * CFrame.new(
-		lateralOffset + swayOffset,
-		PetRenderConfig.FollowHeight + bobOffset,
-		PetRenderConfig.FollowDistance
-	)
+	local target = if abilityId == "PlasmaBall"
+		then PetFollowLayout.GetFollowCFrame(followOrigin, slot, 0)
+		else followHeading * CFrame.new(
+			lateralOffset + swayOffset,
+			PetRenderConfig.FollowHeight + bobOffset,
+			PetRenderConfig.FollowDistance
+		)
 	return target, followHeading, lateralOffset, bobOffset
 end
 
@@ -742,19 +744,19 @@ function ClientPetController:_render(deltaTime: number)
 			continue
 		end
 
-		-- All generic pets owned by the same player share one follow state. The
+		-- All equipped pets share one follow state outside active casts. The
 		-- farthest/most-rotated slot starts recovery for both; recovery ends only
-		-- after every generic slot has settled inside the same comfort zone.
+		-- after every non-casting slot has settled inside the same comfort zone.
 		local followOrigin = resolveFollowOrigin(rootPart)
 		local anyPetNeedsReturn = false
 		local allPetsSettled = true
-		local hasGenericPet = false
+		local hasFollowPet = false
 		for slot, rendered in pairs(ownerPets) do
-			if rendered.model.Parent == nil or rendered.abilityId == "PlasmaBall" then
+			if rendered.model.Parent == nil or rendered.activeAction == "Cast" then
 				continue
 			end
-			hasGenericPet = true
-			local target = getGenericFollowTransform(followOrigin, slot, now)
+			hasFollowPet = true
+			local target = getPetFollowTransform(followOrigin, slot, now, rendered.abilityId)
 			local current = rendered.model:GetPivot()
 			local ownerDistance = (current.Position - followOrigin.Position).Magnitude
 			if ownerDistance > PetRenderConfig.FollowRecoveryTeleportDistance then
@@ -774,7 +776,7 @@ function ClientPetController:_render(deltaTime: number)
 			end
 		end
 		local ownerFollowReturning = self._ownerFollowStates[owner] == true
-		if not hasGenericPet then
+		if not hasFollowPet then
 			ownerFollowReturning = false
 		elseif ownerFollowReturning then
 			if allPetsSettled then ownerFollowReturning = false end
@@ -820,33 +822,37 @@ function ClientPetController:_render(deltaTime: number)
 					end
 				end
 			else
-				target, followHeading, lateralOffset, bobOffset = getGenericFollowTransform(followOriginForPet, slot, now)
+				target, followHeading, lateralOffset, bobOffset = getPetFollowTransform(followOriginForPet, slot, now, rendered.abilityId)
 			end
 
 			local current = rendered.model:GetPivot()
-			if isPhoenix then
-				local delta = target.Position - current.Position
-				local horizontalDelta = Vector3.new(delta.X, 0, delta.Z).Magnitude
-				local recoveringFromCast = not isCasting
-					and delta.Y < -0.05
+			local phoenixCastRecovery = false
+			if isPhoenix and isCasting then
+				-- During Cast the server and client share this exact transform so the
+				-- PlasmaBall projectile origin cannot drift from the visible apex.
+				rendered.model:PivotTo(target)
+				rendered.isReturning = false
+			else
+				local deltaFromCast = target.Position - current.Position
+				local horizontalDelta = Vector3.new(deltaFromCast.X, 0, deltaFromCast.Z).Magnitude
+				phoenixCastRecovery = isPhoenix
+					and deltaFromCast.Y < -0.05
 					and horizontalDelta <= 0.5
-					and delta.Magnitude <= PetRenderConfig.CastLiftHeight + 0.5
-				if recoveringFromCast then
-					local travelDistance = math.min(delta.Magnitude, PetRenderConfig.FollowSpeed * deltaTime)
-					local nextPosition = if delta.Magnitude > 0.001
-						then current.Position + (delta.Unit * travelDistance)
+					and deltaFromCast.Magnitude <= PetRenderConfig.CastLiftHeight + 0.5
+				if phoenixCastRecovery then
+					-- Return from the +5-stud Cast apex at the same configured speed.
+					local travelDistance = math.min(deltaFromCast.Magnitude, PetRenderConfig.FollowSpeed * deltaTime)
+					local nextPosition = if deltaFromCast.Magnitude > 0.001
+						then current.Position + (deltaFromCast.Unit * travelDistance)
 						else target.Position
 					local interpolated = current:Lerp(target, alpha)
 					rendered.model:PivotTo(CFrame.new(nextPosition) * interpolated.Rotation)
-				else
-					-- The server and client share this transform. Keep the normal
-					-- Phoenix slot/cast pivot exact to avoid projectile-origin drift.
-					rendered.model:PivotTo(target)
-				end
-				rendered.isReturning = false
+					rendered.isReturning = deltaFromCast.Magnitude > PetRenderConfig.FollowPositionSettleDistance
 			else
 				local ownerDistance = (current.Position - followOriginForPet.Position).Magnitude
-				if ownerDistance > PetRenderConfig.FollowHardTeleportDistance then
+				if phoenixCastRecovery then
+					-- The cast-return path above already moved Phoenix toward its slot.
+				elseif ownerDistance > PetRenderConfig.FollowHardTeleportDistance then
 					-- A very large separation is a direct recovery to the exact slot.
 					rendered.model:PivotTo(target)
 					rendered.isReturning = ownerFollowReturning
@@ -885,7 +891,7 @@ function ClientPetController:_render(deltaTime: number)
 				end
 			end
 
-			rendered.isMoving = ownerIsMoving[owner] == true or (not isPhoenix and ownerFollowReturning)
+			rendered.isMoving = ownerIsMoving[owner] == true or rendered.isReturning
 			playPetLocomotion(rendered)
 		end
 		if next(ownerPets) == nil then self._renderedPets[owner] = nil end
