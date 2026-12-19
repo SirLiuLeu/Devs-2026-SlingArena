@@ -850,9 +850,7 @@ function ClientPetController:_render(deltaTime: number)
 					rendered.isReturning = deltaFromCast.Magnitude > PetRenderConfig.FollowPositionSettleDistance
 			else
 				local ownerDistance = (current.Position - followOriginForPet.Position).Magnitude
-				if phoenixCastRecovery then
-					-- The cast-return path above already moved Phoenix toward its slot.
-				elseif ownerDistance > PetRenderConfig.FollowHardTeleportDistance then
+				if ownerDistance > PetRenderConfig.FollowHardTeleportDistance then
 					-- A very large separation is a direct recovery to the exact slot.
 					rendered.model:PivotTo(target)
 					rendered.isReturning = ownerFollowReturning
