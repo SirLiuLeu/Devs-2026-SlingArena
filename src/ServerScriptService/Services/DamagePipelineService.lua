@@ -649,7 +649,10 @@ function DamagePipelineService:ApplyDoTDamage(victim: Player, rawDamage: number,
 		return false
 	end
 	local ironBodyDamageMultiplier = self:_getIronBodyDamageMultiplier(victim)
-	local rawAmount = math.max(0, rawDamage * ironBodyDamageMultiplier)
+	local humanSafeZoneMultiplier = if isHumanVictim and options ~= nil and options.SourceType == "SafeZone"
+		then math.clamp(tonumber(BalanceConfig.HumanSafeZoneDamageMultiplier) or 0.1, 0, 1)
+		else 1
+	local rawAmount = math.max(0, rawDamage * humanSafeZoneMultiplier * ironBodyDamageMultiplier)
 	if rawAmount <= 0 then
 		damageLog("ApplyDoTDamage aborted: amount is zero")
 		return false
