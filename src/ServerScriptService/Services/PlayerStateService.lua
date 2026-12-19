@@ -795,6 +795,9 @@ function PlayerStateService:_sendPotionFeedback(player: Player, result: string, 
 	local feedbackRemote = self._context.Remotes:FindFirstChild("GameplayFeedback") :: RemoteEvent?
 	if feedbackRemote then
 		local message = payload or {}
+		if type(message.RetryAt) == "number" then
+			message.RetryAt = Workspace:GetServerTimeNow() + math.max(0, message.RetryAt - os.clock())
+		end
 		message.Result = result
 		feedbackRemote:FireClient(player, {
 			EventType = "HpPotionUseResult",
