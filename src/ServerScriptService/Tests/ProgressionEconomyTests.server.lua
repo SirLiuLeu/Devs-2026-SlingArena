@@ -27,6 +27,7 @@ local VelocityDecay = require(ReplicatedStorage.Shared.Utils.VelocityDecay)
 local CombatCollision = require(ReplicatedStorage.Shared.Utils.CombatCollision)
 local PlayerStateService = require(script.Parent.Parent.Services.PlayerStateService)
 local TitanAbility = require(script.Parent.Parent.Services.PetAbilityService.PetAbilities.Titan)
+local PetEffectUtil = require(script.Parent.Parent.Services.PetAbilityService.PetAbilities.EffectUtil)
 local PlasmaBallAbility = require(script.Parent.Parent.Services.PetAbilityService.PetAbilities.PlasmaBall)
 local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
 local PetRenderConfig = require(ReplicatedStorage.Shared.Config.PetRenderConfig)
@@ -112,6 +113,23 @@ end)
 runTest("Human_Health_And_SafeZone_Damage_Tuning", function()
 	assertEqual(BalanceConfig.HumanMaxHP, 5000, "Human Character max HP")
 	assertNear(BalanceConfig.HumanSafeZoneDamageMultiplier, 0.1, "Human takes only 10% SafeZone ring damage")
+end)
+
+runTest("Pet_Effects_Can_Target_Human_But_Human_Cannot_Attack", function()
+	local launcherAttacker = {}
+	local humanPlayer = {}
+	local context = {
+		definition = { abilityId = "Test" },
+		PlayerStateService = {
+			IsHuman = function(_self, player) return player == humanPlayer end,
+			HasFlag = function() return false end,
+		},
+		TeamService = {
+			IsFriendly = function() return false end,
+		},
+	}
+	assertEqual(PetEffectUtil.CanAffectPlayers(context, launcherAttacker, humanPlayer), true, "Launcher Pet effects can target a Human victim")
+	assertEqual(PetEffectUtil.CanAffectPlayers(context, humanPlayer, launcherAttacker), false, "Human cannot be the Pet combat attacker")
 end)
 
 runTest("Pet_Follow_Comfort_Zone_And_Recovery_Tuning", function()
