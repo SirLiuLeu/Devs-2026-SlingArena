@@ -1,5 +1,14 @@
 # SlingArena Runtime Context
 
+## Runtime implementation update — 2026-12-20
+
+- **Timed consumable buffs:** `EXPBoosted`, `DamageBoosted`, and `LuckBoosted` can be consumed in any round state. `FlagService:ResetPlayer` preserves active timed buffs through round-start and respawn resets. Immediate EXP consumables remain restricted to valid round progression.
+- **3-Leaf Clover:** Each use adds one `LuckBoosted` stack (maximum 5) and adds 300 seconds to the remaining duration. Each stack adds another 30% relative Diamond drop chance to HP Food rolls; final probability is clamped to 100%. Fixed Diamond amounts and non-HP-Food rewards are unchanged.
+- **Human:** `BalanceConfig.HumanMaxHP = 5000`. Human `PlayerState.CurrentHP/MaxHP` is synchronized with the Character `Humanoid`. Valid enemy Launcher/Pet combat, Lava, and Bomb damage can affect Human; Safe Zone ring damage is multiplied by 0.1. Human deaths respawn after the existing 3-second delay without increasing match death count or granting kill credit.
+- **HP Potion:** Inventory use is blocked client-side at full HP with the `HP full` toast. Inventory-consumed potions start the same 3-second QuickHP HUD cooldown as quick-slot use. The server-side inventory and cooldown authority remains in `ItemService`.
+- **Two equipped Pets:** Generic Pet follow-return decisions are shared per owner; the most displaced slot starts recovery for both and the shared state ends only after both generic Pets settle. Phoenix (`PlasmaBall`) retains its exact server-shared `PetFollowLayout` pivot to protect projectile spawn alignment.
+
+
 `LauncherConfig.lua` currently defines five Launcher models: `Normalduck`, `Kingduck`, `Witchduck`, `Drakeduck`, and `Shielduck`. Five is the current catalog size, not a fixed limit for future additions; runtime lookup should use `LauncherConfig.GetAllIds()`/`GetById()` rather than assume a permanent count.
 
 # Client → Server (Actions)
