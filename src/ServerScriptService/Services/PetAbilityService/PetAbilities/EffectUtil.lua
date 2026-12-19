@@ -105,7 +105,7 @@ end
 function EffectUtil.CanAffectPlayers(context, attacker: Player, victim: Player): boolean
 	local stateService = context.PlayerStateService
 	if not stateService then trace(context, "CanAffectPlayers=false: PlayerStateService missing"); return false end
-	if stateService:IsHuman(attacker) or stateService:IsHuman(victim) then trace(context, string.format("CanAffectPlayers=false: human attacker=%s victim=%s", tostring(stateService:IsHuman(attacker)), tostring(stateService:IsHuman(victim)))); return false end
+	if stateService:IsHuman(attacker) then trace(context, "CanAffectPlayers=false: Human attacker"); return false end
 	if stateService:HasFlag(attacker, "Ghost") or stateService:HasFlag(victim, "Ghost") then trace(context, string.format("CanAffectPlayers=false: ghost attacker=%s victim=%s", tostring(stateService:HasFlag(attacker, "Ghost")), tostring(stateService:HasFlag(victim, "Ghost")))); return false end
 	local teamService = context.TeamService
 	if teamService and teamService:IsFriendly(attacker, victim) then trace(context, "CanAffectPlayers=false: friendly target"); return false end
