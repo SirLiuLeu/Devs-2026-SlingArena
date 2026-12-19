@@ -704,7 +704,9 @@ function FoodService:_rewardFoodKill(entry: any)
 	local diamondRate = rule.DiamondRate
 	local luckFlag = stateService and stateService:GetFlag(player, "LuckBoosted")
 	local luckPercent = luckFlag and luckFlag.Data and tonumber(luckFlag.Data.DiamondDropChanceBonusPercent) or 0
-	diamondRate = math.clamp(diamondRate * (1 + math.max(0, luckPercent) / 100), 0, 1)
+	local luckStacks = if luckFlag then math.max(1, math.floor(tonumber(luckFlag.Stacks) or 1)) else 0
+	local stackedLuckPercent = math.max(0, luckPercent) * luckStacks
+	diamondRate = math.clamp(diamondRate * (1 + stackedLuckPercent / 100), 0, 1)
 	if diamondRate > 0 and rule.DiamondAmount > 0 and math.random() <= diamondRate then
 		reward.Diamonds = rule.DiamondAmount
 		hasReward = true
