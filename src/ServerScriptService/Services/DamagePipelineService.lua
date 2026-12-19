@@ -835,6 +835,24 @@ function DamagePipelineService:HandlePlayerDeath(player: Player)
 	if not state or not state.IsAlive then
 		return
 	end
+
+	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local mapService = ServiceResolver.Get(self._context, "MapService")
+	local mapName = state.CurrentMap or (mapService and mapService:GetActiveMap()) or "ArenaMap"
+	if playerStateService.IsHuman and playerStateService:IsHuman(player) then
+		-- Human deaths only trigger the normal character respawn. They do not
+		-- increment the match death count or award a kill to the last attacker.
+		playerStateService:SetAlive(player, false)
+		SoundManager.StopLoop("Charge_" .. tostring(player.UserId))
+		self:_sendFeedback(player, "Death", { IsHumanRespawn = true })
+		self._context.EventBus:Fire("PlayerDied", player)
+		playerStateService:ClearLastAttacker(player)
+		if playerService and typeof(playerService.RespawnAfterDelay) == "function" then
+			playerService:RespawnAfterDelay(player, 3, nil, mapName)
+		end
+		return
+	end
+
 	local roundService = ServiceResolver.Get(self._context, "RoundService")
 	local roundState = roundService and roundService:GetState() or nil
 	local convertToHuman = playerStateService:RecordDeath(player, roundState)
@@ -843,8 +861,6 @@ function DamagePipelineService:HandlePlayerDeath(player: Player)
 	self:_sendFeedback(player, "Death", {})
 	self._context.EventBus:Fire("PlayerDied", player)
 
-	local playerService = ServiceResolver.Get(self._context, "PlayerService")
-	local mapName = state.CurrentMap or ServiceResolver.Get(self._context, "MapService"):GetActiveMap() or "ArenaMap"
 	if convertToHuman then
 		playerStateService:SetActivePlayerMode(player, GameStates.PlayerMode.Human)
 	end
