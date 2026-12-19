@@ -347,6 +347,25 @@ function PlayerStateService:IsHuman(player: Player): boolean
 	return state ~= nil and state.ActivePlayerMode == GameStates.PlayerMode.Human
 end
 
+function PlayerStateService:_syncHumanCharacterHealth(player: Player, state: PlayerState)
+	if not self:IsHuman(player) then
+		return
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return
+	end
+	local maxHealth = math.max(1, tonumber(BalanceConfig.HumanMaxHP) or 5000)
+	if math.abs(humanoid.MaxHealth - maxHealth) > 0.01 then
+		humanoid.MaxHealth = maxHealth
+	end
+	local health = math.clamp(tonumber(state.CurrentHP) or maxHealth, 0, maxHealth)
+	if math.abs(humanoid.Health - health) > 0.01 then
+		humanoid.Health = health
+	end
+end
+
 function PlayerStateService:IsLauncher(player: Player): boolean
 	local state = self._states[player]
 	return state ~= nil and state.ActivePlayerMode == GameStates.PlayerMode.Launcher
@@ -399,6 +418,13 @@ function PlayerStateService:SetActivePlayerMode(player: Player, modeName: string
 	end
 	local previousMode = state.ActivePlayerMode
 	state.ActivePlayerMode = modeName
+	if modeName == GameStates.PlayerMode.Human then
+		state.MaxHP = math.max(1, tonumber(BalanceConfig.HumanMaxHP) or 5000)
+		state.BaseLauncherMaxHP = state.MaxHP
+		state.PetBonusMaxHP = 0
+		state.HPBoostBonus = 0
+		state.CurrentHP = math.clamp(tonumber(state.CurrentHP) or state.MaxHP, 0, state.MaxHP)
+	end
 	state.MovementState = if modeName == GameStates.PlayerMode.Human then GameStates.PlayerState.Human else GameStates.PlayerState.Idle
 	state.IsCharging = false
 	state.ChargeValue = 0
@@ -419,6 +445,7 @@ function PlayerStateService:SetActivePlayerMode(player: Player, modeName: string
 	if previousMode ~= modeName then
 		self:_syncPetLifecycleForMode(player, modeName)
 	end
+	self:_syncHumanCharacterHealth(player, state)
 	if publishNow ~= false then
 		self:PublishState(player)
 	end
@@ -540,15 +567,23 @@ function PlayerStateService:RecalculateDerivedStats(player: Player, refillHealth
 
 	local hpBoost = self:GetFlag(player, "HPBoosted")
 	local hpBoostPercent = hpBoost and hpBoost.Data and tonumber(hpBoost.Data.MaxHPBonusPercent) or 0
-	state.BaseLauncherMaxHP = tonumber(launcherResolved.maxHP) or 0
-	state.PetBonusMaxHP = petBonusMaxHP
-	state.MaxHP = resolved.maxHP * (1 + math.max(0, hpBoostPercent) / 100)
-	state.HPBoostBonus = state.MaxHP - resolved.maxHP
+	if self:IsHuman(player) then
+		state.BaseLauncherMaxHP = math.max(1, tonumber(BalanceConfig.HumanMaxHP) or 5000)
+		state.PetBonusMaxHP = 0
+		state.MaxHP = state.BaseLauncherMaxHP
+		state.HPBoostBonus = 0
+	else
+		state.BaseLauncherMaxHP = tonumber(launcherResolved.maxHP) or 0
+		state.PetBonusMaxHP = petBonusMaxHP
+		state.MaxHP = resolved.maxHP * (1 + math.max(0, hpBoostPercent) / 100)
+		state.HPBoostBonus = state.MaxHP - resolved.maxHP
+	end
 	if refillHealth then
 		state.CurrentHP = state.MaxHP
 	else
 		state.CurrentHP = math.clamp(state.CurrentHP, 0, state.MaxHP)
 	end
+	self:_syncHumanCharacterHealth(player, state)
 	self:PublishState(player)
 end
 
@@ -671,6 +706,7 @@ function PlayerStateService:ApplyDamage(player: Player, amount: number, allowHum
 		end
 	end
 	state.LastDamageTime = os.clock()
+	self:_syncHumanCharacterHealth(player, state)
 	self:PublishState(player)
 	applyDamageLog(`PlayerStateService:ApplyDamage return true player={playerName(player)} amount={amount} beforeHP={before} afterHP={state.CurrentHP}`)
 	return true
@@ -684,6 +720,7 @@ function PlayerStateService:Heal(player: Player, amount: number, bypassPetHealin
 	local healingMultiplier = if bypassPetHealingMultiplier == true then 1 else math.max(1, tonumber(state.HealingReceivedMultiplier) or 1)
 	state.CurrentHP = math.min(state.MaxHP, state.CurrentHP + (requestedAmount * healingMultiplier))
 	local restored = state.CurrentHP - before
+	self:_syncHumanCharacterHealth(player, state)
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
 	local hitbox = playerService and playerService:GetHitbox(player)
 	if hitbox and playerService and restored > 0 and typeof(playerService.ShowFloatingText) == "function" then
