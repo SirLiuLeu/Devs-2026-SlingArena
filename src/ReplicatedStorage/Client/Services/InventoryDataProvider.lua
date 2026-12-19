@@ -34,6 +34,8 @@ export type InventorySnapshot = {
 	selectedPetInstanceId: string?,
 	lastUseResult: string?,
 	itemCooldownEnds: { [string]: number },
+	currentHp: number,
+	maxHp: number,
 	pendingLauncherInstanceId: string?,
 }
 
@@ -146,6 +148,8 @@ function InventoryDataProvider.new()
 		selectedPetInstanceId = nil,
 		lastUseResult = nil,
 		itemCooldownEnds = {},
+		currentHp = 0,
+		maxHp = 0,
 		pendingLauncherInstanceId = nil,
 		petCapacity = 40,
 		_launcherGiveCursor = 0,
@@ -156,6 +160,9 @@ function InventoryDataProvider.new()
 				return
 			end
 			local payload = message.Payload
+			if payload.ItemId == "hp_potion" and payload.Result == "Consumed" and self._onHpPotionConsumed then
+				self._onHpPotionConsumed()
+			end
 			if payload.ItemId == "gift_box" and payload.Result == "Consumed" and type(payload.Reward) == "table" then
 				local reward = payload.Reward
 				if reward.kind == "Diamonds" then
@@ -198,6 +205,8 @@ function InventoryDataProvider:GetSnapshot(): InventorySnapshot
 		selectedLauncherId = self._state.selectedLauncherId,
 		lastUseResult = self._state.lastUseResult,
 		itemCooldownEnds = table.clone(self._state.itemCooldownEnds),
+		currentHp = self._state.currentHp,
+		maxHp = self._state.maxHp,
 		ownedPets = clonePets(self._state.ownedPets),
 		equippedPets = table.clone(self._state.equippedPets),
 		selectedPetInstanceId = self._state.selectedPetInstanceId,
@@ -212,6 +221,14 @@ end
 
 function InventoryDataProvider:BindChanged(callback: (InventorySnapshot) -> ())
 	return self._changed.Event:Connect(callback)
+end
+
+function InventoryDataProvider:SetToastController(toastController: any?)
+	self._toastController = toastController
+end
+
+function InventoryDataProvider:SetHpPotionConsumedCallback(callback: (() -> ())?)
+	self._onHpPotionConsumed = callback
 end
 
 function InventoryDataProvider:SetFromState(state)
@@ -231,6 +248,8 @@ function InventoryDataProvider:SetFromState(state)
 
 	local nextItemCooldownEnds = self._state.itemCooldownEnds
 	if type(state.ItemCooldownEnds) == "table" then nextItemCooldownEnds = table.clone(state.ItemCooldownEnds) end
+	local nextCurrentHp = if type(state.CurrentHP) == "number" then math.max(0, state.CurrentHP) else self._state.currentHp
+	local nextMaxHp = if type(state.MaxHP) == "number" then math.max(0, state.MaxHP) else self._state.maxHp
 
 	local nextLaunchers = self._state.ownedLaunchers
 	local incomingLaunchers = state.OwnedLaunchers
@@ -274,6 +293,8 @@ function InventoryDataProvider:SetFromState(state)
 	end
 
 	local changed = not deepEqual(nextItems, self._state.ownedItems)
+		or nextCurrentHp ~= self._state.currentHp
+		or nextMaxHp ~= self._state.maxHp
 		or not deepEqual(nextItemCooldownEnds, self._state.itemCooldownEnds)
 		or not deepEqual(nextLaunchers, self._state.ownedLaunchers)
 		or not deepEqual(nextPet, self._state.ownedPets)
@@ -292,6 +313,8 @@ function InventoryDataProvider:SetFromState(state)
 
 	self._state.ownedItems = nextItems
 	self._state.itemCooldownEnds = nextItemCooldownEnds
+	self._state.currentHp = nextCurrentHp
+	self._state.maxHp = nextMaxHp
 	self._state.ownedLaunchers = nextLaunchers
 	self._state.ownedPets = nextPet
 	self._state.equippedPets = nextEquippedPets
@@ -370,6 +393,14 @@ function InventoryDataProvider:UseSelectedItem(): boolean
 	end
 	if math.max(0, math.floor(self._state.ownedItems[itemId] or 0)) <= 0 then
 		self._state.lastUseResult = "NotOwned"
+		self:_emitChanged()
+		return false
+	end
+	if itemId == "hp_potion" and self._state.maxHp > 0 and self._state.currentHp >= self._state.maxHp then
+		self._state.lastUseResult = "HP full"
+		if self._toastController and typeof(self._toastController.Enqueue) == "function" then
+			self._toastController:Enqueue("HP full")
+		end
 		self:_emitChanged()
 		return false
 	end
