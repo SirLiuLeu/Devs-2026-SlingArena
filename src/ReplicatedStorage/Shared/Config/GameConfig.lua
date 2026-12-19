@@ -15,11 +15,12 @@ local GameConfig = {
 		PoisonTrap = { Duration = 5, Stackable = true, MaxStack = 5, TickInterval = 1, DamagePerTick = 150, SourceScoped = true },
 
 		HPRecovering = { Duration = 3, Stackable = false, MaxStack = 1, TickInterval = 0.5, HealPerTick = 1000 },
-		-- Temporary consumables are non-stacking: another use only refreshes the single flag.
-		EXPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, ExpBonusPercent = 30 },
-		DamageBoosted = { Duration = 60, Stackable = false, MaxStack = 1, DamageBonusPercent = 20 },
+		-- Round-independent consumable buffs survive the round-start and respawn flag resets.
+		EXPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, PreserveOnReset = true, ExpBonusPercent = 30 },
+		DamageBoosted = { Duration = 60, Stackable = false, MaxStack = 1, PreserveOnReset = true, DamageBonusPercent = 20 },
 		HPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, MaxHPBonusPercent = 30 },
-		LuckBoosted = { Duration = 300, Stackable = false, MaxStack = 1, DiamondDropChanceBonusPercent = 30 },
+		-- Clover reuse adds another five minutes to the remaining duration; its +30% chance does not multiply.
+		LuckBoosted = { Duration = 300, Stackable = false, MaxStack = 1, PreserveOnReset = true, StackDuration = true, DiamondDropChanceBonusPercent = 30 },
 
 	},
 
