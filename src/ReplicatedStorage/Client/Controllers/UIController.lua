@@ -1022,9 +1022,6 @@ function UIController:Start()
 				if payload.Result == "Consumed" then
 					self.QuickHpCooldownEndTime = os.clock() + QUICK_HP_COOLDOWN_SECONDS
 					self:_refreshQuickHpCooldown()
-				elseif payload.Result == "Cooldown" then
-					self.QuickHpCooldownEndTime = os.clock() + QUICK_HP_COOLDOWN_SECONDS
-					self:_refreshQuickHpCooldown()
 				end
 				return
 			end
