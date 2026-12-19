@@ -160,9 +160,6 @@ function InventoryDataProvider.new()
 				return
 			end
 			local payload = message.Payload
-			if payload.ItemId == "hp_potion" and payload.Result == "Consumed" and self._onHpPotionConsumed then
-				self._onHpPotionConsumed()
-			end
 			if payload.ItemId == "gift_box" and payload.Result == "Consumed" and type(payload.Reward) == "table" then
 				local reward = payload.Reward
 				if reward.kind == "Diamonds" then
@@ -225,10 +222,6 @@ end
 
 function InventoryDataProvider:SetToastController(toastController: any?)
 	self._toastController = toastController
-end
-
-function InventoryDataProvider:SetHpPotionConsumedCallback(callback: (() -> ())?)
-	self._onHpPotionConsumed = callback
 end
 
 function InventoryDataProvider:SetFromState(state)
