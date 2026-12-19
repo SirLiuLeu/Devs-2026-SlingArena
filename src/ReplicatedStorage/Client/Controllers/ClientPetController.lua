@@ -342,6 +342,7 @@ function ClientPetController.new(player: Player)
 	self._renderedShields = {} :: { [Player]: RenderedPlayerShield }
 	self._ownerNear = {} :: { [Player]: boolean }
 	self._ownerLastPositions = {} :: { [Player]: Vector3 }
+	self._ownerFollowStates = {} :: { [Player]: boolean }
 	self._ownerConnections = {} :: { [Player]: { RBXScriptConnection } }
 	self._connections = {} :: { RBXScriptConnection }
 	self._localOwnedPets = nil
@@ -486,6 +487,7 @@ function ClientPetController:_destroyOwnerModels(owner: Player)
 		for _, slot in ipairs(slots) do self:_destroyPet(owner, slot) end
 	end
 	self._renderedPets[owner] = nil
+	self._ownerFollowStates[owner] = nil
 end
 
 function ClientPetController:_createPet(owner: Player, slot: number, instanceId: string, abilityId: string): RenderedPet?
@@ -639,6 +641,7 @@ function ClientPetController:_unwatchPlayer(player: Player)
 	self:_destroyOwnerModels(player)
 	self._ownerNear[player] = nil
 	self._ownerLastPositions[player] = nil
+	self._ownerFollowStates[player] = nil
 end
 
 
@@ -661,6 +664,40 @@ function ClientPetController:_playAbilityCast(owner: Player)
 			playPetAction(rendered, "Cast")
 		end
 	end
+end
+
+local function resolveFollowOrigin(rootPart: BasePart): CFrame
+	local followOrigin = rootPart.CFrame
+	local movementAttachment = rootPart:FindFirstChild("LauncherMovementAttachment")
+	if movementAttachment and movementAttachment:IsA("Attachment") then
+		followOrigin = movementAttachment.WorldCFrame
+	end
+	return followOrigin
+end
+
+local function getGenericFollowTransform(followOrigin: CFrame, slot: number, now: number): (CFrame, CFrame, number, number)
+	local lateralOffset = (slot - ((PetsConfig.EquippedSlotCount + 1) / 2)) * PetRenderConfig.SlotSpacing
+	local bobOffset = math.sin(now * BOB_SPEED + slot) * BOB_HEIGHT
+	local swayOffset = math.cos(now * SWAY_SPEED + slot * 0.7) * SWAY_DISTANCE
+	local look = followOrigin.LookVector
+	local flatLook = Vector3.new(look.X, 0, look.Z)
+	if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
+	local followHeading = CFrame.lookAt(
+		followOrigin.Position,
+		followOrigin.Position + flatLook.Unit
+	)
+	local target = followHeading * CFrame.new(
+		lateralOffset + swayOffset,
+		PetRenderConfig.FollowHeight + bobOffset,
+		PetRenderConfig.FollowDistance
+	)
+	return target, followHeading, lateralOffset, bobOffset
+end
+
+local function getRotationDifferenceDegrees(current: CFrame, target: CFrame): (Vector3, number, number)
+	local rotationDelta = current.Rotation:ToObjectSpace(target.Rotation)
+	local rotationAxis, rotationAngle = rotationDelta:ToAxisAngle()
+	return rotationAxis, rotationAngle, math.deg(math.abs(rotationAngle))
 end
 
 function ClientPetController:_render(deltaTime: number)
@@ -699,10 +736,53 @@ function ClientPetController:_render(deltaTime: number)
 		local rootPart = self:_getRoot(owner)
 		local humanoid = owner.Character and owner.Character:FindFirstChildWhichIsA("Humanoid")
 		local isDead = humanoid ~= nil and humanoid.Health <= 0
-		if not rootPart or isDead then
+ 		if not rootPart or isDead then
 			for _, rendered in pairs(ownerPets) do setModelVisible(rendered, false) end
+			self._ownerFollowStates[owner] = nil
 			continue
 		end
+
+		-- All generic pets owned by the same player share one follow state. The
+		-- farthest/most-rotated slot starts recovery for both; recovery ends only
+		-- after every generic slot has settled inside the same comfort zone.
+		local followOrigin = resolveFollowOrigin(rootPart)
+		local anyPetNeedsReturn = false
+		local allPetsSettled = true
+		local hasGenericPet = false
+		for slot, rendered in pairs(ownerPets) do
+			if rendered.model.Parent == nil or rendered.abilityId == "PlasmaBall" then
+				continue
+			end
+			hasGenericPet = true
+			local target = getGenericFollowTransform(followOrigin, slot, now)
+			local current = rendered.model:GetPivot()
+			local ownerDistance = (current.Position - followOrigin.Position).Magnitude
+			if ownerDistance > PetRenderConfig.FollowRecoveryTeleportDistance then
+				anyPetNeedsReturn = true
+				allPetsSettled = false
+			else
+				local distanceToTarget = (target.Position - current.Position).Magnitude
+				local _, _, rotationDegrees = getRotationDifferenceDegrees(current, target)
+				if distanceToTarget >= PetRenderConfig.FollowPositionStartDistance
+					or rotationDegrees >= PetRenderConfig.FollowRotationStartDegrees then
+					anyPetNeedsReturn = true
+				end
+				if distanceToTarget > PetRenderConfig.FollowPositionSettleDistance
+					or rotationDegrees > PetRenderConfig.FollowRotationSettleDegrees then
+					allPetsSettled = false
+				end
+			end
+		end
+		local ownerFollowReturning = self._ownerFollowStates[owner] == true
+		if not hasGenericPet then
+			ownerFollowReturning = false
+		elseif ownerFollowReturning then
+			if allPetsSettled then ownerFollowReturning = false end
+		elseif anyPetNeedsReturn then
+			ownerFollowReturning = true
+		end
+		self._ownerFollowStates[owner] = ownerFollowReturning
+
 		for slot, rendered in pairs(ownerPets) do
 			if rendered.model.Parent == nil then
 				destroyPetTracks(rendered)
@@ -712,12 +792,7 @@ function ClientPetController:_render(deltaTime: number)
 			setModelVisible(rendered, true)
 			local lateralOffset = (slot - ((PetsConfig.EquippedSlotCount + 1) / 2)) * PetRenderConfig.SlotSpacing
 			local bobOffset = math.sin(now * BOB_SPEED + slot) * BOB_HEIGHT
-			local swayOffset = math.cos(now * SWAY_SPEED + slot * 0.7) * SWAY_DISTANCE
-			local followOrigin = rootPart.CFrame
-			local movementAttachment = rootPart:FindFirstChild("LauncherMovementAttachment")
-			if movementAttachment and movementAttachment:IsA("Attachment") then
-				followOrigin = movementAttachment.WorldCFrame
-			end
+			local followOriginForPet = followOrigin
 			local isPhoenix = rendered.abilityId == "PlasmaBall"
 			local castTarget = if isPhoenix and rendered.activeAction == "Cast"
 				then PetVisualSignal.GetCastTargetPosition(owner)
@@ -745,18 +820,7 @@ function ClientPetController:_render(deltaTime: number)
 					end
 				end
 			else
-				local look = followOrigin.LookVector
-				local flatLook = Vector3.new(look.X, 0, look.Z)
-				if flatLook.Magnitude < 0.001 then flatLook = Vector3.zAxis end
-				followHeading = CFrame.lookAt(
-					followOrigin.Position,
-					followOrigin.Position + flatLook.Unit
-				)
-				target = followHeading * CFrame.new(
-					lateralOffset + swayOffset,
-					PetRenderConfig.FollowHeight + bobOffset,
-					PetRenderConfig.FollowDistance
-				)
+				target, followHeading, lateralOffset, bobOffset = getGenericFollowTransform(followOriginForPet, slot, now)
 			end
 
 			local current = rendered.model:GetPivot()
@@ -781,11 +845,11 @@ function ClientPetController:_render(deltaTime: number)
 				end
 				rendered.isReturning = false
 			else
-				local ownerDistance = (current.Position - followOrigin.Position).Magnitude
+				local ownerDistance = (current.Position - followOriginForPet.Position).Magnitude
 				if ownerDistance > PetRenderConfig.FollowHardTeleportDistance then
 					-- A very large separation is a direct recovery to the exact slot.
 					rendered.model:PivotTo(target)
-					rendered.isReturning = false
+					rendered.isReturning = ownerFollowReturning
 				elseif ownerDistance > PetRenderConfig.FollowRecoveryTeleportDistance then
 					-- For medium separation, teleport beside the owner, then fly back
 					-- to the normal follow slot instead of snapping all the way there.
@@ -796,25 +860,14 @@ function ClientPetController:_render(deltaTime: number)
 						0
 					)
 					rendered.model:PivotTo(recoveryTarget)
-					rendered.isReturning = true
+					rendered.isReturning = ownerFollowReturning
 				else
 					local positionDelta = target.Position - current.Position
 					local distanceToTarget = positionDelta.Magnitude
-					local rotationDelta = current.Rotation:ToObjectSpace(target.Rotation)
-					local rotationAxis, rotationAngle = rotationDelta:ToAxisAngle()
-					local rotationDegrees = math.deg(math.abs(rotationAngle))
+					local rotationAxis, rotationAngle = getRotationDifferenceDegrees(current, target)
+					rendered.isReturning = ownerFollowReturning
 
-					if not rendered.isReturning then
-						if distanceToTarget >= PetRenderConfig.FollowPositionStartDistance
-							or rotationDegrees >= PetRenderConfig.FollowRotationStartDegrees then
-							rendered.isReturning = true
-						end
-					elseif distanceToTarget <= PetRenderConfig.FollowPositionSettleDistance
-						and rotationDegrees <= PetRenderConfig.FollowRotationSettleDegrees then
-						rendered.isReturning = false
-					end
-
-					if rendered.isReturning then
+					if ownerFollowReturning then
 						local travelDistance = math.min(distanceToTarget, PetRenderConfig.FollowSpeed * deltaTime)
 						local nextPosition = if distanceToTarget > 0.001
 							then current.Position + (positionDelta.Unit * travelDistance)
@@ -832,7 +885,7 @@ function ClientPetController:_render(deltaTime: number)
 				end
 			end
 
-			rendered.isMoving = ownerIsMoving[owner] == true or (not isPhoenix and rendered.isReturning)
+			rendered.isMoving = ownerIsMoving[owner] == true or (not isPhoenix and ownerFollowReturning)
 			playPetLocomotion(rendered)
 		end
 		if next(ownerPets) == nil then self._renderedPets[owner] = nil end
