@@ -108,8 +108,8 @@ ItemConfig.Items = {
 		effect = { kind = "Experience", experienceAmount = 500 },
 	},
 	{
-		id = "luck_buff_clover", name = "3-Leaf Clover", description = "Increase server-side diamond-drop chance by 30% for 5 minutes. Reuse adds another 5 minutes.",
-		script = "Tăng 30% cơ hội rơi Diamonds trong 5 phút. Mỗi lần sử dụng thêm cộng 5 phút vào thời gian còn lại.", shopPriceX1 = 60, shopPriceX10 = 540,
+		id = "luck_buff_clover", name = "3-Leaf Clover", description = "Increase server-side diamond-drop chance by 30% per stack for 5 minutes. Reuse adds a stack and another 5 minutes (max 5 stacks).",
+		script = "Mỗi lần dùng tăng thêm 30% tỉ lệ rơi Diamonds (tối đa 5 stack) và cộng thêm 5 phút vào thời gian còn lại.", shopPriceX1 = 60, shopPriceX10 = 540,
 		icon = "rbxassetid://132864992072277",
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 1,
 		effect = { kind = "Flag", flagName = "LuckBoosted", flagParams = { Duration = 300, DiamondDropChanceBonusPercent = 30 } },
