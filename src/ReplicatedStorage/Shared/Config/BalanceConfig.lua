@@ -19,6 +19,8 @@ local BalanceConfig = {
 	DefaultHpPotions = 25,
 	HpPotionHealAmount = 1000,
 	HpPotionCooldown = 3,
+	HumanMaxHP = 5000,
+	HumanSafeZoneDamageMultiplier = 0.1,
 }
 
 return BalanceConfig
