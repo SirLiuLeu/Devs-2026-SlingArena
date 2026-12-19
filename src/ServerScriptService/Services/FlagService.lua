@@ -262,8 +262,16 @@ function FlagService:ClearPlayer(player: Player)
 end
 
 function FlagService:ResetPlayer(player: Player): any
+	local now = os.clock()
+	local preservedFlags = {}
+	for flagKey, flag in pairs(self._activeFlags[player] or {}) do
+		local defaults = getFlagDefaults(flag.Name)
+		if defaults.PreserveOnReset == true and flag.ExpiresAt > now then
+			preservedFlags[flagKey] = flag
+		end
+	end
 	self:_clearFlagVisuals(player)
-	self._activeFlags[player] = {}
+	self._activeFlags[player] = preservedFlags
 	self._flagVisuals[player] = {}
 	self:DisablePlayerStatusEffects(player)
 	return buildFlagSnapshot(self._activeFlags[player])
@@ -488,8 +496,11 @@ function FlagService:ApplyFlag(player: Player, flagName: string, duration: numbe
 	elseif existing and existing.ExpiresAt > now then
 		stacks = existing.Stacks or 1
 	end
+	local stackDuration = (data and data.StackDuration) == true or defaults.StackDuration == true
 	local expiresAt = if sourceScoped
 		then now + resolvedDuration
+		elseif stackDuration and existing and existing.ExpiresAt > now
+		then existing.ExpiresAt + resolvedDuration
 		else math.max(existing and existing.ExpiresAt or 0, now + resolvedDuration)
 	local sourceId = getSourceId(source, data)
 	local initialHealTickAt = now
