@@ -116,10 +116,6 @@ local function getDamageBoostMultiplier(playerStateService: any, attacker: Playe
 	return 1 + (math.max(0, percent) / 100)
 end
 
-local function isHumanDamageAllowed(sourceType: string?): boolean
-	return sourceType == "Environment" or sourceType == "Trap" or sourceType == "SafeZone" or sourceType == "Bomb"
-end
-
 local function isCombatDamageAllowed(context: Context): boolean
 	local roundService = ServiceResolver.Get(context, "RoundService")
 	if not roundService then
@@ -485,10 +481,7 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 		damageLog("ApplyHitDamage aborted: combat phase disallows damage or attacker is Human")
 		return false
 	end
-	if playerStateService.IsHuman and playerStateService:IsHuman(victim) and not isHumanDamageAllowed(sourceType) then
-		damageLog("ApplyHitDamage aborted: victim is Human for this source type")
-		return false
-	end
+	local isHumanVictim = playerStateService.IsHuman and playerStateService:IsHuman(victim) or false
 	if playerStateService:IsInvulnerable(victim) then
 		damageLog("ApplyHitDamage aborted: victim is invulnerable")
 		return false
@@ -508,7 +501,10 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 	local victimStats = playerStateService:GetFinalStats(victim)
 	local armor = victimStats and math.clamp(victimStats.Armor or 0, 0, 0.8) or 0
 	local ironBodyDamageMultiplier = self:_getIronBodyDamageMultiplier(victim)
-	local mitigatedAmount = math.clamp(rawDamage * ironBodyDamageMultiplier * (1 - armor), 0, BalanceConfig.MaxDamagePerHit)
+	local humanSafeZoneMultiplier = if isHumanVictim and sourceType == "SafeZone"
+		then math.clamp(tonumber(BalanceConfig.HumanSafeZoneDamageMultiplier) or 0.1, 0, 1)
+		else 1
+	local mitigatedAmount = math.clamp(rawDamage * humanSafeZoneMultiplier * ironBodyDamageMultiplier * (1 - armor), 0, BalanceConfig.MaxDamagePerHit)
 	local bypassAbsorbShield = (options ~= nil and options.BypassAbsorbShield == true)
 		or sourceType == "SafeZone"
 	local amount, absorbedAmount = self:_applyAbsorbShield(victim, mitigatedAmount, bypassAbsorbShield)
@@ -516,7 +512,7 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 	local hpBefore = tonumber(victimState.CurrentHP) or 0
 	local didDamage = true
 	if amount > 0 then
-		didDamage = playerStateService:ApplyDamage(victim, amount, isBombDamage)
+		didDamage = playerStateService:ApplyDamage(victim, amount, isHumanVictim)
 	end
 	if not didDamage then
 		damageLog(`ApplyHitDamage aborted: PlayerStateService rejected amount={amount}`)
@@ -642,10 +638,7 @@ function DamagePipelineService:ApplyDoTDamage(victim: Player, rawDamage: number,
 		damageLog("ApplyDoTDamage aborted: friendly fire blocked")
 		return false
 	end
-	if playerStateService.IsHuman and playerStateService:IsHuman(victim) and sourceIsPlayer then
-		damageLog("ApplyDoTDamage aborted: player-sourced DoT cannot damage a Human victim")
-		return false
-	end
+	local isHumanVictim = playerStateService.IsHuman and playerStateService:IsHuman(victim) or false
 	if playerStateService:IsInvulnerable(victim) then
 		damageLog("ApplyDoTDamage aborted: victim is invulnerable")
 		return false
@@ -669,7 +662,7 @@ function DamagePipelineService:ApplyDoTDamage(victim: Player, rawDamage: number,
 	local hpBefore = tonumber(initialState.CurrentHP) or 0
 	local didDamage = true
 	if amount > 0 then
-		didDamage = playerStateService:ApplyDamage(victim, amount)
+		didDamage = playerStateService:ApplyDamage(victim, amount, isHumanVictim)
 	end
 	if not didDamage then
 		damageLog("ApplyDoTDamage aborted: PlayerStateService rejected damage")
