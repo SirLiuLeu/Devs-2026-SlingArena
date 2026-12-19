@@ -89,7 +89,11 @@ end
 local function getLauncherTarget(context, player: Player): (Model?, BasePart?)
 	local playerService = context.PlayerService
 	if not playerService then return nil, nil end
+	local stateService = context.PlayerStateService
 	local model = if typeof(playerService.GetPawn) == "function" then playerService:GetPawn(player) else nil
+	if not model and stateService and typeof(stateService.IsHuman) == "function" and stateService:IsHuman(player) then
+		model = player.Character
+	end
 	local hitbox = if typeof(playerService.GetHitbox) == "function" then playerService:GetHitbox(player) else nil
 	if not (model and model.Parent and hitbox and hitbox:IsA("BasePart")) then
 		return nil, nil
@@ -97,8 +101,31 @@ local function getLauncherTarget(context, player: Player): (Model?, BasePart?)
 	return model, hitbox
 end
 
+local function isDamageableParticipant(
+	context,
+	player: Player,
+	requireVulnerable: boolean?
+): boolean
+	if player.Parent ~= Players then return false end
+	local stateService = context.PlayerStateService
+	local state = getPlayerState(context, player)
+	if not state or state.IsAlive ~= true then return false end
+	if state.ActivePlayerMode ~= GameStates.PlayerMode.Launcher
+		and state.ActivePlayerMode ~= GameStates.PlayerMode.Human then
+		return false
+	end
+	if state.LocationState ~= GameStates.SessionState.InGame then return false end
+	if requireVulnerable ~= false
+		and stateService
+		and typeof(stateService.IsInvulnerable) == "function"
+		and stateService:IsInvulnerable(player) then
+		return false
+	end
+	return true
+end
+
 local function isValidEnemyPlayer(context, owner: Player, targetPlayer: Player): boolean
-	if targetPlayer == owner or not isLauncherParticipant(context, targetPlayer) then
+	if targetPlayer == owner or not isDamageableParticipant(context, targetPlayer) then
 		return false
 	end
 	-- Keep the requested enemy-only target rule even during Rage/FFA, when
@@ -427,18 +454,18 @@ local function applyProjectileImpactToInstance(context, hitInstance: Instance, p
 	end
 
 	-- Player damage is applied only when the physical hit belongs to a valid
-	-- enemy Launcher pawn. An ineligible Player still stops the projectile.
+	-- enemy Launcher pawn or Human character. An ineligible Player still stops the projectile.
 	local damagePipeline = context.DamagePipelineService
 	if not damagePipeline or typeof(damagePipeline.ApplyDamage) ~= "function" then
 		return false
 	end
 	local playerService = context.PlayerService
-	if not playerService or typeof(playerService.GetPawn) ~= "function" then
+	if not playerService or typeof(playerService.GetHitbox) ~= "function" then
 		return false
 	end
 	for _, candidate in ipairs(Players:GetPlayers()) do
-		local pawn = playerService:GetPawn(candidate)
-		if pawn and pawn.Parent and isTargetHit(hitInstance, pawn) then
+		local targetModel = getLauncherTarget(context, candidate)
+		if targetModel and targetModel.Parent and isTargetHit(hitInstance, targetModel) then
 			if isValidEnemyPlayer(context, context.player, candidate) then
 				damagePipeline:ApplyDamage(candidate, damage, context.player, nil, {
 					SourceType = "PetProjectile",
