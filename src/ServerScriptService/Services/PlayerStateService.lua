@@ -1002,6 +1002,24 @@ local function buildClientStateSnapshot(state: any): any
 	local serverNow = Workspace:GetServerTimeNow()
 	local localNow = os.clock()
 
+	-- ItemService stores cooldown deadlines with server-local os.clock(); project
+	-- them to the shared Workspace clock before clients compare them.
+	if type(snapshot.NextHpPotionUseTime) == "number" then
+		snapshot.NextHpPotionUseTime = if snapshot.NextHpPotionUseTime > 0
+			then serverNow + math.max(0, snapshot.NextHpPotionUseTime - localNow)
+			else 0
+	end
+	local itemCooldownEnds = snapshot.ItemCooldownEnds
+	if type(itemCooldownEnds) == "table" then
+		for itemId, cooldownEnd in pairs(itemCooldownEnds) do
+			if type(cooldownEnd) == "number" then
+				itemCooldownEnds[itemId] = if cooldownEnd > 0
+					then serverNow + math.max(0, cooldownEnd - localNow)
+					else 0
+			end
+		end
+	end
+
 	local activeFlags = snapshot.ActiveFlags
 	if type(activeFlags) == "table" then
 		for _, flag in pairs(activeFlags) do
