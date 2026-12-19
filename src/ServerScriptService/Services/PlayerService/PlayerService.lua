@@ -1186,8 +1186,7 @@ function PlayerService:SpawnHumanCharacter(player: Player, spawnIndex: number?, 
 		character:PivotTo(spawnCFrame)
 	end
 	if stateService then
-		stateService:RecalculateDerivedStats(player, true)
-		stateService:SetAlive(player, true)
+		stateService:ResetForRespawn(player)
 	end
 	return character
 end
