@@ -12,6 +12,7 @@ local FloatingTextConfig = require(ReplicatedStorage.Shared.Config.FloatingTextC
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local ProjectTreeSpec = require(ReplicatedStorage.Shared.ProjectTreeSpec)
 local LauncherConfig = require(ReplicatedStorage.Shared.Config.LauncherConfig)
+local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
 local LauncherTextureConfig = require(ReplicatedStorage.Shared.Config.LauncherTextureConfig)
 local TeamConfig = require(ReplicatedStorage.Shared.Config.TeamConfig)
 local Teams = game:GetService("Teams")
@@ -1162,6 +1163,9 @@ function PlayerService:SpawnHumanCharacter(player: Player, spawnIndex: number?, 
 
 	local humanoid, root = self:_waitForHumanoidCharacterParts(character)
 	if humanoid then
+		local humanMaxHP = math.max(1, tonumber(BalanceConfig.HumanMaxHP) or 5000)
+		humanoid.MaxHealth = humanMaxHP
+		humanoid.Health = humanMaxHP
 		self._deathConnections[player] = humanoid.Died:Connect(function()
 			local damageService = ServiceResolver.Get(self._context, "DamagePipelineService")
 			if damageService then
@@ -1182,6 +1186,7 @@ function PlayerService:SpawnHumanCharacter(player: Player, spawnIndex: number?, 
 		character:PivotTo(spawnCFrame)
 	end
 	if stateService then
+		stateService:RecalculateDerivedStats(player, true)
 		stateService:SetAlive(player, true)
 	end
 	return character
