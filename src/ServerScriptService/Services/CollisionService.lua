@@ -274,7 +274,6 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		defenderOut = defenderOut.Unit * BalanceConfig.MaxVelocity
 	end
 
-	local isHumanDefender = stateService.IsHuman and stateService:IsHuman(defender)
 	local shouldKnockback = defenderOut.Magnitude >= PhysicsConfig.Collision.KnockbackMinActivationSpeed
 	local now = os.clock()
 
@@ -290,8 +289,9 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		return
 	end
 
-	-- Human is a knockback-only target. It must not consume the launch's PvP damage quota.
-	if not isHumanDefender and not launcherService:RegisterLaunchDamageTarget(player, tostring(defender.UserId)) then
+	-- Human victims now receive normal collision damage. All damageable targets
+	-- therefore consume the same per-launch damage quota.
+	if not launcherService:RegisterLaunchDamageTarget(player, tostring(defender.UserId)) then
 		logValidation(false, "launch_damage_target_limit_or_duplicate")
 		return
 	end
@@ -345,24 +345,22 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		LauncherMaxSpeed = launcherMaxSpeed,
 	})
 
-	if not isHumanDefender then
-		self._context.EventBus:Fire("CollisionPlayerHit", defender, player, impactSpeed, validation.Normal, {
-			SourceType = "PhysicalLauncherCollision",
-			ImpactNormal = validation.Normal,
-			ImpactSpeed = impactSpeed,
-			AngleFactor = collisionResult.AngleFactor,
-			NormalSpeed = collisionResult.NormalSpeed,
-			TangentialSpeed = collisionResult.TangentialSpeed,
-			InitialImpactSpeed = initialImpactSpeed,
-			AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
-			CollisionCount = 0,
-			LaunchEnergy = transferEnergy,
-			LauncherMaxSpeed = launcherMaxSpeed,
-			TransferredEnergy = transferEnergy,
-			TransferredVelocity = defenderOut.Magnitude,
-			TransferredVelocityVector = defenderOut,
-		})
-	end
+	self._context.EventBus:Fire("CollisionPlayerHit", defender, player, impactSpeed, validation.Normal, {
+		SourceType = "PhysicalLauncherCollision",
+		ImpactNormal = validation.Normal,
+		ImpactSpeed = impactSpeed,
+		AngleFactor = collisionResult.AngleFactor,
+		NormalSpeed = collisionResult.NormalSpeed,
+		TangentialSpeed = collisionResult.TangentialSpeed,
+		InitialImpactSpeed = initialImpactSpeed,
+		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
+		CollisionCount = 0,
+		LaunchEnergy = transferEnergy,
+		LauncherMaxSpeed = launcherMaxSpeed,
+		TransferredEnergy = transferEnergy,
+		TransferredVelocity = defenderOut.Magnitude,
+		TransferredVelocityVector = defenderOut,
+	})
 
 	if shouldKnockback then
 		self._context.EventBus:Fire("CollisionPlayerKnockback", defender, player, defenderOut, {
