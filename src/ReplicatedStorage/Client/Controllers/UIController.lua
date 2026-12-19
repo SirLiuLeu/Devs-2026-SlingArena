@@ -720,7 +720,7 @@ function UIController:_showHpPotionUseFeedback(result: string, retryAt: number?)
 		return
 	end
 	if result == "Cooldown" then
-		local remaining = math.max(0, (retryAt or self.NextHpPotionUseTime or 0) - os.clock())
+		local remaining = math.max(0, (retryAt or self.NextHpPotionUseTime or 0) - Workspace:GetServerTimeNow())
 		self.QuickHpQuantityLabel.Text = string.format("%.1fs", remaining)
 	elseif result == "NoPotion" then
 		self.QuickHpQuantityLabel.Text = "Empty"
