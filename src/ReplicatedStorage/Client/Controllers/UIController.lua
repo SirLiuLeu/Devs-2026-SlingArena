@@ -197,6 +197,11 @@ function UIController.new(playerGui: PlayerGui, dependencies: Dependencies)
 	self.HudDataService = HudDataService.GetDefault()
 	self.MatchScoreboardDataService = MatchScoreboardDataService.GetDefault()
 	self.InventoryUIController:SetDataProvider(self.InventoryDataProvider)
+	self.InventoryDataProvider:SetToastController(self.ToastUIController)
+	self.InventoryDataProvider:SetHpPotionConsumedCallback(function()
+		self.QuickHpCooldownEndTime = os.clock() + QUICK_HP_COOLDOWN_SECONDS
+		self:_refreshQuickHpCooldown()
+	end)
 	self.PetInventoryUIController:SetDataProvider(self.InventoryDataProvider)
 	self.PetInventoryUIController:SetConfirmationController(self.ConfirmationUIController)
 	self.LauncherInventoryUIController:SetDataProvider(self.InventoryDataProvider)
@@ -228,6 +233,20 @@ function UIController.new(playerGui: PlayerGui, dependencies: Dependencies)
 
 
 	return self
+end
+
+function UIController:_isHpFull(): boolean
+	local state = self.LastAuthoritativeState
+	if type(state) ~= "table" then return false end
+	local maxHp = math.max(0, tonumber(state.MaxHP) or 0)
+	local currentHp = math.max(0, tonumber(state.CurrentHP) or 0)
+	return maxHp > 0 and currentHp >= maxHp
+end
+
+function UIController:_showHpFullToast()
+	if self.ToastUIController then
+		self.ToastUIController:Enqueue("HP full")
+	end
 end
 
 function UIController:_refreshSoundToggleVisual()
@@ -644,6 +663,10 @@ function UIController:_bindResolvedUiReferences()
 				return
 			end
 			self.LastQuickHpRequest = now
+			if self:_isHpFull() then
+				self:_showHpFullToast()
+				return
+			end
 			if (self.AuthoritativeHpPotions or 0) <= 0 then
 				self:_showHpPotionUseFeedback("NoPotion")
 				return
@@ -998,10 +1021,20 @@ function UIController:Start()
 				end
 				return
 			end
+			local payload = message.Payload or {}
+			if message.EventType == "ItemUseResult" and payload.ItemId == "hp_potion" then
+				if payload.Result == "Consumed" then
+					self.QuickHpCooldownEndTime = os.clock() + QUICK_HP_COOLDOWN_SECONDS
+					self:_refreshQuickHpCooldown()
+				elseif payload.Result == "Cooldown" then
+					self.QuickHpCooldownEndTime = os.clock() + QUICK_HP_COOLDOWN_SECONDS
+					self:_refreshQuickHpCooldown()
+				end
+				return
+			end
 			if message.EventType ~= "HpPotionUseResult" then
 				return
 			end
-			local payload = message.Payload or {}
 			local result = tostring(payload.Result or "Rejected")
 			if result == "Consumed" then
 				self.QuickHpCooldownEndTime = os.clock() + QUICK_HP_COOLDOWN_SECONDS
