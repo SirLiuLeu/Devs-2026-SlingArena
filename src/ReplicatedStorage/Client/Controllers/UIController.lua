@@ -655,6 +655,7 @@ function UIController:_bindResolvedUiReferences()
 	if self.QuickHpButton then
 		self:_connectOnce("QuickHpButton", self.QuickHpButton.MouseButton1Click, function()
 			local now = os.clock()
+			local serverNow = Workspace:GetServerTimeNow()
 			if now - self.LastQuickHpRequest < 0.2 then
 				return
 			end
@@ -667,11 +668,11 @@ function UIController:_bindResolvedUiReferences()
 				self:_showHpPotionUseFeedback("NoPotion")
 				return
 			end
-			if now < (self.NextHpPotionUseTime or 0) then
+			if serverNow < (self.NextHpPotionUseTime or 0) then
 				self:_showHpPotionUseFeedback("Cooldown", self.NextHpPotionUseTime)
 				return
 			end
-			self.QuickHpCooldownEndTime = now + QUICK_HP_COOLDOWN_SECONDS
+			self.QuickHpCooldownEndTime = serverNow + QUICK_HP_COOLDOWN_SECONDS
 			self:_refreshQuickHpCooldown()
 			print("[UI] Action called: Use Item")
 			self.ClientService:RequestConsumeHpPotion()
@@ -748,7 +749,7 @@ function UIController:_setQuickHpCooldownVisual(remaining: number)
 end
 
 function UIController:_refreshQuickHpCooldown()
-	local remaining = math.max(0, (self.QuickHpCooldownEndTime or 0) - os.clock())
+	local remaining = math.max(0, (self.QuickHpCooldownEndTime or 0) - Workspace:GetServerTimeNow())
 	self:_setQuickHpCooldownVisual(remaining)
 end
 
@@ -1020,7 +1021,7 @@ function UIController:Start()
 			local payload = message.Payload or {}
 			if message.EventType == "ItemUseResult" and payload.ItemId == "hp_potion" then
 				if payload.Result == "Consumed" then
-					self.QuickHpCooldownEndTime = os.clock() + QUICK_HP_COOLDOWN_SECONDS
+					self.QuickHpCooldownEndTime = Workspace:GetServerTimeNow() + QUICK_HP_COOLDOWN_SECONDS
 					self:_refreshQuickHpCooldown()
 				end
 				return
@@ -1030,7 +1031,7 @@ function UIController:Start()
 			end
 			local result = tostring(payload.Result or "Rejected")
 			if result == "Consumed" then
-				self.QuickHpCooldownEndTime = os.clock() + QUICK_HP_COOLDOWN_SECONDS
+				self.QuickHpCooldownEndTime = Workspace:GetServerTimeNow() + QUICK_HP_COOLDOWN_SECONDS
 				self:_refreshQuickHpCooldown()
 			else
 				self:_showHpPotionUseFeedback(result, payload.RetryAt)
