@@ -106,6 +106,7 @@ function PlayerService.new(context)
 	self._worldUiTemplate = nil
 	self._warnedMissingFloatingTextTemplate = false
 	self._warnedMissingFloatingTextValue = false
+	self._warnedMissingFloatingTextRemote = false
 	self._warnedMissingWorldUiHpStats = false
 	self._warnedMissingPhysicsRoot = false
 	self._playerToLauncher = {}
@@ -167,6 +168,35 @@ function PlayerService:Init()
 			self:RespawnCurrentMode(player, nil, ServiceResolver.Get(self._context, "MapService"):GetActiveMap() or "LobbyMap")
 		end)
 	end
+end
+
+-- Sends Player-owned floating combat/progression text only to its recipient.
+-- Food FloatingText continues to use ShowFloatingText below, so world Food hits remain visible.
+function PlayerService:ShowFloatingTextForPlayer(player: Player, adornee: BasePart?, textType: string, amount: number)
+	if player.Parent ~= Players or not (adornee and adornee.Parent) or type(amount) ~= "number" or amount <= 0 then
+		return
+	end
+	if not FloatingTextConfig.Types[textType] then
+		warn(string.format("[FLOATING_TEXT] Unknown private Player text type: %s", tostring(textType)))
+		return
+	end
+	local remotes = self._context.Remotes
+	local feedbackRemote = remotes and remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback)
+	if not (feedbackRemote and feedbackRemote:IsA("RemoteEvent")) then
+		if not self._warnedMissingFloatingTextRemote then
+			warn("[FLOATING_TEXT] GameplayFeedback RemoteEvent is missing; private Player text was skipped.")
+			self._warnedMissingFloatingTextRemote = true
+		end
+		return
+	end
+	feedbackRemote:FireClient(player, {
+		EventType = "FloatingText",
+		Payload = {
+			TextType = textType,
+			Amount = amount,
+			Position = adornee.Position,
+		},
+	})
 end
 
 function PlayerService:ShowFloatingText(adornee: BasePart?, textType: string, amount: number)
