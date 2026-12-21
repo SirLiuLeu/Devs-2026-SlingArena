@@ -9,6 +9,7 @@ local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.Config.RarityConfig)
 local ConfirmationTextConfig = require(ReplicatedStorage.Shared.Config.ConfirmationTextConfig)
 local LauncherPreviewConfig = require(ReplicatedStorage.Shared.Config.LauncherPreviewConfig)
+local LauncherAnimationIds = require(ReplicatedStorage.Shared.Config.LauncherAnimationIds)
 local ProjectTreeSpec = require(ReplicatedStorage.Shared.ProjectTreeSpec)
 local PathResolver = require(ReplicatedStorage.Shared.Utils.PathResolver)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
@@ -1128,7 +1129,13 @@ function LauncherInventoryUIController:_updateSlot(slot: GuiObject, entry)
 		local launcherPreviewViewport = root:FindFirstChild("LauncherPreview")
 		if launcherPreviewViewport and launcherPreviewViewport:IsA("ViewportFrame") then
 			if slot:GetAttribute("CurrentRenderedId") ~= entry.id then
-				PreviewRenderer.Populate(launcherPreviewViewport, self._launcherAssets, entry.id, LauncherPreviewConfig.Get(entry.id))
+				PreviewRenderer.Populate(
+					launcherPreviewViewport,
+					self._launcherAssets,
+					entry.id,
+					LauncherPreviewConfig.Get(entry.id),
+					LauncherAnimationIds[entry.id] and LauncherAnimationIds[entry.id].Idle or nil
+			)
 				slot:SetAttribute("CurrentRenderedId", entry.id)
 			end
 		else

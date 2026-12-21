@@ -40,6 +40,7 @@ function TeamSelectionUIController.new(playerGui: PlayerGui)
 		_rageActive = false,
 		_localCooldownEndsAt = 0,
 		_lastRequestedTeamId = nil,
+		_teamConfirmationPopupWasVisible = false,
 	}, TeamSelectionUIController)
 end
 
@@ -129,6 +130,10 @@ function TeamSelectionUIController:_requestTeamChange(teamId: string)
 	elseif localPlayer.Team then
 		self._currentTeamId = localPlayer.Team.Name
 	end
+	if self._lastRequestedTeamId ~= nil and self._pendingTeamConfirmation == nil then
+		self:_logRejectedRequest("RequestPending", teamId, "Previous team-change request is awaiting server feedback")
+		return
+	end
 	print(string.format("[TEAM_CHANGE_CLIENT] stage=button_clicked player=%s requestedTeam=%s currentTeam=%s rageActive=%s cooldownRemaining=%.2f",
 		localPlayer.Name, teamId, tostring(self._currentTeamId), tostring(self._rageActive), math.max(0, self._localCooldownEndsAt - os.clock())))
 	if teamId == self._currentTeamId then
@@ -175,6 +180,8 @@ function TeamSelectionUIController:_requestTeamChange(teamId: string)
 	local sourceTeamId = self._currentTeamId or "None"
 	self._lastRequestedTeamId = teamId
 	self._pendingTeamConfirmation = { sourceTeam = sourceTeamId, targetTeam = teamId }
+	self._teamConfirmationPopupWasVisible = self._popup ~= nil and self._popup:IsA("GuiObject") and self._popup.Visible
+	if self._teamConfirmationPopupWasVisible and self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = false end
 	local message = ConfirmationTextConfig.Get("ChangeTeam", {
 		currentTeam = sourceTeamId,
 		team = teamId,
@@ -209,6 +216,8 @@ function TeamSelectionUIController:_requestTeamChange(teamId: string)
 	end, function()
 		self._pendingTeamConfirmation = nil
 		if self._lastRequestedTeamId == teamId then self._lastRequestedTeamId = nil end
+		if self._teamConfirmationPopupWasVisible and self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = true end
+		self._teamConfirmationPopupWasVisible = false
 		print(string.format(
 			"[TEAM_CHANGE_CLIENT] stage=confirm_action confirmed=false player=%s fromTeam=%s targetTeam=%s",
 			Players.LocalPlayer.Name,
@@ -220,6 +229,7 @@ function TeamSelectionUIController:_requestTeamChange(teamId: string)
 	if not confirmationShown then
 		self._pendingTeamConfirmation = nil
 		self._lastRequestedTeamId = nil
+		self._teamConfirmationPopupWasVisible = false
 		warn("[TEAM_SELECTION_UI] ChangeTeam request was not sent because confirmation UI could not be shown.")
 	end
 end
@@ -304,12 +314,14 @@ function TeamSelectionUIController:Start()
 			if type(message) ~= "table" or message.EventType ~= "TeamChangeResult" or type(message.Payload) ~= "table" then return end
 			local payload = message.Payload
 			if payload.Success == true then
+				self._teamConfirmationPopupWasVisible = false
 				print(string.format("[TEAM_CHANGE_CLIENT] stage=result success=true requestedTeam=%s serverTeam=%s cooldownRemaining=%s", tostring(self._lastRequestedTeamId), tostring(payload.TeamId), tostring(payload.CooldownRemaining)))
 				self._currentTeamId = if type(payload.TeamId) == "string" then payload.TeamId else self._currentTeamId
 				self._localCooldownEndsAt = os.clock() + math.max(0, tonumber(payload.CooldownRemaining) or COOLDOWN_SECONDS)
 				if self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = false end
 				self:_refreshToggleStyle()
 			else
+				if self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = true end
 				local reason = tostring(payload.Reason or "")
 				print(string.format("[TEAM_CHANGE_CLIENT] stage=result success=false requestedTeam=%s reason=%s cooldownRemaining=%s", tostring(self._lastRequestedTeamId), reason, tostring(payload.CooldownRemaining)))
 				self:_logRejectedRequest(reason ~= "" and reason or "Unknown", self._lastRequestedTeamId, "Server rejected the team-change request")

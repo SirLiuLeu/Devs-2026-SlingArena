@@ -1,21 +1,38 @@
 --!strict
 
--- Renders an asset model into a ViewportFrame. Each frame retains its preview
--- until its requested definition changes, avoiding clone/rebuild storms during
--- inventory state refreshes.
+-- Shared ViewportFrame renderer for Pet and Launcher previews.
 local PreviewRenderer = {}
 
-local PREVIEW_MODEL_NAME = "PreviewModel"
-local PREVIEW_CAMERA_NAME = "PreviewCamera"
+local WORLD_MODEL_NAME = "PreviewWorld"
+local MODEL_NAME = "PreviewModel"
+local CAMERA_NAME = "PreviewCamera"
 local DEFAULT_FOV = 45
 local FRAME_PADDING = 1.15
 
-local function clearViewport(viewportFrame: ViewportFrame)
-	viewportFrame.CurrentCamera = nil
-	for _, child in ipairs(viewportFrame:GetChildren()) do
-		if child:IsA("Model") or child:IsA("Camera") then
-			child:Destroy()
-		end
+local idleTracks = setmetatable({}, { __mode = "k" }) :: { [ViewportFrame]: AnimationTrack }
+local idleIds = setmetatable({}, { __mode = "k" }) :: { [ViewportFrame]: string }
+local destroyConnections = setmetatable({}, { __mode = "k" }) :: { [ViewportFrame]: RBXScriptConnection }
+
+local function stopIdle(viewport: ViewportFrame)
+	local track = idleTracks[viewport]
+	idleTracks[viewport] = nil
+	idleIds[viewport] = nil
+	if track then pcall(function() track:Stop(0); track:Destroy() end) end
+end
+
+local function bindCleanup(viewport: ViewportFrame)
+	if destroyConnections[viewport] then return end
+	destroyConnections[viewport] = viewport.Destroying:Connect(function()
+		stopIdle(viewport)
+		destroyConnections[viewport] = nil
+	end)
+end
+
+local function clearViewport(viewport: ViewportFrame)
+	stopIdle(viewport)
+	viewport.CurrentCamera = nil
+	for _, child in ipairs(viewport:GetChildren()) do
+		if child:IsA("WorldModel") or child:IsA("Model") or child:IsA("Camera") then child:Destroy() end
 	end
 end
 
@@ -25,32 +42,21 @@ local SOURCE_NAME_ALIASES = {
 
 local function findSourceAsset(rootFolder: Instance?, itemId: string): Instance?
 	if not rootFolder then return nil end
-
 	local exact = rootFolder:FindFirstChild(itemId)
 	if exact then return exact end
-
 	for _, alias in ipairs(SOURCE_NAME_ALIASES[itemId] or {}) do
 		local aliased = rootFolder:FindFirstChild(alias)
-		if aliased then
-			print(string.format("[PREVIEW_RENDERER] Resolved asset ID %s to Studio model %s", itemId, aliased.Name))
-			return aliased
-		end
+		if aliased then return aliased end
 	end
-
-	local requestedName = string.lower(itemId)
+	local name = string.lower(itemId)
 	for _, child in ipairs(rootFolder:GetChildren()) do
-		if string.lower(child.Name) == requestedName then
-			print(string.format("[PREVIEW_RENDERER] Resolved asset ID %s case-insensitively to Studio model %s", itemId, child.Name))
-			return child
-		end
+		if string.lower(child.Name) == name then return child end
 	end
 	return nil
 end
 
 local function findSourceModel(asset: Instance): Model?
-	if asset:IsA("Model") then
-		return asset
-	end
+	if asset:IsA("Model") then return asset end
 	return asset:FindFirstChildWhichIsA("Model", true)
 end
 
@@ -60,8 +66,7 @@ end
 
 local function createPlaceholder(itemId: string): Model
 	local model = Instance.new("Model")
-	model.Name = PREVIEW_MODEL_NAME
-
+	model.Name = MODEL_NAME
 	local part = Instance.new("Part")
 	part.Name = "MissingAssetPlaceholder"
 	part.Size = Vector3.new(2, 2, 2)
@@ -74,91 +79,147 @@ local function createPlaceholder(itemId: string): Model
 	part:SetAttribute("MissingItemId", itemId)
 	part.Parent = model
 	model.PrimaryPart = part
-
 	return model
 end
 
-local function fitCamera(camera: Camera, model: Model, viewportFrame: ViewportFrame, config: any?)
+local function prepareModel(model: Model)
+	local root = model.PrimaryPart
+	if not root then
+		for _, name in ipairs({ "HumanoidRootPart", "PhysicsRoot", "RootPart", "Hitbox" }) do
+			local candidate = model:FindFirstChild(name, true)
+			if candidate and candidate:IsA("BasePart") then root = candidate; break end
+		end
+	end
+	if not root then root = model:FindFirstChildWhichIsA("BasePart", true) end
+	if root then model.PrimaryPart = root end
+	for _, item in ipairs(model:GetDescendants()) do
+		if item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanTouch = false
+			item.CanQuery = false
+		end
+	end
+end
+
+local function normalizeAnimationId(value: any): string?
+	if type(value) ~= "string" then return nil end
+	local text = string.gsub(value, "^%s*(.-)%s*$", "%1")
+	if text == "" then return nil end
+	return if string.match(text, "^%d+$") then "rbxassetid://" .. text else text
+end
+
+local function playIdle(viewport: ViewportFrame, model: Model, configuredId: string?)
+	local id = normalizeAnimationId(configuredId)
+	if not id then stopIdle(viewport); return end
+	local current = idleTracks[viewport]
+	if idleIds[viewport] == id and current then
+		if not current.IsPlaying then pcall(function() current:Play(0.12) end) end
+		return
+	end
+	stopIdle(viewport)
+	local animatorParent: Instance? = model:FindFirstChildOfClass("Humanoid")
+	if not animatorParent then animatorParent = model:FindFirstChildOfClass("AnimationController") end
+	if not animatorParent then
+		local controller = Instance.new("AnimationController")
+		controller.Name = "PreviewAnimationController"
+		controller.Parent = model
+		animatorParent = controller
+	end
+	local animator = animatorParent:FindFirstChildOfClass("Animator")
+	if not animator then
+		animator = Instance.new("Animator")
+		animator.Parent = animatorParent
+	end
+	local animation = Instance.new("Animation")
+	animation.Name = "PreviewIdleAnimation"
+	animation.AnimationId = id
+	local ok, result = pcall(function() return animator:LoadAnimation(animation) end)
+	animation:Destroy()
+	if not ok or not result then
+		warn(string.format("[PREVIEW_RENDERER] Failed to load Idle for %s: %s", model.Name, tostring(result)))
+		return
+	end
+	local track = result :: AnimationTrack
+	track.Name = "PreviewIdle"
+	track.Looped = true
+	track.Priority = Enum.AnimationPriority.Idle
+	idleTracks[viewport] = track
+	idleIds[viewport] = id
+	local played, err = pcall(function() track:Play(0.12) end)
+	if not played then
+		stopIdle(viewport)
+		warn(string.format("[PREVIEW_RENDERER] Failed to play Idle for %s: %s", model.Name, tostring(err)))
+	end
+end
+
+local function fitCamera(camera: Camera, model: Model, viewport: ViewportFrame, config: any?)
 	local center, size = model:GetBoundingBox()
-	local width = math.max(size.X, 0.01)
-	local height = math.max(size.Y, 0.01)
-	local depth = math.max(size.Z, 0.01)
-	local viewportSize = viewportFrame.AbsoluteSize
-	local aspectRatio = if viewportSize.Y > 0 then viewportSize.X / viewportSize.Y else 1
-	local verticalFovRadians = math.rad(DEFAULT_FOV)
-	local halfVerticalFovTangent = math.tan(verticalFovRadians / 2)
-	local distanceForHeight = (height / 2) / halfVerticalFovTangent
-	local distanceForWidth = (width / 2) / (halfVerticalFovTangent * math.max(aspectRatio, 0.01))
-	local distance = (math.max(distanceForHeight, distanceForWidth) + depth / 2) * FRAME_PADDING
-	local previewScale = math.max(0.05, tonumber(config and config.Scale) or 1)
-	distance /= previewScale
-
+	local width, height, depth = math.max(size.X, 0.01), math.max(size.Y, 0.01), math.max(size.Z, 0.01)
+	local viewportSize = viewport.AbsoluteSize
+	local aspect = if viewportSize.Y > 0 then viewportSize.X / viewportSize.Y else 1
+	local tangent = math.tan(math.rad(DEFAULT_FOV) / 2)
+	local heightDistance = (height / 2) / tangent
+	local widthDistance = (width / 2) / (tangent * math.max(aspect, 0.01))
+	local distance = (math.max(heightDistance, widthDistance) + depth / 2) * FRAME_PADDING
+	distance /= math.max(0.05, tonumber(config and config.Scale) or 1)
 	camera.FieldOfView = DEFAULT_FOV
-
 	local rotation = config and config.Rotation
 	local rotationCFrame = if typeof(rotation) == "CFrame" then rotation
 		elseif typeof(rotation) == "Vector3" then CFrame.fromOrientation(math.rad(rotation.X), math.rad(rotation.Y), math.rad(rotation.Z))
 		else CFrame.identity
 	local offset = if config and typeof(config.Offset) == "Vector3" then config.Offset else Vector3.zero
-	-- The bounding-box center, rather than RootPart, correctly frames asymmetric pets.
-	local viewDirection = rotationCFrame:VectorToWorldSpace(Vector3.new(1, 0.2, 1)).Unit
-	local focusPosition = center.Position + offset
-	camera.CFrame = CFrame.lookAt(focusPosition + viewDirection * distance, focusPosition)
+	local direction = rotationCFrame:VectorToWorldSpace(Vector3.new(1, 0.2, 1)).Unit
+	local focus = center.Position + offset
+	camera.CFrame = CFrame.lookAt(focus + direction * distance, focus)
 end
 
--- Replaces every preview object in viewportFrame with itemId's model from
--- rootFolder. rootFolder is normally ReplicatedStorage.Assets.Pets or
--- ReplicatedStorage.Assets.Launchers; no asset paths are hardcoded here.
-function PreviewRenderer.Populate(viewportFrame: ViewportFrame, rootFolder: Instance?, itemId: string, config: any?): Model
-	local sourceAsset = findSourceAsset(rootFolder, itemId)
-	local signature = itemId
-	local existingModel = viewportFrame:FindFirstChild(PREVIEW_MODEL_NAME)
-	local existingCamera = viewportFrame:FindFirstChild(PREVIEW_CAMERA_NAME)
-	if viewportFrame:GetAttribute("PreviewSignature") == signature
-		and existingModel and existingModel:IsA("Model") and existingCamera and existingCamera:IsA("Camera") then
-		fitCamera(existingCamera, existingModel, viewportFrame, config)
-		viewportFrame.CurrentCamera = existingCamera
-		return existingModel
+function PreviewRenderer.Populate(
+	viewport: ViewportFrame,
+	rootFolder: Instance?,
+	itemId: string,
+	config: any?,
+	idleAnimationId: string?
+): Model
+	bindCleanup(viewport)
+	local source = findSourceAsset(rootFolder, itemId)
+	local signature = (if rootFolder then rootFolder:GetFullName() else "<nil>") .. "::" .. itemId
+	local world = viewport:FindFirstChild(WORLD_MODEL_NAME)
+	local model = world and world:FindFirstChild(MODEL_NAME)
+	local camera = viewport:FindFirstChild(CAMERA_NAME)
+	if viewport:GetAttribute("PreviewSignature") == signature
+		and world and world:IsA("WorldModel")
+		and model and model:IsA("Model")
+		and camera and camera:IsA("Camera") then
+		fitCamera(camera, model, viewport, config)
+		viewport.CurrentCamera = camera
+		playIdle(viewport, model, idleAnimationId)
+		return model
 	end
-	clearViewport(viewportFrame)
 
-	local sourceModel = sourceAsset and findSourceModel(sourceAsset) or nil
+	clearViewport(viewport)
+	local previewWorld = Instance.new("WorldModel")
+	previewWorld.Name = WORLD_MODEL_NAME
+	previewWorld.Parent = viewport
+	local sourceModel = source and findSourceModel(source) or nil
 	local previewModel: Model
-
 	if sourceModel then
-		local clonedModel = sourceModel:Clone()
-		if not clonedModel:IsA("Model") then
-			warn(string.format("[PREVIEW_RENDERER] Could not clone model %q", itemId))
-			previewModel = createPlaceholder(itemId)
-		else
-			previewModel = clonedModel
-		end
-		previewModel.Name = PREVIEW_MODEL_NAME
+		previewModel = sourceModel:Clone()
+		previewModel.Name = MODEL_NAME
 	else
-		local folderName = if rootFolder then rootFolder:GetFullName() else "<nil>"
-		warn(string.format("[PREVIEW_RENDERER] Missing preview model %q in %s", itemId, folderName))
+		warn(string.format("[PREVIEW_RENDERER] Missing preview model %q in %s", itemId, if rootFolder then rootFolder:GetFullName() else "<nil>"))
 		previewModel = createPlaceholder(itemId)
 	end
-	previewModel.Parent = viewportFrame
-
-	local sourceCamera = sourceAsset and findSourceCamera(sourceAsset) or nil
-	local previewCamera: Camera
-	if sourceCamera then
-		local clonedCamera = sourceCamera:Clone()
-		if clonedCamera:IsA("Camera") then
-			previewCamera = clonedCamera
-		else
-			previewCamera = Instance.new("Camera")
-		end
-	else
-		previewCamera = Instance.new("Camera")
-	end
-	previewCamera.Name = PREVIEW_CAMERA_NAME
-	previewCamera.Parent = viewportFrame
-
-	fitCamera(previewCamera, previewModel, viewportFrame, config)
-	viewportFrame.CurrentCamera = previewCamera
-	viewportFrame:SetAttribute("PreviewSignature", signature)
+	prepareModel(previewModel)
+	previewModel.Parent = previewWorld
+	local sourceCamera = source and findSourceCamera(source) or nil
+	local previewCamera = if sourceCamera then sourceCamera:Clone() else Instance.new("Camera")
+	previewCamera.Name = CAMERA_NAME
+	previewCamera.Parent = viewport
+	fitCamera(previewCamera, previewModel, viewport, config)
+	viewport.CurrentCamera = previewCamera
+	viewport:SetAttribute("PreviewSignature", signature)
+	playIdle(viewport, previewModel, idleAnimationId)
 	return previewModel
 end
 

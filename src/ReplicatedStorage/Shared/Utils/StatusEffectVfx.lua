@@ -9,12 +9,9 @@ type EffectSpec = {
 	ClassName: string,
 }
 
-local EFFECT_SPECS: { [string]: EffectSpec } = {
-	Stun = { Attachment = "EffectHead", ClassName = "ParticleEmitter" },
-	Burn = { Attachment = "EffectOrigin", ClassName = "Fire" },
-	Frost = { Attachment = "EffectOrigin", ClassName = "ParticleEmitter" },
-	Poison = { Attachment = "EffectOrigin", ClassName = "Smoke" },
-}
+-- Current Launcher assets no longer contain the legacy status-effect Attachments.
+-- Preserve the API for callers, but keep Attachment-based presentation disabled.
+local EFFECT_SPECS: { [string]: EffectSpec } = {}
 
 StatusEffectVfx.EffectSpecs = EFFECT_SPECS
 

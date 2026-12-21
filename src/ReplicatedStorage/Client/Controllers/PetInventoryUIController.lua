@@ -8,6 +8,7 @@ local PathResolver = require(ReplicatedStorage.Shared.Utils.PathResolver)
 local PetsConfig = require(ReplicatedStorage.Shared.Config.PetsConfig)
 local PetsUpgradeConfig = require(ReplicatedStorage.Shared.Config.PetsUpgradeConfig)
 local PetPreviewConfig = require(ReplicatedStorage.Shared.Config.PetPreviewConfig)
+local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
 local PetDisplayFormatter = require(ReplicatedStorage.Shared.Utils.PetDisplayFormatter)
 local ConfirmationTextConfig = require(ReplicatedStorage.Shared.Config.ConfirmationTextConfig)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
@@ -227,7 +228,7 @@ function PetInventoryUIController:_populatePreview(slotRoot: Instance, definitio
 		return
 	end
 	local previewConfig = PetPreviewConfig.Get(definition.abilityId)
-	PreviewRenderer.Populate(preview, self._petAssets, definition.modelName, previewConfig)
+	PreviewRenderer.Populate(preview, self._petAssets, definition.modelName, previewConfig, PetAnimationConfig.GetByAbilityId(definition.abilityId).Idle)
 	preview:SetAttribute("RenderedPetAbilityId", definition.abilityId)
 end
 

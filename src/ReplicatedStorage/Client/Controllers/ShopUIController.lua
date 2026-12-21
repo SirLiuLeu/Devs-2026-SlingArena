@@ -8,6 +8,8 @@ local PathResolver = require(ReplicatedStorage.Shared.Utils.PathResolver)
 local PreviewRenderer = require(ReplicatedStorage.Shared.Utils.PreviewRenderer)
 local LauncherPreviewConfig = require(ReplicatedStorage.Shared.Config.LauncherPreviewConfig)
 local PetPreviewConfig = require(ReplicatedStorage.Shared.Config.PetPreviewConfig)
+local PetAnimationConfig = require(ReplicatedStorage.Shared.Config.PetAnimationConfig)
+local LauncherAnimationIds = require(ReplicatedStorage.Shared.Config.LauncherAnimationIds)
 local PetsConfig = require(ReplicatedStorage.Shared.Config.PetsConfig)
 local PetDisplayFormatter = require(ReplicatedStorage.Shared.Utils.PetDisplayFormatter)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
@@ -374,13 +376,13 @@ function ShopUIController:_applyIcon(slot: GuiObject, icon: string?)
 	end
 end
 
-function ShopUIController:_populatePreview(slot: GuiObject, rootFolder: Instance?, modelName: string, previewConfig: any?)
+function ShopUIController:_populatePreview(slot: GuiObject, rootFolder: Instance?, modelName: string, previewConfig: any?, idleAnimationId: string?)
 	local preview = slot:FindFirstChild("Preview", true)
 	if not (preview and preview:IsA("ViewportFrame")) then
 		warn(string.format("[SHOP_UI] %s is missing Preview ViewportFrame.", slot.Name))
 		return
 	end
-	PreviewRenderer.Populate(preview, rootFolder, modelName, previewConfig)
+	PreviewRenderer.Populate(preview, rootFolder, modelName, previewConfig, idleAnimationId)
 end
 
 function ShopUIController:_hookBuyButton(slot: GuiObject, onClick: () -> ())
@@ -456,7 +458,13 @@ function ShopUIController:_renderLaunchers(snapshot)
 		local slot = self:_cloneSlot(self._launcherTemplate, self._launchersContainer, "Launcher_" .. tostring(launcher.id), index)
 		if slot then
 			self:_applyCommonText(slot, tostring(launcher.name), formatDiamonds(launcher.price))
-			self:_populatePreview(slot, self._launcherAssets, tostring(launcher.id), LauncherPreviewConfig.Get(tostring(launcher.id)))
+			self:_populatePreview(
+				slot,
+				self._launcherAssets,
+				tostring(launcher.id),
+				LauncherPreviewConfig.Get(tostring(launcher.id)),
+				LauncherAnimationIds[tostring(launcher.id)] and LauncherAnimationIds[tostring(launcher.id)].Idle or nil
+			)
 			self:_hookInfoButton(slot, launcher.script or launcher.description)
 			self:_hookBuyButton(slot, function()
 				if self._logicService then
@@ -478,7 +486,13 @@ function ShopUIController:_renderPets(snapshot)
 			end
 			self:_applyCommonText(slot, title, formatDiamonds(pet.price))
 			local modelName = tostring(pet.modelName or pet.abilityId)
-			self:_populatePreview(slot, self._petAssets, modelName, PetPreviewConfig.Get(tostring(pet.abilityId)))
+			self:_populatePreview(
+				slot,
+				self._petAssets,
+				modelName,
+				PetPreviewConfig.Get(tostring(pet.abilityId)),
+				PetAnimationConfig.GetByAbilityId(tostring(pet.abilityId)).Idle
+			)
 			self:_hookInfoButton(slot, self:_getPetScript(pet))
 			self:_hookBuyButton(slot, function()
 				if self._logicService then

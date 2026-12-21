@@ -352,7 +352,7 @@ local ProjectTreeSpec = {
 --           WeldConstraint_Hitbox (Part0=Hitbox, Part1=PhysicsRoot)
 --         PhysicsRoot (PrimaryPart; physics controller and assembly mass root)
 --           AlignOrientation, AttachmentOrientation, LinearVelocity
---           EffectHead, EffectOrigin, LauncherMovementAttachment, TailAttachment
+--           LauncherMovementAttachment, TailAttachment
 --           TrailStart_A / TrailEnd_A / TrailStart_B / TrailEnd_B
 --           LauncherWorldUI (BillboardGui)
 --       Normalduck, Kingduck, Witchduck, Drakeduck, Shielduck (Launcher visual models)
@@ -436,10 +436,6 @@ local ProjectTreeSpec = {
 				ExplosionVfx = "Assets.EffectVfx.ExplosionPart", -- [PROJECT_TREE_SPEC] Studio-authored Part containing the Explosion Attachment; cloned upright at blast position
 				ExplosionRingVfx = "Assets.Prefabs.VFX_ExplosionRing", -- [PROJECT_TREE_SPEC] expanding ring Model containing E1-E5 meshes
 				LavaTrap = "Assets.Trap.LavaTrap",
-				StunEffect = "Assets.Launchers.Player.PhysicsRoot.EffectHead.Stun",
-				BurnEffect = "Assets.Launchers.Player.PhysicsRoot.EffectOrigin.Burn",
-				FrostEffect = "Assets.Launchers.Player.PhysicsRoot.EffectOrigin.Frost",
-				PoisonEffect = "Assets.Launchers.Player.PhysicsRoot.EffectOrigin.Poison",
 			},
 			Launchers = {
 				SupportLauncher = "Assets.Launchers.SupportLauncher",

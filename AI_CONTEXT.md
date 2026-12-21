@@ -1,3 +1,13 @@
+## Implementation update — 2026-12-22
+
+- `PlayerService:SwitchPlayerModeInLobby` treats a mode selection as a no-op only when `ActivePlayerMode` and the live Character/Pawn both match the requested mode. A per-player server transition lock prevents repeated SetPlayerMode requests from replacing a Character/Pawn while a spawn operation yields.
+- `FoodService:GetActiveHPFoodFromInstance` checks Food classification before HP and validates that `CurrentHP` is numeric. Common Food records without an HP field are excluded without a nil comparison; Phoenix attribution and `FoodId` validation are retained.
+- Legacy status-effect Attachment presentation (`EffectHead` / `EffectOrigin`) is retired from the current Launcher asset contract. `StatusEffectVfx` remains as a compatibility API with no active Attachment specs. Stun/Burn gameplay flags remain in `FlagService`; Petrify retains material-only presentation.
+- `PreviewRenderer` scopes its cache signature to source folder + item ID, renders clones inside a runtime `WorldModel`, and manages one local looping Idle track per ViewportFrame. Pet and Launcher Inventory/Shop previews pass their configured Idle animation IDs.
+- The shared confirmation modal rejects a second request while another request is active rather than cancelling the first callback. Team selection hides its popup behind confirmation, restores it on Cancel/rejection, and blocks a second team-change request while the previous request is awaiting server feedback.
+- `RoundService` emits a targeted Lobby-return countdown during the existing 15-second RoundEnd result window; `NotificationService` routes it through the existing toast ReplaceKey pipeline.
+- Static source review only for this branch. Roblox Studio visual, animation asset, multi-client, and runtime test verification is still required.
+
 # SlingArena Runtime Context
 
 ## Runtime implementation update — 2026-12-20

@@ -25,10 +25,8 @@ local GameConfig = {
 	},
 
 	FlagVisualConfig = {
-		Petrify = { Effect = "Frost", Attachment = "EffectOrigin", Material = Enum.Material.Pebble, MaterialTarget = "DefaultMesh" },
-		Stun = { Effect = "Stun", Attachment = "EffectHead" },
-		Burn = { Effect = "Burn", Attachment = "EffectOrigin" },
-		PoisonTrap = { Effect = "Poison", Attachment = "EffectOrigin" },
+		-- Petrify keeps its material-only presentation. Attachment-based visuals are retired.
+		Petrify = { Material = Enum.Material.Pebble, MaterialTarget = "DefaultMesh" },
 	},
 }
 

@@ -16,7 +16,6 @@ local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
 local LauncherTextureConfig = require(ReplicatedStorage.Shared.Config.LauncherTextureConfig)
 local TeamConfig = require(ReplicatedStorage.Shared.Config.TeamConfig)
 local Teams = game:GetService("Teams")
-local StatusEffectVfx = require(ReplicatedStorage.Shared.Utils.StatusEffectVfx)
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local LauncherAnimationController = require(script.Parent.AnimationController)
 
@@ -27,8 +26,6 @@ local MOTION_TRAIL_SPECS = {
 }
 local TITAN_GEOMETRY_ATTACHMENT_NAMES = {
 	"TailAttachment",
-	"EffectHead",
-	"EffectOrigin",
 	"TrailStart_A",
 	"TrailEnd_A",
 	"TrailStart_B",
@@ -52,8 +49,6 @@ local LEGACY_HITBOX_ROOT_WELD_NAME = "WeldConstraint_HitboxRootPart"
 local LEGACY_HITBOX_MESH_WELD_NAME = "WeldConstraint_HitboxMesh"
 local PHYSICS_ROOT_ATTACHMENT_NAMES = {
 	"AttachmentOrientation",
-	"EffectHead",
-	"EffectOrigin",
 	"LauncherMovementAttachment",
 	"TailAttachment",
 	"TrailStart_A",
@@ -78,10 +73,6 @@ local function resolvePawnPhysicsRoot(pawn: Model): BasePart?
 		return physicsRoot
 	end
 	return resolvePawnHitbox(pawn)
-end
-
-local function setPreplacedStatusEffectsEnabled(root: BasePart, enabled: boolean)
-	StatusEffectVfx.SetAllStatusEffectsEnabled(root, enabled)
 end
 
 local function setMovementEffectsEnabled(pawn: Model, enabled: boolean)
@@ -109,6 +100,7 @@ function PlayerService.new(context)
 	local self = setmetatable({}, PlayerService)
 	self._context = context
 	self._deathConnections = {}
+	self._modeTransitionInProgress = {} :: { [Player]: boolean }
 	self._pawnsFolder = Workspace:FindFirstChild("LauncherPawns")
 	self._launcherTemplate = nil
 	self._worldUiTemplate = nil
@@ -156,6 +148,7 @@ function PlayerService:Init()
 	Players.PlayerRemoving:Connect(function(player)
 		self:_disconnectDeathSignal(player)
 		self:_destroyPawn(player)
+		self._modeTransitionInProgress[player] = nil
 		local titanConnections = self._titanConnections[player]
 		if titanConnections then for _, connection in ipairs(titanConnections) do connection:Disconnect() end end
 		self._titanConnections[player] = nil
@@ -887,7 +880,6 @@ function PlayerService:_prepareLauncherModel(model: Model): BasePart?
 		end
 	end
 
-	setPreplacedStatusEffectsEnabled(physicsRoot, false)
 	for _, attachmentHost in ipairs({ physicsRoot, hitbox }) do
 		for _, attachmentName in ipairs(LEGACY_EQUIPMENT_SLOT_NAMES) do
 			local legacyAttachment = attachmentHost:FindFirstChild(attachmentName)
@@ -1052,33 +1044,57 @@ function PlayerService:SwitchPlayerModeInLobby(player: Player, modeName: string)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player) or nil
 	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
-		if stateService then
-			stateService:PublishState(player)
+		if stateService then stateService:PublishState(player) end
+		return false
+	end
+	if self._modeTransitionInProgress[player] then return false end
+
+	-- Same-mode selection is a no-op only when the live Character/Pawn is ready.
+	-- ActivePlayerMode alone may be ahead of a Character/Pawn whose spawn failed.
+	local currentModeReady = false
+	if state.ActivePlayerMode == modeName then
+		if modeName == GameStates.PlayerMode.Human then
+			local character = player.Character
+			local humanoidInstance = character and character:FindFirstChildOfClass("Humanoid")
+			local humanoid = if humanoidInstance and humanoidInstance:IsA("Humanoid") then humanoidInstance else nil
+			local root = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
+			currentModeReady = character ~= nil and humanoid ~= nil and humanoid.Health > 0 and root ~= nil and root:IsA("BasePart")
+		else
+			local pawn = self:GetPawn(player)
+			currentModeReady = pawn ~= nil and pawn == player.Character and pawn.Parent == self._pawnsFolder and pawn.PrimaryPart ~= nil
 		end
+	end
+
+	if state.SelectedPlayerMode ~= modeName and not stateService:SetSelectedPlayerMode(player, modeName) then
 		return false
 	end
+	if currentModeReady then return true end
 
-	if not stateService:SetSelectedPlayerMode(player, modeName) then
+	-- LoadCharacter can yield; reject duplicate requests until the new rig settles.
+	self._modeTransitionInProgress[player] = true
+	local ok, spawned = pcall(function()
+		local launcherService = ServiceResolver.Get(self._context, "LauncherService")
+		if modeName == GameStates.PlayerMode.Human and launcherService and typeof(launcherService.ResetPlayerRuntime) == "function" then
+			launcherService:ResetPlayerRuntime(player)
+		end
+		self:_disconnectDeathSignal(player)
+		self:_destroyPawn(player)
+		local character = player.Character
+		if character then
+			player.Character = nil
+			character:Destroy()
+		end
+		if modeName == GameStates.PlayerMode.Human then
+			return self:SpawnHumanCharacter(player, 1, "LobbyMap") ~= nil
+		end
+		return self:SpawnPawn(player, 1, "LobbyMap") ~= nil
+	end)
+	self._modeTransitionInProgress[player] = nil
+	if not ok then
+		warn(string.format("[PLAYER_SERVICE] Mode transition failed for %s -> %s: %s", player.Name, modeName, tostring(spawned)))
 		return false
 	end
-
-	local launcherService = ServiceResolver.Get(self._context, "LauncherService")
-	if modeName == GameStates.PlayerMode.Human and launcherService and typeof(launcherService.ResetPlayerRuntime) == "function" then
-		launcherService:ResetPlayerRuntime(player)
-	end
-
-	self:_disconnectDeathSignal(player)
-	self:_destroyPawn(player)
-	local character = player.Character
-	if character then
-		player.Character = nil
-		character:Destroy()
-	end
-
-	if modeName == GameStates.PlayerMode.Human then
-		return self:SpawnHumanCharacter(player, 1, "LobbyMap") ~= nil
-	end
-	return self:SpawnPawn(player, 1, "LobbyMap") ~= nil
+	return spawned == true
 end
 
 function PlayerService:SpawnForActiveMode(player: Player, spawnIndex: number?, mapName: string?, modeName: string?)
@@ -1281,7 +1297,6 @@ function PlayerService:SpawnPawn(player, spawnIndex: number?, mapName: string?)
 	pawn:PivotTo(spawnCFrame)
 	pawn.Parent = self._pawnsFolder
 	player.Character = pawn
-	setPreplacedStatusEffectsEnabled(pawn.PrimaryPart, false)
 	pawn.PrimaryPart.Massless = false
 	pawn.PrimaryPart:SetNetworkOwner(player)
 	self._playerToLauncher[player] = pawn

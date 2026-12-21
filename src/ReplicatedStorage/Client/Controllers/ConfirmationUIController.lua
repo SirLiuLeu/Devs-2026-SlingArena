@@ -84,13 +84,12 @@ function ConfirmationUIController:RequestConfirm(text: string, onConfirmCallback
 
 	if self._activeRequestId ~= nil then
 		warn(string.format(
-			"[CONFIRMATION_UI] Replacing active confirmation request id=%d with a new request.",
+			"[CONFIRMATION_UI] Request was rejected because confirmation id=%d is still active.",
 			self._activeRequestId
 		))
-		self:_finish(false, "replaced_by_new_request")
-	else
-		self:_setVisible(false)
+		return false
 	end
+	self:_setVisible(false)
 
 	self._requestSequence += 1
 	local requestId = self._requestSequence

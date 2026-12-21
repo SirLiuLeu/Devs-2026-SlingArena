@@ -29,6 +29,7 @@ function RoundService.new(context)
 	self._rageActive = false
 	self._roundTimer = 0
 	self._roundEndElapsed = 0
+	self._lastRoundEndCountdownSentSeconds = nil :: number?
 	self._awaitsElapsed = 0
 	self._lastCountdownSentSeconds = nil :: number?
 	self._roundParticipantCount = 0
@@ -208,6 +209,17 @@ function RoundService:_notifyCountdown(player: Player, secondsRemaining: number)
 	end
 end
 
+function RoundService:_notifyRoundEndCountdown(player: Player, secondsRemaining: number)
+	if self._context.EventBus then
+		self._context.EventBus:Fire(
+			"RoundEndCountdown",
+			player,
+			math.max(0, math.floor(secondsRemaining)),
+			self._roundId
+		)
+	end
+end
+
 function RoundService:_beginAwaitsCountdown()
 	if self._state ~= GameStates.MapRoundState.Lobby then
 		return
@@ -337,6 +349,7 @@ function RoundService:_abortIfArenaEmpty(): boolean
 	self._rageActive = false
 	self._roundTimer = 0
 	self._roundEndElapsed = 0
+	self._lastRoundEndCountdownSentSeconds = nil :: number?
 	self._awaitsElapsed = 0
 	self._lastCountdownSentSeconds = nil
 	self._roundParticipantCount = 0
@@ -564,6 +577,7 @@ function RoundService:_beginRoundEnd()
 		teamService:SetRageActive(false)
 	end
 	self._roundEndElapsed = 0
+	self._lastRoundEndCountdownSentSeconds = ROUND_END_RESULTS_SECONDS
 
 	local playerStateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local participants = {}
@@ -595,6 +609,9 @@ function RoundService:_beginRoundEnd()
 	local progressPointService = ServiceResolver.Get(self._context, "ProgressPointService")
 
 	self:_setState(GameStates.MapRoundState.RoundEnd)
+	for _, participant in ipairs(participants) do
+		self:_notifyRoundEndCountdown(participant, ROUND_END_RESULTS_SECONDS)
+	end
 
 	if progressPointService and typeof(progressPointService.AwardRoundGiftBoxes) == "function" then
 		progressPointService:AwardRoundGiftBoxes(participants, winner)
@@ -640,6 +657,7 @@ function RoundService:_startPostRound()
 	self._roundId += 1
 	self._roundTimer = 0
 	self._roundEndElapsed = 0
+	self._lastRoundEndCountdownSentSeconds = nil :: number?
 	self._awaitsElapsed = 0
 	self._lastCountdownSentSeconds = nil
 	self._roundParticipantCount = 0
@@ -714,6 +732,17 @@ function RoundService:_step(dt: number)
 		end
 	elseif self._state == GameStates.MapRoundState.RoundEnd then
 		self._roundEndElapsed += dt
+		local remaining = math.max(0, math.ceil(ROUND_END_RESULTS_SECONDS - self._roundEndElapsed))
+		if remaining > 0 and remaining ~= self._lastRoundEndCountdownSentSeconds then
+			self._lastRoundEndCountdownSentSeconds = remaining
+			local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+			for _, player in ipairs(Players:GetPlayers()) do
+				local state = stateService and stateService:GetState(player)
+				if state and state.LocationState ~= GameStates.SessionState.Lobby then
+					self:_notifyRoundEndCountdown(player, remaining)
+				end
+			end
+		end
 		if self._roundEndElapsed >= ROUND_END_RESULTS_SECONDS then
 			self:_startPostRound()
 		end

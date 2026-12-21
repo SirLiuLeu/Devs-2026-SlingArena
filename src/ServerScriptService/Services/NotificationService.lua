@@ -49,6 +49,9 @@ function NotificationService:Start()
 	table.insert(self._connections, eventBus:On("RoundCountdown", function(player: Player, secondsRemaining: number)
 		self:_handleRoundCountdown(player, secondsRemaining)
 	end))
+	table.insert(self._connections, eventBus:On("RoundEndCountdown", function(player: Player, secondsRemaining: number)
+		self:_handleRoundEndCountdown(player, secondsRemaining)
+	end))
 	table.insert(self._connections, eventBus:On("ArenaJoinCooldown", function(player: Player, remainingSeconds: number)
 		self:_send(player, "ArenaJoinCooldown", { seconds = math.max(1, math.ceil(remainingSeconds)) })
 	end))
@@ -109,6 +112,11 @@ end
 function NotificationService:_handleRoundCountdown(player: Player, secondsRemaining: number)
 	local seconds = math.max(0, math.floor(tonumber(secondsRemaining) or 0))
 	self:_send(player, "StartRoundCountdown", { seconds = seconds })
+end
+
+function NotificationService:_handleRoundEndCountdown(player: Player, secondsRemaining: number)
+	local seconds = math.max(0, math.floor(tonumber(secondsRemaining) or 0))
+	self:_send(player, "ReturnLobbyCountdown", { seconds = seconds })
 end
 
 function NotificationService:_handleRoundStateChanged(payload: any)

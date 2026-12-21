@@ -9,7 +9,7 @@ NotificationConfigData.Priority = {
 	Critical = 100,
 }
 
-export type NotificationType = "DiamondReward" | "PlayerKill" | "RoundState" | "ArenaJoinCooldown" | "FoodConsumed" | "RoundEndReward" | "StartRoundCountdown" | "Generic"
+export type NotificationType = "DiamondReward" | "PlayerKill" | "RoundState" | "ArenaJoinCooldown" | "FoodConsumed" | "RoundEndReward" | "StartRoundCountdown" | "ReturnLobbyCountdown" | "Generic"
 
 export type NotificationStyle = {
 	BackgroundColor: Color3,
@@ -122,6 +122,21 @@ NotificationConfigData.Types = {
 		DisplaySeconds = 3,
 		FadeOutSeconds = 2,
 		ReplaceKey = "RoundCountdown",
+		Style = {
+			BackgroundColor = Color3.fromRGB(30, 38, 58),
+			AccentColor = Color3.fromRGB(115, 175, 255),
+			TextColor = Color3.fromRGB(245, 250, 255),
+			Icon = "",
+		},
+	},
+	ReturnLobbyCountdown = {
+		Type = "ReturnLobbyCountdown",
+		I18nKey = "notification.round.return_lobby_countdown",
+		FallbackText = "Trở về Lobby sau {seconds}s",
+		Priority = NotificationConfigData.Priority.High,
+		DisplaySeconds = 2,
+		FadeOutSeconds = 0.15,
+		ReplaceKey = "RoundEndCountdown",
 		Style = {
 			BackgroundColor = Color3.fromRGB(30, 38, 58),
 			AccentColor = Color3.fromRGB(115, 175, 255),

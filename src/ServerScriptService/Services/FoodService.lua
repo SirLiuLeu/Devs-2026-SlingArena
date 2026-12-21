@@ -933,12 +933,13 @@ function FoodService:GetActiveHPFoodFromInstance(instance: Instance): (Model?, s
 				and entry.IsActive == true
 				and entry.IsConsumed ~= true
 				and entry.IsPendingDestroy ~= true
-				and entry.CurrentHP > 0
-				and current.Parent ~= nil
-				and current:GetAttribute("FoodId") == entry.Id
 				and rule ~= nil
 				and rule.Touch ~= true
-				and rule.Type ~= "Common" then
+				and rule.Type ~= "Common"
+				and type(entry.CurrentHP) == "number"
+				and entry.CurrentHP > 0
+				and current.Parent ~= nil
+				and current:GetAttribute("FoodId") == entry.Id then
 				return current, entry.Id
 			end
 		end
