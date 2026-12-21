@@ -99,7 +99,7 @@
 | `ConfirmationTextConfig.lua` | Shared confirmation and team-feedback messages, with `vi`/`en` lookup and placeholder substitution. | `TeamSelectionUIController`, `UIController`, `LauncherInventoryUIController` |
 | `DailyLoginConfig.lua` | Twenty tiered single-reward bundles (each Diamonds OR one Item type), six bundle selections per cycle, and Day 7 Pet rarity weights (Rare 65%, Epic 30%, Legendary 5%). | `DailyLoginService` |
 | `DebugConfig.lua` | Debug and diagnostic feature flags. | client and server diagnostics |
-| `FloatingTextConfig.lua` | Shared styles for floating Damage, Heal, and EXP text. | `PlayerService` |
+| `FloatingTextConfig.lua` | Shared styles for floating Damage, Heal, Absorbed and EXP text. | `PlayerService`, `FloatingTextController` |
 | `GiftBoxConfig.lua` | Weighted Gift Box reward pool; all item entries are validated against `ItemConfig` and weights total 100. | `ItemService` |
 | `GameConfig.lua` | Runtime flag durations, stacking/tick behavior and status-effect visual configuration. | `FlagService`, `PlayerStateService` |
 | `ItemConfig.lua` | Item catalog and shared item metadata, Shop script text, and Diamond prices for x1/x10 purchases. Bomb tuning includes blast radius, max damage falloff, knockback, and beep interval; `gift_box` is a consumable. | `InventoryUIController`, `InventoryDataProvider`, `RewardRoller`, `MockData`, `ItemService`, `BombService` |
@@ -408,3 +408,11 @@
 - Round Player Level requirement now equals BaseExp + level * ExpPerLevel + LevelRequiredExpFlatBonus; the new BalanceConfig.LevelRequiredExpFlatBonus is 50. This changes thresholds only; Food/Kill EXP rewards and EXP bonus multipliers remain unchanged. Current cumulative requirements are 8,374 EXP to Level 80 and 11,286 EXP to Level 100.
 - Generic client-rendered Pets now use a follow comfort zone: they can lag by up to the configured position/rotation thresholds before returning. Return translation is capped at 20 studs/second and yaw/rotation correction is separately bounded. At more than 50 studs from the owner, a Pet teleports beside the owner and flies back to its slot; above 100 studs it teleports directly to the slot. PetRenderConfig owns these thresholds.
 - Phoenix (PlasmaBall) deliberately retains the exact PetFollowLayout.GetFollowCFrame slot/cast pivot shared with server projectile spawning. Its visual must remain aligned with the server's PlasmaBall origin; only its post-Cast return motion is speed-capped. Generic comfort-zone movement must not be applied to Phoenix.
+
+
+## Player FloatingText privacy update (2026-12-22)
+
+- Player-targeted Damage, Heal, Absorbed and EXP floating numbers are sent through the existing `GameplayFeedback` RemoteEvent only to the affected Player and rendered by `FloatingTextController` on that client.
+- Food damage FloatingText still uses the server-world `PlayerService:ShowFloatingText` path so players can see damage dealt to Food.
+- HP and Shield state replication is unchanged; this affects floating-number presentation only.
+- Roblox Studio two-client verification remains required.
