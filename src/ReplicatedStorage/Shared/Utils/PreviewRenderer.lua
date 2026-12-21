@@ -91,10 +91,15 @@ local function prepareModel(model: Model)
 		end
 	end
 	if not root then root = model:FindFirstChildWhichIsA("BasePart", true) end
-	if root then model.PrimaryPart = root end
+	if root then
+		model.PrimaryPart = root
+		root.Anchored = true
+	end
 	for _, item in ipairs(model:GetDescendants()) do
 		if item:IsA("BasePart") then
-			item.Anchored = true
+			-- Anchor only the rig root. Motor6D-connected body parts remain free
+			-- so the Animator can apply Idle poses inside the WorldModel.
+			if item ~= root then item.Anchored = false end
 			item.CanCollide = false
 			item.CanTouch = false
 			item.CanQuery = false
