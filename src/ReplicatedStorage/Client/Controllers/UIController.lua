@@ -12,6 +12,7 @@ local InventoryUIController = require(ReplicatedStorage.Client.Controllers.Inven
 local PetInventoryUIController = require(ReplicatedStorage.Client.Controllers.PetInventoryUIController)
 local LauncherInventoryUIController = require(ReplicatedStorage.Client.Controllers.LauncherInventoryUIController)
 local ConfirmationUIController = require(ReplicatedStorage.Client.Controllers.ConfirmationUIController)
+local FloatingTextController = require(ReplicatedStorage.Client.Controllers.FloatingTextController)
 local ConfirmationTextConfig = require(ReplicatedStorage.Shared.Config.ConfirmationTextConfig)
 local WorldProximityUIController = require(ReplicatedStorage.Client.Controllers.WorldProximityUIController)
 local InventoryDataProvider = require(ReplicatedStorage.Client.Services.InventoryDataProvider)
@@ -179,6 +180,7 @@ function UIController.new(playerGui: PlayerGui, dependencies: Dependencies)
 	self._connectedScopedUiRoots = {}
 	self.SoundEnabled = SoundManager.IsEnabled()
 	self.ConfirmationUIController = ConfirmationUIController.new(playerGui)
+	self.FloatingTextController = FloatingTextController.new()
 	self.InventoryUIController = InventoryUIController.new(playerGui)
 	self.PetInventoryUIController = PetInventoryUIController.new(playerGui)
 	self.LauncherInventoryUIController = LauncherInventoryUIController.new(playerGui)
@@ -845,6 +847,7 @@ end
 
 function UIController:Start()
 	if DebugConfig.VerboseTrace then print(string.format("[DIAG][UIController] Start begin existingConnections=%d t=%.3f", #self.Connections, os.clock())) end
+	if self.FloatingTextController then self.FloatingTextController:Start() end
 	self:_resolveUiReferences()
 	self:_startAvailableFeatureControllers()
 	self:_bindResolvedUiReferences()
@@ -1049,6 +1052,7 @@ function UIController:Start()
 end
 
 function UIController:Destroy()
+	if self.FloatingTextController then self.FloatingTextController:Destroy() end
 	if self.InventoryUIController then self.InventoryUIController:Destroy() end
 	if self.PetInventoryUIController then self.PetInventoryUIController:Destroy() end
 	if self.LauncherInventoryUIController then self.LauncherInventoryUIController:Destroy() end
