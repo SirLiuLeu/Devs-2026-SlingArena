@@ -367,6 +367,7 @@ DataModel
 │     ├─ Controllers
 │     │  ├─ DailyLoginUIController.lua
 │     │  ├─ DailyQuestUIController.lua
+│     │  ├─ FloatingTextController.lua
 │     │  ├─ TeamSelectionUIController.lua
 │     │  └─ UIController.lua
 │     └─ Services
