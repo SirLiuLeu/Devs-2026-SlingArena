@@ -447,7 +447,7 @@ DataModel
 │  │  │     ├─ TeamIcon (Image)
 │  │  │     ├─ PlayerCount (TextLabel)
 │  │  │     └─ TeamName (TextLabel)
-│  │  └─ ToggleBtn (TextButton)
+│  │  └─ CloseButton (TextButton)
 │  │
 │  ├─ MatchScoreboardUI (ScreenGui)
 │  │  ├─ MainPanel (Frame)
@@ -668,6 +668,7 @@ DataModel
 │  │     ├─ Diamond
 │  │     │  ├─ DiamondIcon (ImageLabel)
 │  │     │  └─ Value (TextLabel)
+│  │     ├─ ToggleBtn (ImageButton)
 │  │     ├─ QuickHP (ImageButton)
 │  │     │  ├─ Time (TextLabel)
 │  │     │  ├─ Overlay (Frame)
@@ -700,9 +701,9 @@ DataModel
 │  └─ Maps (Folder/Model)
 │     ├─ LobbyMap (Model)
 │     │  ├─ SpawnPoints
-│     │  │  └─ LobbySpawn
-│     │  │  └─ Spinwheel
-│     │  ├─ Gate (optional join trigger)
+│     │  │  └─ SpawnPoint
+│     │  ├─ Gate (Model)
+│     │  │  └─ Gate (Part)
 │     │  ├─ Launcher (Folder)
 │     │  │  ├─ LauncherMaster (Model)
 │     │  │  └─ LauncherInventoryGUI_Part (Part)
