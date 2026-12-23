@@ -227,7 +227,7 @@ function MockPlayerData.UseItem(itemId: string, reason: string?): (boolean, stri
 		MOCK_PLAYER_DATA.OwnedItems[normalizedId] = nil
 	end
 	if normalizedId == "exp_card_500" then
-		MOCK_PLAYER_DATA.Exp += 500
+		MOCK_PLAYER_DATA.Exp += 100
 	end
 	emitChanged(reason or "ItemUsed")
 	local definition = ItemConfig.GetById(normalizedId)

@@ -101,11 +101,11 @@ ItemConfig.Items = {
 		effect = { kind = "Flag", flagName = "HPBoosted", flagParams = { Duration = 300, MaxHPBonusPercent = 30 } },
 	},
 	{
-		id = "exp_card_500", name = "500 EXP Card", description = "Immediately grants 500 EXP.",
-		script = "Sử dụng ngay để nhận 500 EXP.", shopPriceX1 = 40, shopPriceX10 = 360, 
+		id = "exp_card_500", name = "100 EXP Card", description = "Immediately grants 100 EXP. Limited to 10 uses per round.",
+		script = "Sử dụng ngay để nhận 100 EXP. Giới hạn 10 lần mỗi round.", shopPriceX1 = 40, shopPriceX10 = 360,
 		icon = "rbxassetid://121017572574132",
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 0.25,
-		effect = { kind = "Experience", experienceAmount = 500 },
+		effect = { kind = "Experience", experienceAmount = 100 },
 	},
 	{
 		id = "luck_buff_clover", name = "3-Leaf Clover", description = "Increase server-side diamond-drop chance by 30% per stack for 5 minutes. Reuse adds a stack and another 5 minutes (max 5 stacks).",

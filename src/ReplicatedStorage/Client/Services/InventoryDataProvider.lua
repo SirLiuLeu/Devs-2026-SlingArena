@@ -173,6 +173,12 @@ function InventoryDataProvider.new()
 			elseif payload.Result ~= "Consumed" then
 				self._state.lastUseResult = tostring(payload.Result or "ItemUseFailed")
 			end
+			if payload.Result == "RoundLimitReached"
+				and payload.ShowToast == true
+				and self._toastController
+				and typeof(self._toastController.Enqueue) == "function" then
+				self._toastController:Enqueue("Bạn đã sử dụng tối đa 10 thẻ EXP trong round này.")
+			end
 			self:_emitChanged()
 		end)
 	end

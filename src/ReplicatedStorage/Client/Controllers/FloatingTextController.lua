@@ -1,7 +1,7 @@
 --!strict
 
--- Renders Player-owned FloatingText locally. The server sends this message only
--- to the affected Player; HP/Shield state continues to replicate independently.
+-- Renders recipient-only healing and EXP feedback locally.
+-- Player damage, absorbed damage, and Food damage use replicated server-world BillboardGuis.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")

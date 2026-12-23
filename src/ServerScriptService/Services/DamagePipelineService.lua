@@ -436,9 +436,9 @@ function DamagePipelineService:_showAbsorbedDamage(victim: Player, absorbedAmoun
 		return
 	end
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
-	local root = playerService and playerService:GetRoot(victim)
-	if root and playerService and typeof(playerService.ShowFloatingTextForPlayer) == "function" then
-		playerService:ShowFloatingTextForPlayer(victim, root, "Absorbed", absorbedAmount)
+	local hitbox = playerService and playerService:GetHitbox(victim)
+	if hitbox and playerService and typeof(playerService.ShowFloatingText) == "function" then
+		playerService:ShowFloatingText(hitbox, "Absorbed", absorbedAmount)
 	end
 end
 

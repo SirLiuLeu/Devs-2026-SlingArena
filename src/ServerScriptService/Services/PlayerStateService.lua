@@ -701,8 +701,8 @@ function PlayerStateService:ApplyDamage(player: Player, amount: number, allowHum
 	if damageTaken > 0 then
 		local playerService = ServiceResolver.Get(self._context, "PlayerService")
 		local hitbox = playerService and playerService:GetHitbox(player)
-		if hitbox and playerService and typeof(playerService.ShowFloatingTextForPlayer) == "function" then
-			playerService:ShowFloatingTextForPlayer(player, hitbox, "Damage", damageTaken)
+		if hitbox and playerService and typeof(playerService.ShowFloatingText) == "function" then
+			playerService:ShowFloatingText(hitbox, "Damage", damageTaken)
 		end
 	end
 	state.LastDamageTime = os.clock()

@@ -10,6 +10,9 @@ local GiftBoxConfig = require(ReplicatedStorage.Shared.Config.GiftBoxConfig)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local ServiceResolver = require(script.Parent.Infrastructure.ServiceResolver)
 
+local EXP_CARD_ITEM_ID = "exp_card_500"
+local EXP_CARD_MAX_USES_PER_ROUND = 10
+
 local ItemService = {}
 ItemService.__index = ItemService
 
@@ -17,6 +20,8 @@ function ItemService.new(context)
 	local self = setmetatable({}, ItemService)
 	self._context = context
 	self._cooldownEnds = {} :: { [Player]: { [string]: number } }
+	-- Keyed by UserId so a reconnect to this server cannot reset a round's EXP-card limit.
+	self._expCardUsesByUserId = {} :: { [number]: { RoundId: number, Count: number, LimitToastShown: boolean } }
 	self._consumeRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.ConsumeItem) :: RemoteEvent?
 	self._legacyPotionRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.ConsumeHpPotion) :: RemoteEvent?
 	return self
@@ -82,12 +87,43 @@ function ItemService:TryConsume(player: Player, itemId: string): (boolean, strin
 
 	local effect = item.effect
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	local expCardUseEntry: { RoundId: number, Count: number, LimitToastShown: boolean }? = nil
 	-- Immediate EXP cards require a valid round progression. Timed buffs are
 	-- usable in every round state and are preserved through round-start resets.
 	if effect.kind == "Experience" then
 		if not stateService or typeof(stateService.CanGainRoundExp) ~= "function" or not stateService:CanGainRoundExp(player) then
 			self:_feedback(player, itemId, "NotInRound")
 			return false, "NotInRound"
+		end
+
+		if itemId == EXP_CARD_ITEM_ID then
+			local state = stateService:GetState(player)
+			local progressionRoundId = state and tonumber(state.ProgressionRoundId)
+			if not progressionRoundId then
+				self:_feedback(player, itemId, "NotInRound")
+				return false, "NotInRound"
+			end
+
+			expCardUseEntry = self._expCardUsesByUserId[player.UserId]
+			if not expCardUseEntry or expCardUseEntry.RoundId ~= progressionRoundId then
+				expCardUseEntry = {
+					RoundId = progressionRoundId,
+					Count = 0,
+					LimitToastShown = false,
+				}
+				self._expCardUsesByUserId[player.UserId] = expCardUseEntry
+			end
+
+			if expCardUseEntry.Count >= EXP_CARD_MAX_USES_PER_ROUND then
+				local showToast = not expCardUseEntry.LimitToastShown
+				expCardUseEntry.LimitToastShown = true
+				self:_feedback(player, itemId, "RoundLimitReached", nil, {
+					RoundId = progressionRoundId,
+					Limit = EXP_CARD_MAX_USES_PER_ROUND,
+					ShowToast = showToast,
+				})
+				return false, "RoundLimitReached"
+			end
 		end
 	end
 
@@ -140,6 +176,10 @@ function ItemService:TryConsume(player: Player, itemId: string): (boolean, strin
 			growthService:GrantExperience(player, effect.experienceAmount or 0, "Consumable:" .. itemId)
 		elseif stateService then
 			stateService:GrantExp(player, effect.experienceAmount or 0)
+		end
+		-- Count only after the inventory transaction succeeded and the EXP effect was dispatched.
+		if itemId == EXP_CARD_ITEM_ID and expCardUseEntry then
+			expCardUseEntry.Count += 1
 		end
 	elseif effect.kind == "Flag" and stateService and effect.flagName then
 		stateService:ApplyFlag(player, effect.flagName, effect.flagParams and effect.flagParams.Duration, "Consumable:" .. itemId, effect.flagParams)
