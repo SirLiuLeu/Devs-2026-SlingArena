@@ -410,9 +410,18 @@
 - Phoenix (PlasmaBall) deliberately retains the exact PetFollowLayout.GetFollowCFrame slot/cast pivot shared with server projectile spawning. Its visual must remain aligned with the server's PlasmaBall origin; only its post-Cast return motion is speed-capped. Generic comfort-zone movement must not be applied to Phoenix.
 
 
-## Player FloatingText privacy update (2026-12-22)
+## Player FloatingText replication update (2026-12-24)
 
-- Player-targeted Damage, Heal, Absorbed and EXP floating numbers are sent through the existing `GameplayFeedback` RemoteEvent only to the affected Player and rendered by `FloatingTextController` on that client.
-- Food damage FloatingText still uses the server-world `PlayerService:ShowFloatingText` path so players can see damage dealt to Food.
-- HP and Shield state replication is unchanged; this affects floating-number presentation only.
+- Player actual-HP Damage and Absorbed/Shield floating numbers use `PlayerService:ShowFloatingText`, creating a server-world BillboardGui so every client can observe the same combat event.
+- Player combat numbers and Food damage numbers are anchored to the relevant Hitbox; Food damage already used the server-world path.
+- Heal and EXP remain recipient-only through `ShowFloatingTextForPlayer` and the client `FloatingTextController`.
 - Roblox Studio two-client verification remains required.
+
+
+## Lobby navigation, TeamSelection, Gate joining, and EXP Card limit (2026-12-24)
+
+- `TeamSelectionUIController` resolves its toggle at `MainHUD.Root.ToggleBtn`; the ScreenGui starts disabled, the popup content stays visible, and `TeamSelectionGui.Enabled` controls open/close. `CloseButton` closes the ScreenGui. The toggle is visible only when the player's authoritative `CurrentMap` is an Arena map, `LocationState` is InGame, and RoundService is in EarlyGame/FinalPhase.
+- `UIController` hides `MainHUD.Root.Home` for Lobby players. `RoundService:LeaveArena` applies rejoin cooldown only to an actual participant and skips spawning when the Hitbox is already within 4 studs of the authoritative Lobby SpawnPoint.
+- `MapService` detects entry into the Lobby Gate server-side using Hitbox-to-oriented-Part proximity (10 studs from the Gate volume), then emits `LobbyGateTouched`; `RoundService` consumes the event and reuses `JoinArena`. RoundService subscribes before MapService starts its Heartbeat scanner to prevent a startup event race. Gate must be spatially separated from the Lobby SpawnPoint to avoid auto-joining a player who spawns beside it.
+- The EXP Card retains internal item ID `exp_card_500` for existing profile, Daily Login, and Gift Box compatibility, but is presented as `100 EXP Card` and grants 100 EXP. `ItemService` enforces 10 uses per player per `ProgressionRoundId`, retains the count across reconnects within the same server, rejects the 11th use before consuming inventory, and sends at most one limit toast per player/round. Existing shop prices remain unchanged.
+- Static source review completed; Roblox Studio multi-client, proximity, and UI hierarchy verification remains required.

@@ -51,6 +51,15 @@ function RoundService.new(context)
 	self._startSafeZoneRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.StartSafeZone) :: RemoteEvent?
 	self._plus1MinuteRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.Plus1Minute) :: RemoteEvent?
 	self._endRoundRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.EndRound) :: RemoteEvent?
+
+	-- Subscribe during construction: MapService starts Gate proximity sensing in Init,
+	-- so its first Heartbeat must not race RoundService:Init's EventBus subscription.
+	self._lobbyGateConnection = if context.EventBus then context.EventBus:On("LobbyGateTouched", function(player)
+		if typeof(player) == "Instance" and player:IsA("Player") and player.Parent == Players then
+			self:JoinArena(player)
+		end
+	end) else nil
+
 	return self
 end
 
@@ -65,13 +74,6 @@ function RoundService:Init()
 			end
 		end)
 	end)
-	if self._context.EventBus then
-		self._context.EventBus:On("LobbyGateTouched", function(player)
-			if typeof(player) == "Instance" and player:IsA("Player") and player.Parent == Players then
-				self:JoinArena(player)
-			end
-		end)
-	end
 	if self._joinRemote then
 		self._joinRemote.OnServerEvent:Connect(function(player)
 			self:JoinArena(player)

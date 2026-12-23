@@ -440,14 +440,16 @@ DataModel
 │  │     ├─ UIListLayout
 │  │     └─  Slot_1, Slot_2, Slot_3,... Slot_N (ToastTemplate Frames) -- Script Spawn in run time  (Frame)
 │  │
-│  ├─ TeamSelectionGui (ScreenGui)
-│  │  ├─ TeamPopupFrame
+│  ├─ TeamSelectionGui (ScreenGui; Enabled=false outside active Arena phases)
+│  │  ├─ TeamPopupFrame (Frame; ScreenGui.Enabled controls open/close)
 │  │  │  └─ Yellow, White, Red, Blue (TextButton)
 │  │  │     ├─ UICorner
 │  │  │     ├─ TeamIcon (Image)
 │  │  │     ├─ PlayerCount (TextLabel)
 │  │  │     └─ TeamName (TextLabel)
 │  │  └─ CloseButton (TextButton)
+│  │
+│  │  MainHUD.Root.ToggleBtn is the external toggle for TeamSelectionGui.
 │  │
 │  ├─ MatchScoreboardUI (ScreenGui)
 │  │  ├─ MainPanel (Frame)
@@ -668,7 +670,7 @@ DataModel
 │  │     ├─ Diamond
 │  │     │  ├─ DiamondIcon (ImageLabel)
 │  │     │  └─ Value (TextLabel)
-│  │     ├─ ToggleBtn (ImageButton)
+│  │     ├─ ToggleBtn (ImageButton; opens TeamSelectionGui only during active Arena phases)
 │  │     ├─ QuickHP (ImageButton)
 │  │     │  ├─ Time (TextLabel)
 │  │     │  ├─ Overlay (Frame)
