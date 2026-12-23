@@ -1,7 +1,13 @@
 --!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServiceResolver = require(script.Parent.Infrastructure.ServiceResolver)
 
+local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local Workspace = game:GetService("Workspace")
+
+local LOBBY_GATE_PROXIMITY_RANGE = 10
 
 local FOOD_ZONE_TYPES = {
 	Edge = { "Food5", "Food6", "Food7" },
@@ -88,7 +94,9 @@ function MapService.new(context)
 	self._antiGiantZones = {}
 	self._safeSpawnZones = {}
 	self._sizeRestrictedCorridors = {}
-	self._lobbyTouchedDebounce = {}
+	self._lobbyGateParts = {}
+	self._lobbyGateInside = {}
+	self._lobbyGateConnection = nil
 	return self
 end
 
@@ -240,29 +248,73 @@ function MapService:Init()
 		warn("Workspace.Maps folder is missing. MapService requires Workspace.Maps.LobbyMap and arena models.")
 	end
 	self:ActivateMap("LobbyMap")
+	self:_hookLobbyGates()
 end
 
 function MapService:_hookLobbyGates()
+	if self._lobbyGateConnection then return end
+
 	local lobby = self._mapRoot and self._mapRoot:FindFirstChild("LobbyMap")
 	if not lobby then
+		warn("[MapService] Workspace.Maps.LobbyMap is missing; Lobby Gate detection is disabled.")
 		return
 	end
+
+	table.clear(self._lobbyGateParts)
 	for _, part in ipairs(lobby:GetDescendants()) do
 		if part:IsA("BasePart") and part.Name == "Gate" then
-			part.Touched:Connect(function(hit)
-				local model = hit:FindFirstAncestorOfClass("Model")
-				if not model then return end
-				local playerService = ServiceResolver.Get(self._context, "PlayerService")
-				if not playerService then return end
-				local player = playerService:GetPlayerFromPawn(model)
-				if not player then return end
-				if self._lobbyTouchedDebounce[player] then return end
-				self._lobbyTouchedDebounce[player] = true
-				self._context.EventBus:Fire("LobbyGateTouched", player)
-				task.delay(1, function() self._lobbyTouchedDebounce[player] = nil end)
-			end)
+			table.insert(self._lobbyGateParts, part)
 		end
 	end
+	if #self._lobbyGateParts == 0 then
+		warn("[MapService] LobbyMap has no BasePart named Gate; Lobby Gate detection is disabled.")
+		return
+	end
+
+	-- Server-side proximity sensing avoids relying on physics .Touched events for fast/small pawns.
+	-- The 10-stud range is measured from the nearest point on each oriented Gate volume.
+	self._lobbyGateConnection = RunService.Heartbeat:Connect(function()
+		local playerService = ServiceResolver.Get(self._context, "PlayerService")
+		local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+		if not playerService or not stateService then return end
+
+		for _, player in ipairs(Players:GetPlayers()) do
+			local hitbox = playerService:GetHitbox(player)
+			local inside = false
+			if hitbox and hitbox.Parent then
+				for _, gate in ipairs(self._lobbyGateParts) do
+					if gate.Parent then
+						local localPosition = gate.CFrame:PointToObjectSpace(hitbox.Position)
+						local halfSize = gate.Size * 0.5
+						local outsideDistance = Vector3.new(
+							math.max(math.abs(localPosition.X) - halfSize.X, 0),
+							math.max(math.abs(localPosition.Y) - halfSize.Y, 0),
+							math.max(math.abs(localPosition.Z) - halfSize.Z, 0)
+						)
+						if outsideDistance.Magnitude <= LOBBY_GATE_PROXIMITY_RANGE then
+							inside = true
+							break
+						end
+					end
+				end
+			end
+
+			local wasInside = self._lobbyGateInside[player] == true
+			if inside and not wasInside then
+				local state = stateService:GetState(player)
+				if state and state.LocationState == GameStates.SessionState.Lobby and self._context.EventBus then
+					self._context.EventBus:Fire("LobbyGateTouched", player)
+				end
+			end
+			self._lobbyGateInside[player] = inside
+		end
+
+		for trackedPlayer in pairs(self._lobbyGateInside) do
+			if trackedPlayer.Parent ~= Players then
+				self._lobbyGateInside[trackedPlayer] = nil
+			end
+		end
+	end)
 end
 
 function MapService:ActivateMap(mapName: string)

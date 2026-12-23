@@ -65,6 +65,13 @@ function RoundService:Init()
 			end
 		end)
 	end)
+	if self._context.EventBus then
+		self._context.EventBus:On("LobbyGateTouched", function(player)
+			if typeof(player) == "Instance" and player:IsA("Player") and player.Parent == Players then
+				self:JoinArena(player)
+			end
+		end)
+	end
 	if self._joinRemote then
 		self._joinRemote.OnServerEvent:Connect(function(player)
 			self:JoinArena(player)
@@ -379,14 +386,39 @@ function RoundService:_abortIfArenaEmpty(): boolean
 end
 
 function RoundService:LeaveArena(player: Player)
-	self._lastLeaveByUserId[player.UserId] = os.time()
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
-	local lobbyMode = stateService:GetState(player) and stateService:GetState(player).SelectedPlayerMode or GameStates.PlayerMode.Human
-	ServiceResolver.Get(self._context, "PlayerService"):SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode)
+	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local mapService = ServiceResolver.Get(self._context, "MapService")
+	local state = stateService and stateService:GetState(player)
+	if not (stateService and playerService and mapService and state) then
+		warn("[RoundService] Cannot leave Arena: required services or player state are unavailable.")
+		return
+	end
+
+	local wasParticipant = state.LocationState ~= GameStates.SessionState.Lobby
+	local lobbySpawn = mapService:GetLobbySpawn()
+	local hitbox = playerService:GetHitbox(player)
+	local alreadyAtLobbySpawn = lobbySpawn ~= nil
+		and hitbox ~= nil
+		and (hitbox.Position - lobbySpawn.Position).Magnitude <= 4
+
+	-- Do not recreate/teleport a pawn that is already at the authoritative Lobby spawn.
+	if not alreadyAtLobbySpawn then
+		local lobbyMode = state.SelectedPlayerMode or GameStates.PlayerMode.Human
+		playerService:SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode)
+	end
+
+	-- Rejoin cooldown applies only when an actual participant leaves the current round.
+	if wasParticipant then
+		self._lastLeaveByUserId[player.UserId] = os.time()
+	end
 	stateService:SetCurrentMap(player, "LobbyMap")
 	stateService:SetLocationState(player, GameStates.SessionState.Lobby)
+
 	local teamService = ServiceResolver.Get(self._context, "TeamService")
-	if teamService and typeof(teamService.ClearPlayerTeam) == "function" then teamService:ClearPlayerTeam(player) end
+	if teamService and typeof(teamService.ClearPlayerTeam) == "function" then
+		teamService:ClearPlayerTeam(player)
+	end
 	self:_abortIfArenaEmpty()
 	self:_publishUiState()
 end

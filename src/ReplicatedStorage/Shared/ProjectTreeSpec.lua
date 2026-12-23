@@ -81,9 +81,10 @@ local ProjectTreeSpec = {
 			},
 		},
 		TeamSelection = {
-			ScreenGui = "TeamSelectionGui", -- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui (ScreenGui)
-			ToggleButton = "TeamSelectionGui.ToggleBtn", -- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui.ToggleBtn (TextButton/ImageButton)
-			PopupFrame = "TeamSelectionGui.TeamPopupFrame", -- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui.TeamPopupFrame (Frame, Visible=false)
+			ScreenGui = "TeamSelectionGui", -- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui (ScreenGui; disabled outside active Arena phases)
+			ToggleButton = "MainHUD.Root.ToggleBtn", -- [PROJECT_TREE_SPEC] StarterGui.MainHUD.Root.ToggleBtn
+			PopupFrame = "TeamSelectionGui.TeamPopupFrame", -- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui.TeamPopupFrame (Frame, Visible=true; ScreenGui.Enabled controls open/close)
+			CloseButton = "TeamSelectionGui.CloseButton", -- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui.CloseButton (TextButton)
 			-- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui.TeamPopupFrame.UIListLayout (UIListLayout) or UIGridLayout (UIGridLayout)
 			-- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui.TeamPopupFrame.UIPadding (UIPadding)
 			-- [PROJECT_TREE_SPEC] StarterGui.TeamSelectionGui.TeamPopupFrame.<TeamName> (TextButton named White, Yellow, Blue, or Red)

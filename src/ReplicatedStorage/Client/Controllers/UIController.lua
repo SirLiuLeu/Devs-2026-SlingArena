@@ -318,6 +318,11 @@ function UIController:_resolveUiReferences()
 	self.HPRecoveryBuff = self.HPRecoveryBuff or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.HPRecovery, { shouldWarn = false })
 	self.HPRecoveryTimeText = self.HPRecoveryTimeText or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.HPRecoveryTime, { shouldWarn = false })
 	self.HomeButton = self.HomeButton or resolveGuiButton(playerGui, ProjectTreeSpec.UI.MainHub.HomeButton, false)
+	if self.HomeButton then
+		local locationState = self.LastAuthoritativeState and self.LastAuthoritativeState.LocationState
+		self.HomeButton.Visible = type(locationState) == "string" and locationState ~= GameStates.SessionState.Lobby
+		self.HomeButton.Active = self.HomeButton.Visible
+	end
 	self.DiamondValueLabel = self.DiamondValueLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.MainHub.DiamondValue, false)
 	self.ExpBarFill = self.ExpBarFill or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.ExpProgress.Fill, { shouldWarn = false })
 	self.ExpValueLabel = self.ExpValueLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.MainHub.ExpProgress.ValueLabel, false)
@@ -649,9 +654,18 @@ function UIController:_bindResolvedUiReferences()
 		end)
 	end
 	if self.HomeButton then
-		self.HomeButton.Active = true
 		self:_connectOnce("HomeButton", self.HomeButton.MouseButton1Click, function()
-			self.ConfirmationUIController:RequestConfirm(ConfirmationTextConfig.Get("LeaveArena"), function() self.ClientService:RequestLeaveArena() end)
+			local state = self.LastAuthoritativeState
+			if type(state) ~= "table"
+				or type(state.LocationState) ~= "string"
+				or state.LocationState == GameStates.SessionState.Lobby then
+				self.HomeButton.Visible = false
+				self.HomeButton.Active = false
+				return
+			end
+			self.ConfirmationUIController:RequestConfirm(ConfirmationTextConfig.Get("LeaveArena"), function()
+				self.ClientService:RequestLeaveArena()
+			end)
 		end)
 	end
 	if self.QuickHpButton then
@@ -897,6 +911,11 @@ function UIController:Start()
 		if DebugConfig.VerboseTrace then print(string.format("[DIAG][UIController] StateUpdate received level=%s exp=%s hp=%s ownedPets=%s equippedPets=%s t=%.3f", tostring(state.Level), tostring(state.Exp), tostring(state.HpPotions), tostring(type(state.OwnedPets) == "table" and #state.OwnedPets or "n/a"), tostring(type(state.EquippedPets) == "table" and (function() local count = 0; for _ in pairs(state.EquippedPets) do count += 1 end; return count end)() or "n/a"), os.clock())) end
 		local previousState = self.LastAuthoritativeState
 		self.LastAuthoritativeState = state
+		if self.HomeButton then
+			local locationState = type(state) == "table" and state.LocationState or nil
+			self.HomeButton.Visible = type(locationState) == "string" and locationState ~= GameStates.SessionState.Lobby
+			self.HomeButton.Active = self.HomeButton.Visible
+		end
 		if self.ShopLogicService and typeof(state.Diamonds) == "number" then
 			self.ShopLogicService:SetBalanceFromState(state.Diamonds)
 		end

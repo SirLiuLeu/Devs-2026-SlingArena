@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local TeamConfig = require(ReplicatedStorage.Shared.Config.TeamConfig)
+local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local ConfirmationTextConfig = require(ReplicatedStorage.Shared.Config.ConfirmationTextConfig)
 local ProjectTreeSpec = require(ReplicatedStorage.Shared.ProjectTreeSpec)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
@@ -37,10 +38,13 @@ function TeamSelectionUIController.new(playerGui: PlayerGui)
 		_teamButtons = {},
 		_flashVersions = {},
 		_currentTeamId = nil,
+		_currentMap = nil,
+		_locationState = nil,
+		_roundState = nil,
 		_rageActive = false,
 		_localCooldownEndsAt = 0,
 		_lastRequestedTeamId = nil,
-		_teamConfirmationPopupWasVisible = false,
+		_teamConfirmationGuiWasEnabled = false,
 	}, TeamSelectionUIController)
 end
 
@@ -103,6 +107,30 @@ function TeamSelectionUIController:_flashFullTeam(teamId: string?)
 	end)
 end
 
+function TeamSelectionUIController:_isTeamSelectionAvailable(): boolean
+	return self._locationState == GameStates.SessionState.InGame
+		and type(self._currentMap) == "string"
+		and string.find(self._currentMap, "Arena", 1, true) ~= nil
+		and (self._roundState == GameStates.MapRoundState.EarlyGame
+			or self._roundState == GameStates.MapRoundState.FinalPhase)
+end
+
+function TeamSelectionUIController:_refreshAvailability()
+	local available = self:_isTeamSelectionAvailable()
+	if self._toggle and self._toggle:IsA("GuiButton") then
+		self._toggle.Visible = available
+		self._toggle.Active = available
+	end
+	if not available and self._gui then
+		self._gui.Enabled = false
+	end
+end
+
+function TeamSelectionUIController:_setGuiEnabled(enabled: boolean)
+	if not self._gui then return end
+	self._gui.Enabled = enabled and self:_isTeamSelectionAvailable()
+end
+
 function TeamSelectionUIController:_teamPlayerCount(teamId: string): number
 	local count = 0
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -123,6 +151,10 @@ function TeamSelectionUIController:_logRejectedRequest(reason: string, teamId: a
 end
 
 function TeamSelectionUIController:_requestTeamChange(teamId: string)
+	if not self:_isTeamSelectionAvailable() then
+		self:_refreshAvailability()
+		return
+	end
 	local localPlayer = Players.LocalPlayer
 	local attributedTeamId = localPlayer:GetAttribute("TeamId")
 	if type(attributedTeamId) == "string" then
@@ -180,8 +212,8 @@ function TeamSelectionUIController:_requestTeamChange(teamId: string)
 	local sourceTeamId = self._currentTeamId or "None"
 	self._lastRequestedTeamId = teamId
 	self._pendingTeamConfirmation = { sourceTeam = sourceTeamId, targetTeam = teamId }
-	self._teamConfirmationPopupWasVisible = self._popup ~= nil and self._popup:IsA("GuiObject") and self._popup.Visible
-	if self._teamConfirmationPopupWasVisible and self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = false end
+	self._teamConfirmationGuiWasEnabled = self._gui ~= nil and self._gui.Enabled
+	self:_setGuiEnabled(false)
 	local message = ConfirmationTextConfig.Get("ChangeTeam", {
 		currentTeam = sourceTeamId,
 		team = teamId,
@@ -216,8 +248,10 @@ function TeamSelectionUIController:_requestTeamChange(teamId: string)
 	end, function()
 		self._pendingTeamConfirmation = nil
 		if self._lastRequestedTeamId == teamId then self._lastRequestedTeamId = nil end
-		if self._teamConfirmationPopupWasVisible and self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = true end
-		self._teamConfirmationPopupWasVisible = false
+		if self._teamConfirmationGuiWasEnabled and self:_isTeamSelectionAvailable() then
+			self:_setGuiEnabled(true)
+		end
+		self._teamConfirmationGuiWasEnabled = false
 		print(string.format(
 			"[TEAM_CHANGE_CLIENT] stage=confirm_action confirmed=false player=%s fromTeam=%s targetTeam=%s",
 			Players.LocalPlayer.Name,
@@ -229,7 +263,7 @@ function TeamSelectionUIController:_requestTeamChange(teamId: string)
 	if not confirmationShown then
 		self._pendingTeamConfirmation = nil
 		self._lastRequestedTeamId = nil
-		self._teamConfirmationPopupWasVisible = false
+		self._teamConfirmationGuiWasEnabled = false
 		warn("[TEAM_SELECTION_UI] ChangeTeam request was not sent because confirmation UI could not be shown.")
 	end
 end
@@ -239,9 +273,11 @@ function TeamSelectionUIController:Start()
 	self._gui = PathResolver.resolvePath(self._playerGui, ui.ScreenGui) :: ScreenGui?
 	self._toggle = PathResolver.resolvePath(self._playerGui, ui.ToggleButton)
 	self._popup = PathResolver.resolvePath(self._playerGui, ui.PopupFrame)
+	self._closeButton = PathResolver.resolvePath(self._playerGui, ui.CloseButton)
 	if not self._gui then warnMissing("StarterGui.TeamSelectionGui (ScreenGui)") end
-	if not (self._toggle and self._toggle:IsA("GuiButton")) then warnMissing("TeamSelectionGui.ToggleBtn (GuiButton)") end
+	if not (self._toggle and self._toggle:IsA("GuiButton")) then warnMissing("MainHUD.Root.ToggleBtn (GuiButton)") end
 	if not (self._popup and self._popup:IsA("GuiObject")) then warnMissing("TeamSelectionGui.TeamPopupFrame (Frame)") end
+	if not (self._closeButton and self._closeButton:IsA("GuiButton")) then warnMissing("TeamSelectionGui.CloseButton (GuiButton)") end
 	if self._toggle and self._toggle:IsA("GuiButton") then
 		self._toggleOriginalBackground = self._toggle.BackgroundColor3
 		if self._toggle:IsA("ImageButton") then self._toggleOriginalImageColor = self._toggle.ImageColor3 end
@@ -250,10 +286,21 @@ function TeamSelectionUIController:Start()
 			self._toggleOriginalTextColor = self._toggle.TextColor3
 		end
 	end
-	if self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = false end
-	if self._toggle and self._toggle:IsA("GuiButton") and self._popup and self._popup:IsA("GuiObject") then
+	if self._gui then self._gui.Enabled = false end
+	-- The popup content remains visible inside the ScreenGui; Enabled owns open/close.
+	if self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = true end
+	if self._toggle and self._toggle:IsA("GuiButton") then
+		self._toggle.Visible = false
+		self._toggle.Active = false
+	end
+	if self._toggle and self._toggle:IsA("GuiButton") and self._gui then
 		table.insert(self._connections, self._toggle.Activated:Connect(function()
-			self._popup.Visible = not self._popup.Visible
+			self:_setGuiEnabled(not self._gui.Enabled)
+		end))
+	end
+	if self._closeButton and self._closeButton:IsA("GuiButton") and self._gui then
+		table.insert(self._connections, self._closeButton.Activated:Connect(function()
+			self._gui.Enabled = false
 		end))
 	end
 
@@ -298,7 +345,10 @@ function TeamSelectionUIController:Start()
 		table.insert(self._connections, stateUpdate.OnClientEvent:Connect(function(state)
 			if type(state) == "table" then
 				self._currentTeamId = if type(state.TeamId) == "string" then state.TeamId else nil
+				self._currentMap = if type(state.CurrentMap) == "string" then state.CurrentMap else nil
+				self._locationState = if type(state.LocationState) == "string" then state.LocationState else nil
 				self:_refreshToggleStyle()
+				self:_refreshAvailability()
 			end
 		end))
 	end
@@ -306,7 +356,9 @@ function TeamSelectionUIController:Start()
 		table.insert(self._connections, uiStateUpdate.OnClientEvent:Connect(function(state)
 			if type(state) ~= "table" then return end
 			local payload = if type(state.Payload) == "table" then state.Payload else state
+			if type(payload.State) == "string" then self._roundState = payload.State end
 			if type(payload.RageActive) == "boolean" then self._rageActive = payload.RageActive end
+			self:_refreshAvailability()
 		end))
 	end
 	if self._feedbackRemote then
@@ -314,14 +366,15 @@ function TeamSelectionUIController:Start()
 			if type(message) ~= "table" or message.EventType ~= "TeamChangeResult" or type(message.Payload) ~= "table" then return end
 			local payload = message.Payload
 			if payload.Success == true then
-				self._teamConfirmationPopupWasVisible = false
+				self._teamConfirmationGuiWasEnabled = false
+				if self._gui then self._gui.Enabled = false end
 				print(string.format("[TEAM_CHANGE_CLIENT] stage=result success=true requestedTeam=%s serverTeam=%s cooldownRemaining=%s", tostring(self._lastRequestedTeamId), tostring(payload.TeamId), tostring(payload.CooldownRemaining)))
 				self._currentTeamId = if type(payload.TeamId) == "string" then payload.TeamId else self._currentTeamId
 				self._localCooldownEndsAt = os.clock() + math.max(0, tonumber(payload.CooldownRemaining) or COOLDOWN_SECONDS)
-				if self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = false end
+				if self._gui then self._gui.Enabled = false end
 				self:_refreshToggleStyle()
 			else
-				if self._popup and self._popup:IsA("GuiObject") then self._popup.Visible = true end
+				self:_setGuiEnabled(self:_isTeamSelectionAvailable())
 				local reason = tostring(payload.Reason or "")
 				print(string.format("[TEAM_CHANGE_CLIENT] stage=result success=false requestedTeam=%s reason=%s cooldownRemaining=%s", tostring(self._lastRequestedTeamId), reason, tostring(payload.CooldownRemaining)))
 				self:_logRejectedRequest(reason ~= "" and reason or "Unknown", self._lastRequestedTeamId, "Server rejected the team-change request")
@@ -356,6 +409,7 @@ function TeamSelectionUIController:Start()
 	end
 	self:_refreshCounts()
 	self:_refreshToggleStyle()
+	self:_refreshAvailability()
 end
 
 function TeamSelectionUIController:_watchTeam(team: Team)
