@@ -263,6 +263,9 @@ function TeamSelectionUIController:_requestTeamChange(teamId: string)
 	if not confirmationShown then
 		self._pendingTeamConfirmation = nil
 		self._lastRequestedTeamId = nil
+		if self._teamConfirmationGuiWasEnabled and self:_isTeamSelectionAvailable() then
+			self:_setGuiEnabled(true)
+		end
 		self._teamConfirmationGuiWasEnabled = false
 		warn("[TEAM_SELECTION_UI] ChangeTeam request was not sent because confirmation UI could not be shown.")
 	end
