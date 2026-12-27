@@ -294,7 +294,10 @@ function RoundService:JoinArena(player: Player)
 	local arenaMapName = if self._roundActive
 		then (self._roundArenaMapName or mapService:GetActiveMap() or mapService:GetDefaultArenaMapName())
 		else (self._roundArenaMapName or mapService:GetDefaultArenaMapName())
-	local spawnMode = stateService:ResolveArenaSpawnMode(player)
+	local spawnMode = if self._roundActive
+		then stateService:ResolveArenaSpawnMode(player)
+		else if state.ForcedHuman == true then GameStates.PlayerMode.Human
+		else (state.SelectedPlayerMode or GameStates.PlayerMode.Human)
 
 	if self._roundActive then
 		if mapService:GetActiveMap() ~= arenaMapName then
