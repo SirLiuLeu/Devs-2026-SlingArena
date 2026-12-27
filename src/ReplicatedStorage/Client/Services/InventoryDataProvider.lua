@@ -470,21 +470,26 @@ function InventoryDataProvider:EquipSelectedPet(): boolean
 	return false
 end
 
-function InventoryDataProvider:DeleteSelectedPet(): boolean
+function InventoryDataProvider:SellSelectedPet(): boolean
 	local petInstanceId = self._state.selectedPetInstanceId
 	local index = petInstanceId and self:_findPetIndex(petInstanceId)
 	if not index then
 		return false
 	end
 	if not deletePetRemote then
-		warn("[INVENTORY_DATA] LauncherArenaRemotes.DeletePet is missing; selected Pet was not deleted.")
+		warn("[INVENTORY_DATA] LauncherArenaRemotes.DeletePet is missing; selected Pet was not sold.")
 		return false
 	end
 	local selected = self._state.ownedPets[index]
-	-- Ownership and equipped-slot cleanup are server-authoritative. Wait for StateUpdate
-	-- rather than optimistically removing the Pet from the client snapshot.
+	-- The legacy DeletePet Remote now performs an authoritative duplicate sale.
+	-- Wait for StateUpdate rather than optimistically removing the Pet locally.
 	deletePetRemote:FireServer(selected.instanceId)
 	return true
+end
+
+-- Backward-compatible alias for any old client-side callers.
+function InventoryDataProvider:DeleteSelectedPet(): boolean
+	return self:SellSelectedPet()
 end
 
 function InventoryDataProvider:UnequipSelectedPet(): boolean
