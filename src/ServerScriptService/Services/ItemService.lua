@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
+local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local GiftBoxConfig = require(ReplicatedStorage.Shared.Config.GiftBoxConfig)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local ServiceResolver = require(script.Parent.Infrastructure.ServiceResolver)
@@ -77,6 +78,11 @@ function ItemService:TryConsume(player: Player, itemId: string): (boolean, strin
 		self:_feedback(player, itemId, "InvalidItem")
 		return false, "InvalidItem"
 	end
+	local rateLimiter = ServiceResolver.Get(self._context, "RateLimiter")
+	if rateLimiter and not rateLimiter:Allow("ItemConsume", tostring(player.UserId), 1, os.clock()) then
+		self:_feedback(player, itemId, "RateLimited")
+		return false, "RateLimited"
+	end
 	local now = os.clock()
 	local cooldowns = self._cooldownEnds[player] or {}
 	self._cooldownEnds[player] = cooldowns
@@ -87,6 +93,18 @@ function ItemService:TryConsume(player: Player, itemId: string): (boolean, strin
 
 	local effect = item.effect
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	local roundService = ServiceResolver.Get(self._context, "RoundService")
+	local playerState = stateService and stateService:GetState(player)
+	if effect.kind == "Flag" and (effect.flagName == "DamageBoosted" or effect.flagName == "HPBoosted") then
+		local roundState = roundService and roundService:GetState()
+		local isPreparationOrCombat = roundState == GameStates.MapRoundState.Awaits
+			or roundState == GameStates.MapRoundState.EarlyGame
+			or roundState == GameStates.MapRoundState.FinalPhase
+		if not playerState or playerState.LocationState ~= GameStates.SessionState.Arena or not isPreparationOrCombat then
+			self:_feedback(player, itemId, "NotInRound")
+			return false, "NotInRound"
+		end
+	end
 	local expCardUseEntry: { RoundId: number, Count: number, LimitToastShown: boolean }? = nil
 	-- Immediate EXP cards require a valid round progression. Timed buffs are
 	-- usable in every round state and are preserved through round-start resets.
@@ -182,7 +200,12 @@ function ItemService:TryConsume(player: Player, itemId: string): (boolean, strin
 			expCardUseEntry.Count += 1
 		end
 	elseif effect.kind == "Flag" and stateService and effect.flagName then
-		stateService:ApplyFlag(player, effect.flagName, effect.flagParams and effect.flagParams.Duration, "Consumable:" .. itemId, effect.flagParams)
+		local flagParams = table.clone(effect.flagParams or {})
+		if effect.flagName == "DamageBoosted" or effect.flagName == "HPBoosted" then
+			flagParams.RoundId = playerState and tonumber(playerState.ProgressionRoundId)
+				or (roundService and typeof(roundService.GetRoundId) == "function" and roundService:GetRoundId())
+		end
+		stateService:ApplyFlag(player, effect.flagName, flagParams.Duration, "Consumable:" .. itemId, flagParams)
 	elseif effect.kind == "Bomb" then
 		local placed, placeReason = bombService:TryPlaceBomb(player)
 		if not placed then
