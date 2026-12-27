@@ -46,6 +46,7 @@ end
 function LobbyClientService.new(): LobbyClientService
 	local self = setmetatable({}, LobbyClientService)
 	self._lastSnapshots = {}
+	self._latestRoundState = "Lobby"
 	self._events = {}
 	self._remoteConnections = {}
 	self.RemotesRoot = PathResolver.resolvePath(ReplicatedStorage, ProjectTreeSpec.Remotes.Folder)
@@ -78,6 +79,9 @@ function LobbyClientService:_ensureCachedRemote(remoteName: CachedRemoteName)
 	if remote then
 		self._remoteConnections[remoteName] = remote.OnClientEvent:Connect(function(payload)
 			self._lastSnapshots[remoteName] = DeepCopy.Copy(payload)
+			if remoteName == "UIStateUpdate" and type(payload) == "table" and type(payload.State) == "string" then
+				self._latestRoundState = payload.State
+			end
 			if remoteName == "StateUpdate" then
 				self._initialStateRequestActive = false
 			end
@@ -136,8 +140,15 @@ function LobbyClientService:RequestInitialStateSnapshot()
 	task.defer(requestSnapshot)
 end
 
-function LobbyClientService:RequestJoinArena() if self.JoinArenaRemote then self.JoinArenaRemote:FireServer() end end
-function LobbyClientService:RequestLeaveArena() if self.LeaveArenaRemote then self.LeaveArenaRemote:FireServer() end end
+function LobbyClientService:RequestJoinArena()
+	if self.JoinArenaRemote then self.JoinArenaRemote:FireServer() end
+end
+function LobbyClientService:RequestLeaveArena()
+	-- The Home button is only available during Awaiting. Keep this client-side
+	-- guard as a UX safeguard; RoundService remains the security authority.
+	if self._latestRoundState ~= "Awaits" then return end
+	if self.LeaveArenaRemote then self.LeaveArenaRemote:FireServer() end
+end
 function LobbyClientService:RequestStartSafeZone() if self.StartSafeZoneRemote then self.StartSafeZoneRemote:FireServer() end end
 function LobbyClientService:RequestPlus1Minute() if RemoteContracts.Validate(RemoteContracts.Names.Plus1Minute) and self.Plus1MinuteRemote then self.Plus1MinuteRemote:FireServer() end end
 function LobbyClientService:RequestEndRound()
