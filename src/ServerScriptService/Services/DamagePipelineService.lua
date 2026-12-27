@@ -302,20 +302,25 @@ function DamagePipelineService:_getEquippedPetProgressions(player: Player): { an
 end
 
 function DamagePipelineService:_getPetAbilityParams(player: Player, abilityId: string, paramName: string): number
-	local bestValue = 0
+	local totalValue = 0
 	for _, progression in ipairs(self:_getEquippedPetProgressions(player)) do
 		local definition = progression.definition
 		local params = progression.abilityParams
 		if type(definition) == "table" and definition.abilityId == abilityId and type(params) == "table" then
-			bestValue = math.max(bestValue, tonumber(params[paramName]) or 0)
+			local value = tonumber(params[paramName]) or 0
+			if abilityId == "AbsorbShield" and paramName == "absorbCapacity" then
+				-- Each equipped Unicorn contributes its full independent shield capacity.
+				totalValue += value
+			else
+				totalValue = math.max(totalValue, value)
+			end
 		end
 	end
-	return bestValue
+	return totalValue
 end
 
 function DamagePipelineService:_getIronBodyDamageMultiplier(victim: Player): number
-	-- Multiple equipped IronBody Pets do not multiply mitigation. Use the strongest
-	-- single multiplier so duplicate copies cannot reduce incoming damage to zero.
+	-- Each equipped IronBody contributes its full remaining-damage multiplier.
 	local damageMultiplier = 1
 	for _, progression in ipairs(self:_getEquippedPetProgressions(victim)) do
 		local definition = progression.definition
@@ -325,7 +330,7 @@ function DamagePipelineService:_getIronBodyDamageMultiplier(victim: Player): num
 			and type(params) == "table" then
 			local candidate = tonumber(params.damageMultiplier)
 			if candidate ~= nil then
-				damageMultiplier = math.min(damageMultiplier, math.clamp(candidate, 0, 1))
+				damageMultiplier *= math.clamp(candidate, 0, 1)
 			end
 		end
 	end
@@ -456,15 +461,15 @@ function DamagePipelineService:_getConditionalPetDamageMultiplier(attacker: Play
 		local abilityId = progression.definition and progression.definition.abilityId
 		local params = progression.abilityParams or {}
 		if abilityId == "FullForce" then
-			fullForceBonus = math.max(fullForceBonus, (tonumber(params.fullForceDamageBonus) or 0) * healthRatio)
+			fullForceBonus += (tonumber(params.fullForceDamageBonus) or 0) * healthRatio
 		elseif abilityId == "LastStand" then
 			local maxBonus = tonumber(params.lastStandMaxDamageBonus) or 0
 			local healthFactor = math.clamp((0.8 - healthRatio) / 0.6, 0, 1)
-			lastStandBonus = math.max(lastStandBonus, maxBonus * healthFactor)
+			lastStandBonus += maxBonus * healthFactor
 		end
 	end
 
-	-- These two conditional bonuses combine additively and are hard-capped.
+	-- Conditional duplicate Pet bonuses stack additively, with the existing 60% cap.
 	return 1 + math.clamp(fullForceBonus + lastStandBonus, 0, 0.60)
 end
 
