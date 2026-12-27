@@ -38,7 +38,10 @@ local GameStates = {
 	SessionState = {
 		Lobby = "Lobby",
 		Loading = "Loading",
-		InGame = "InGame",
+		-- LocationState is a location, not round participation. Keep InGame as a
+		-- compatibility alias while exposing Arena as the canonical location.
+		Arena = "Arena",
+		InGame = "Arena",
 	},
 	MapRoundState = {
 		Lobby = "Lobby",
