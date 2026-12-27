@@ -259,6 +259,18 @@ function UIController:_refreshSoundToggleVisual()
 	if self.SoundOffIcon then self.SoundOffIcon.Visible = not enabled end
 end
 
+function UIController:_refreshHomeButtonVisibility()
+	if not self.HomeButton then return end
+	local locationState = self.LastAuthoritativeState and self.LastAuthoritativeState.LocationState
+	local roundState = self._lastAppliedUiState and self._lastAppliedUiState.State or GameStates.MapRoundState.Lobby
+	-- Home is an opt-in return only during Awaiting preparation. Hide and disable
+	-- it as soon as combat starts; the server independently rejects forged remotes.
+	local canReturnToLobby = locationState == GameStates.SessionState.Arena
+		and roundState == GameStates.MapRoundState.Awaits
+	self.HomeButton.Visible = canReturnToLobby
+	self.HomeButton.Active = canReturnToLobby
+end
+
 function UIController:_resolveUiReferences()
 	if DebugConfig.VerboseTrace then print(string.format("[DIAG][UIController] resolveUiReferences queued=%s t=%.3f", tostring(self._UiResolveQueued), os.clock())) end
 	local playerGui = self.PlayerGui
@@ -318,11 +330,7 @@ function UIController:_resolveUiReferences()
 	self.HPRecoveryBuff = self.HPRecoveryBuff or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.HPRecovery, { shouldWarn = false })
 	self.HPRecoveryTimeText = self.HPRecoveryTimeText or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.BuffContainer.HPRecoveryTime, { shouldWarn = false })
 	self.HomeButton = self.HomeButton or resolveGuiButton(playerGui, ProjectTreeSpec.UI.MainHub.HomeButton, false)
-	if self.HomeButton then
-		local locationState = self.LastAuthoritativeState and self.LastAuthoritativeState.LocationState
-		self.HomeButton.Visible = type(locationState) == "string" and locationState ~= GameStates.SessionState.Lobby
-		self.HomeButton.Active = self.HomeButton.Visible
-	end
+	self:_refreshHomeButtonVisibility()
 	self.DiamondValueLabel = self.DiamondValueLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.MainHub.DiamondValue, false)
 	self.ExpBarFill = self.ExpBarFill or PathResolver.resolvePath(playerGui, ProjectTreeSpec.UI.MainHub.ExpProgress.Fill, { shouldWarn = false })
 	self.ExpValueLabel = self.ExpValueLabel or resolveTextLabel(playerGui, ProjectTreeSpec.UI.MainHub.ExpProgress.ValueLabel, false)
@@ -911,11 +919,7 @@ function UIController:Start()
 		if DebugConfig.VerboseTrace then print(string.format("[DIAG][UIController] StateUpdate received level=%s exp=%s hp=%s ownedPets=%s equippedPets=%s t=%.3f", tostring(state.Level), tostring(state.Exp), tostring(state.HpPotions), tostring(type(state.OwnedPets) == "table" and #state.OwnedPets or "n/a"), tostring(type(state.EquippedPets) == "table" and (function() local count = 0; for _ in pairs(state.EquippedPets) do count += 1 end; return count end)() or "n/a"), os.clock())) end
 		local previousState = self.LastAuthoritativeState
 		self.LastAuthoritativeState = state
-		if self.HomeButton then
-			local locationState = type(state) == "table" and state.LocationState or nil
-			self.HomeButton.Visible = type(locationState) == "string" and locationState ~= GameStates.SessionState.Lobby
-			self.HomeButton.Active = self.HomeButton.Visible
-		end
+		self:_refreshHomeButtonVisibility()
 		if self.ShopLogicService and typeof(state.Diamonds) == "number" then
 			self.ShopLogicService:SetBalanceFromState(state.Diamonds)
 		end
@@ -978,6 +982,7 @@ function UIController:Start()
 			AlivePlayers = alivePlayers,
 			TotalServerPlayers = totalServerPlayers,
 		}
+		self:_refreshHomeButtonVisibility()
 
 	end)
 	if uiStateConnection then
