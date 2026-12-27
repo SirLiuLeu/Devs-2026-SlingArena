@@ -70,7 +70,7 @@ function PetInventoryUIController.new(playerGui: PlayerGui)
 		_upgradePreviewPetInstanceId = nil,
 		_upgradePendingPetInstanceId = nil,
 		_upgradePendingLevel = nil,
-		_deletePendingPetInstanceId = nil,
+		_sellPendingPetInstanceId = nil,
 		_cachedSnapshot = nil,
 	}, PetInventoryUIController)
 end
@@ -154,7 +154,7 @@ function PetInventoryUIController:Start(uiReadySignal: BindableEvent?)
 	end
 	if self._deleteButton then
 		table.insert(self._connections, self._deleteButton.Activated:Connect(function()
-			self:_requestDeleteSelectedPet()
+			self:_requestSellSelectedPet()
 		end))
 	end
 	if self._upgradeButton then
@@ -177,7 +177,7 @@ function PetInventoryUIController:Start(uiReadySignal: BindableEvent?)
 			elseif message.EventType == "PetSellResult" then
 				local payload = message.Payload
 				local deletedId = tostring(payload.InstanceId or "")
-				self._deletePendingPetInstanceId = nil
+				self._sellPendingPetInstanceId = nil
 				if payload.Status == "Sold" and deletedId ~= "" and deletedId == self._selectedPetInstanceId and self._dataProvider then
 					self._selectedPetInstanceId = nil
 					self._dataProvider:SelectPet(nil)
@@ -383,14 +383,14 @@ function PetInventoryUIController:_refreshPetPanel(data)
 	if self._statScript then self._statScript.Text = displayText.ScriptText; self._statScript.RichText = true end
 
 	local equipped = entry and entry.equipped == true
-	local deleting = self._deletePendingPetInstanceId ~= nil
+	local deleting = self._sellPendingPetInstanceId ~= nil
 	if self._toggleEquipButton then
 		self._toggleEquipButton.Text = if equipped then "Unequip" else "Equip"
 		self:_setButtonEnabled(self._toggleEquipButton, entry ~= nil and not deleting and self._upgradePendingPetInstanceId == nil)
 	end
 
 	if self._deleteButton then
-		self._deleteButton.Text = if self._deletePendingPetInstanceId == petInstanceId then "Deleting..." else "Delete"
+		self._deleteButton.Text = if self._sellPendingPetInstanceId == petInstanceId then "Deleting..." else "Delete"
 		self:_setButtonEnabled(self._deleteButton, entry ~= nil and not deleting)
 	end
 
@@ -420,7 +420,7 @@ function PetInventoryUIController:_handleUpgradePressed()
 	if not (entry and petInstanceId and self._upgradePetRemote) then
 		return
 	end
-	if self._upgradePendingPetInstanceId or self._deletePendingPetInstanceId then
+	if self._upgradePendingPetInstanceId or self._sellPendingPetInstanceId then
 		return
 	end
 	local level = PetsUpgradeConfig.NormalizeLevel(tonumber(entry.level) or 1)
@@ -440,18 +440,18 @@ function PetInventoryUIController:_handleUpgradePressed()
 	self._upgradePetRemote:FireServer(petInstanceId, level)
 end
 
-function PetInventoryUIController:_requestDeleteSelectedPet()
+function PetInventoryUIController:_requestSellSelectedPet()
 	local petInstanceId = self._selectedPetInstanceId
 	local entry = self._cachedSnapshot and self:_findPetEntry(self._cachedSnapshot.ownedPets, petInstanceId) or nil
 	local definition = entry and PetsConfig.GetByAbilityId(tostring(entry.abilityId or "")) or nil
 	if not (petInstanceId and entry and definition and self._dataProvider) then
 		return
 	end
-	if self._deletePendingPetInstanceId or self._upgradePendingPetInstanceId then
+	if self._sellPendingPetInstanceId or self._upgradePendingPetInstanceId then
 		return
 	end
 	if not self._confirmationController then
-		warn("[PET_INVENTORY_UI] Delete confirmation controller is unavailable; Pet was not deleted.")
+		warn("[PET_INVENTORY_UI] Sell confirmation controller is unavailable; Pet was not sold.")
 		return
 	end
 
@@ -464,10 +464,10 @@ function PetInventoryUIController:_requestDeleteSelectedPet()
 		if self._selectedPetInstanceId ~= petInstanceId then
 			return
 		end
-		self._deletePendingPetInstanceId = petInstanceId
-		local requested = self._dataProvider:DeleteSelectedPet()
+		self._sellPendingPetInstanceId = petInstanceId
+		local requested = self._dataProvider:SellSelectedPet()
 		if not requested then
-			self._deletePendingPetInstanceId = nil
+			self._sellPendingPetInstanceId = nil
 		end
 		if self._cachedSnapshot then self:_refreshPetPanel(self._cachedSnapshot) end
 	end)
