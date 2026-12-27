@@ -53,9 +53,9 @@ local TEXTS = {
 		vi = "Không thể bán Launcher này. Lý do: {reason}",
 		en = "Could not sell this Launcher. Reason: {reason}",
 	},
-	DeletePet = {
-		vi = "Bạn có chắc chắn muốn xóa Pet {petName} khỏi kho không? Hành động này không thể hoàn tác.",
-		en = "Are you sure you want to delete {petName} from your Pet inventory? This cannot be undone.",
+	SellPet = {
+		vi = "Bạn có chắc chắn muốn bán Pet dư {petName} để nhận 50% giá Diamonds trong Shop không? Không thể bán Pet cuối cùng hoặc Pet đang trang bị.",
+		en = "Sell duplicate {petName} for 50% of its Shop Diamond price? The last copy and equipped Pets cannot be sold.",
 	},
 	SkipDailyQuest = {
 		vi = "Bạn có chắc chắn muốn bỏ nhiệm vụ hiện tại không? Bạn sẽ phải chờ 1 phút 30 giây để nhận nhiệm vụ mới.",
