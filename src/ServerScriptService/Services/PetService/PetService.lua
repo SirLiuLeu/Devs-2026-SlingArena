@@ -266,33 +266,33 @@ function PetService:Unequip(player: Player, slot: any): (boolean, string?)
 end
 
 
-function PetService:_publishDeleteResult(player: Player, result: { [string]: any })
+function PetService:_publishSellResult(player: Player, result: { [string]: any })
 	local feedbackRemote = self._context.Remotes and self._context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback) :: RemoteEvent?
 	if feedbackRemote then
-		feedbackRemote:FireClient(player, { EventType = "PetDeleteResult", Payload = result })
+		feedbackRemote:FireClient(player, { EventType = "PetSellResult", Payload = result })
 	end
 end
 
 function PetService:Delete(player: Player, instanceId: string): (boolean, string?)
 	local canMutate, mutationReason = self:_canMutateLoadout(player)
 	if not canMutate then
-		self:_publishDeleteResult(player, { Status = "Rejected", Reason = mutationReason, InstanceId = instanceId })
+		self:_publishSellResult(player, { Status = "Rejected", Reason = mutationReason, InstanceId = instanceId })
 		return false, mutationReason
 	end
 	if type(instanceId) ~= "string" or instanceId == "" then
-		self:_publishDeleteResult(player, { Status = "Rejected", Reason = "InvalidInstanceId", InstanceId = instanceId })
+		self:_publishSellResult(player, { Status = "Rejected", Reason = "InvalidInstanceId", InstanceId = instanceId })
 		return false, "InvalidInstanceId"
 	end
 
 	local dataService = self:_dataService()
 	if not dataService or typeof(dataService.SellPet) ~= "function" then
-		self:_publishDeleteResult(player, { Status = "Rejected", Reason = "MissingPlayerDataService", InstanceId = instanceId })
+		self:_publishSellResult(player, { Status = "Rejected", Reason = "MissingPlayerDataService", InstanceId = instanceId })
 		return false, "MissingPlayerDataService"
 	end
 
 	local success, reason, salePrice, abilityId = dataService:SellPet(player, instanceId)
 	if not success then
-		self:_publishDeleteResult(player, { Status = "Rejected", Reason = reason, InstanceId = instanceId })
+		self:_publishSellResult(player, { Status = "Rejected", Reason = reason, InstanceId = instanceId })
 		return false, reason
 	end
 
@@ -303,7 +303,7 @@ function PetService:Delete(player: Player, instanceId: string): (boolean, string
 		if state then state.Diamonds = dataService:GetDiamonds(player) end
 		stateService:PublishState(player)
 	end
-	self:_publishDeleteResult(player, {
+	self:_publishSellResult(player, {
 		Status = "Sold",
 		InstanceId = instanceId,
 		AbilityId = abilityId,
