@@ -320,8 +320,8 @@ function DamagePipelineService:_getPetAbilityParams(player: Player, abilityId: s
 end
 
 function DamagePipelineService:_getIronBodyDamageMultiplier(victim: Player): number
-	-- Each equipped IronBody contributes its full remaining-damage multiplier.
-	local damageMultiplier = 1
+	-- Each equipped IronBody contributes its full damage-reduction percentage.
+	local totalDamageReduction = 0
 	for _, progression in ipairs(self:_getEquippedPetProgressions(victim)) do
 		local definition = progression.definition
 		local params = progression.abilityParams
@@ -330,11 +330,11 @@ function DamagePipelineService:_getIronBodyDamageMultiplier(victim: Player): num
 			and type(params) == "table" then
 			local candidate = tonumber(params.damageMultiplier)
 			if candidate ~= nil then
-				damageMultiplier *= math.clamp(candidate, 0, 1)
+				totalDamageReduction += 1 - math.clamp(candidate, 0, 1)
 			end
 		end
 	end
-	return damageMultiplier
+	return math.clamp(1 - totalDamageReduction, 0, 1)
 end
 
 function DamagePipelineService:_setAbsorbShieldActive(victim: Player, active: boolean, triggerCast: boolean?)
