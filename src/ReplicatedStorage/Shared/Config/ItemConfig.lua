@@ -89,16 +89,16 @@ ItemConfig.Items = {
 		effect = { kind = "Flag", flagName = "EXPBoosted", flagParams = { Duration = 300, ExpBonusPercent = 30 } },
 	},
 	{
-		id = "damage_buff_20", name = "20% Damage Buff", description = "Deal 20% more damage for 60 seconds. Reuse refreshes the duration.",
-		script = "Tăng 20% sát thương gây ra trong 60 giây. Sử dụng lại sẽ làm mới hiệu lực.", shopPriceX1 = 70, shopPriceX10 = 630, icon = "rbxassetid://0",
+		id = "damage_buff_20", name = "20% Damage Buff", description = "Deal 20% more damage until the round ends.",
+		script = "Tăng 20% sát thương gây ra đến khi round kết thúc.", shopPriceX1 = 70, shopPriceX10 = 630, icon = "rbxassetid://0",
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 1,
-		effect = { kind = "Flag", flagName = "DamageBoosted", flagParams = { Duration = 60, DamageBonusPercent = 20 } },
+		effect = { kind = "Flag", flagName = "DamageBoosted", flagParams = { Duration = 86400, DamageBonusPercent = 20 } },
 	},
 	{
-		id = "hp_buff_30", name = "30% HP Buff", description = "Increase maximum HP by 30% for 5 minutes. Reuse refreshes duration.",
-		script = "Tăng 30% HP tối đa trong 5 phút. Sử dụng lại sẽ làm mới thời gian hiệu lực.", shopPriceX1 = 70, shopPriceX10 = 630, icon = "rbxassetid://0",
+		id = "hp_buff_30", name = "30% HP Buff", description = "Increase maximum HP by 30% until the round ends.",
+		script = "Tăng 30% HP tối đa đến khi round kết thúc.", shopPriceX1 = 70, shopPriceX10 = 630, icon = "rbxassetid://0",
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 1,
-		effect = { kind = "Flag", flagName = "HPBoosted", flagParams = { Duration = 300, MaxHPBonusPercent = 30 } },
+		effect = { kind = "Flag", flagName = "HPBoosted", flagParams = { Duration = 86400, MaxHPBonusPercent = 30 } },
 	},
 	{
 		id = "exp_card_500", name = "100 EXP Card", description = "Immediately grants 100 EXP. Limited to 10 uses per round.",
@@ -108,11 +108,11 @@ ItemConfig.Items = {
 		effect = { kind = "Experience", experienceAmount = 100 },
 	},
 	{
-		id = "luck_buff_clover", name = "3-Leaf Clover", description = "Increase server-side diamond-drop chance by 30% per stack for 5 minutes. Reuse adds a stack and another 5 minutes (max 5 stacks).",
-		script = "Mỗi lần dùng tăng thêm 30% tỉ lệ rơi Diamonds (tối đa 5 stack) và cộng thêm 5 phút vào thời gian còn lại.", shopPriceX1 = 60, shopPriceX10 = 540,
+		id = "luck_buff_clover", name = "3-Leaf Clover", description = "Guarantees Diamonds from HP Food for 3 minutes. Reuse adds 3 minutes; drop chance does not stack.",
+		script = "Đảm bảo rơi Diamonds từ HP Food trong 3 phút. Dùng lại cộng thêm 3 phút, không cộng dồn tỷ lệ.", shopPriceX1 = 60, shopPriceX10 = 540,
 		icon = "rbxassetid://132864992072277",
 		itemType = "Consumable", stackable = true, consumeOnUse = true, useCooldown = 1,
-		effect = { kind = "Flag", flagName = "LuckBoosted", flagParams = { Duration = 300, DiamondDropChanceBonusPercent = 30 } },
+		effect = { kind = "Flag", flagName = "LuckBoosted", flagParams = { Duration = 180, DiamondDropChanceBonusPercent = 100, StackDuration = true } },
 	},
 } :: { ItemDefinition }
 
