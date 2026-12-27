@@ -706,7 +706,12 @@ function FoodService:_rewardFoodKill(entry: any)
 	local luckPercent = luckFlag and luckFlag.Data and tonumber(luckFlag.Data.DiamondDropChanceBonusPercent) or 0
 	local luckStacks = if luckFlag then math.max(1, math.floor(tonumber(luckFlag.Stacks) or 1)) else 0
 	local stackedLuckPercent = math.max(0, luckPercent) * luckStacks
-	diamondRate = math.clamp(diamondRate * (1 + stackedLuckPercent / 100), 0, 1)
+	if luckFlag and luckPercent >= 100 then
+		-- Clover is a guaranteed Diamond drop while active, not merely a doubled base rate.
+		diamondRate = 1
+	else
+		diamondRate = math.clamp(diamondRate * (1 + stackedLuckPercent / 100), 0, 1)
+	end
 	if diamondRate > 0 and rule.DiamondAmount > 0 and math.random() <= diamondRate then
 		reward.Diamonds = rule.DiamondAmount
 		hasReward = true
