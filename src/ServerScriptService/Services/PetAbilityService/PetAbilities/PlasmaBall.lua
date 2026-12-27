@@ -437,7 +437,7 @@ local function spherecastSkippingCommonFood(
 end
 
 local function applyProjectileImpactToInstance(context, hitInstance: Instance, params: { [string]: any }): boolean
-	local damage = math.max(0, tonumber(params.projectileDamage) or 3000)
+	local damage = math.max(0, tonumber(params.projectileDamage) or 1500)
 	if damage <= 0 then return false end
 
 	-- Resolve the actual HP Food touched, not just the originally selected target.
@@ -615,7 +615,7 @@ function PlasmaBall.OnTick(context, dt: number)
 
 	if not isOwnerCombatActive(context) then
 		clearProjectiles(runtime)
-		runtime.nextAttackAt = now + math.max(0.1, tonumber(params.attackInterval) or 2)
+		runtime.nextAttackAt = now + math.max(0.1, tonumber(params.attackInterval) or 3)
 		return
 	end
 
@@ -627,7 +627,7 @@ function PlasmaBall.OnTick(context, dt: number)
 		end
 	end
 
-	local interval = math.max(0.1, tonumber(params.attackInterval) or 2)
+	local interval = math.max(0.1, tonumber(params.attackInterval) or 3)
 	local maxActive = math.max(1, math.floor(tonumber(params.maxActiveProjectiles) or 1))
 	if now < runtime.nextAttackAt or #runtime.projectiles >= maxActive then return end
 
