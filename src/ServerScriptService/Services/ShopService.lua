@@ -50,11 +50,23 @@ function ShopService:_sendPurchaseFeedback(player: Player, success: boolean, pur
 	end
 end
 
+function ShopService:_allowPurchase(player: Player): boolean
+	local rateLimiter = ServiceResolver.Get(self._context, "RateLimiter")
+	if rateLimiter and not rateLimiter:Allow("ShopPurchase", tostring(player.UserId), 1, os.clock()) then
+		return false
+	end
+	return true
+end
+
 function ShopService:PurchasePet(player: Player, abilityId: string): boolean
 	local price = PurchasePetConfig.GetPrice(abilityId)
 	local dataService = ServiceResolver.Get(self._context, "PlayerDataService")
 	if price == nil or not dataService then
 		self:_sendPurchaseFeedback(player, false, "Pet", abilityId, "Unavailable")
+		return false
+	end
+	if not self:_allowPurchase(player) then
+		self:_sendPurchaseFeedback(player, false, "Pet", abilityId, "RateLimited")
 		return false
 	end
 
@@ -76,6 +88,10 @@ function ShopService:PurchaseDinamondPack(player: Player, packId: string)
 		self:_sendPurchaseFeedback(player, false, "Diamonds", packId, "Unavailable")
 		return false
 	end
+	if not self:_allowPurchase(player) then
+		self:_sendPurchaseFeedback(player, false, "Diamonds", packId, "RateLimited")
+		return false
+	end
 
 	dataService:GrantReward(player, { Diamonds = pack.dinamondAmount }, "ShopPurchaseDiamonds")
 	self:_publishState(player)
@@ -89,6 +105,10 @@ function ShopService:PurchaseItem(player: Player, itemId: string, quantity: numb
 	local selectedQuantity = if quantity == 10 then 10 else 1
 	if not item or not dataService then
 		self:_sendPurchaseFeedback(player, false, "Item", itemId, "Unavailable")
+		return false
+	end
+	if not self:_allowPurchase(player) then
+		self:_sendPurchaseFeedback(player, false, "Item", itemId, "RateLimited")
 		return false
 	end
 
@@ -113,6 +133,10 @@ function ShopService:PurchaseLauncher(player: Player, launcherId: string)
 	local dataService = ServiceResolver.Get(self._context, "PlayerDataService")
 	if not launcher or type(launcher.shopPrice) ~= "number" or not dataService then
 		self:_sendPurchaseFeedback(player, false, "Launcher", launcherId, "Unavailable")
+		return false
+	end
+	if not self:_allowPurchase(player) then
+		self:_sendPurchaseFeedback(player, false, "Launcher", launcherId, "RateLimited")
 		return false
 	end
 	if not dataService:SpendDiamonds(player, launcher.shopPrice, "ShopPurchaseLauncher") then
