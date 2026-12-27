@@ -323,16 +323,19 @@ function FlagService:_ensurePoisonVfx(player: Player)
 	if existing and existing.Parent then return end
 
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local pawn = playerService and playerService:GetPawn(player)
+	local humanCharacter = if stateService and stateService:IsHuman(player) then player.Character else nil
+	local visualParent = pawn or humanCharacter
 	local hitbox = playerService and playerService:GetHitbox(player)
-	if not (pawn and hitbox) then
+	if not (visualParent and visualParent.Parent and hitbox and hitbox.Parent) then
 		if not poisonVfxHitboxWarned then
-			warn("[FlagService] Cannot attach Poison VFX because the affected Player Pawn/Hitbox is unavailable.")
+			warn("[FlagService] Cannot attach Poison VFX because the affected Player Character/Pawn or Hitbox is unavailable.")
 			poisonVfxHitboxWarned = true
 		end
 		return
 	end
-	self._poisonVfxParts[player] = clonePoisonVfx(pawn, hitbox)
+	self._poisonVfxParts[player] = clonePoisonVfx(visualParent, hitbox)
 end
 
 function FlagService:_removeFlagVisual(player: Player, flagName: string)
