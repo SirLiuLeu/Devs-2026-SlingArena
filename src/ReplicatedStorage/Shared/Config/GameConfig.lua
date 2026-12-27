@@ -17,10 +17,10 @@ local GameConfig = {
 		HPRecovering = { Duration = 3, Stackable = false, MaxStack = 1, TickInterval = 0.5, HealPerTick = 1000 },
 		-- Round-independent consumable buffs survive the round-start and respawn flag resets.
 		EXPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, PreserveOnReset = true, ExpBonusPercent = 30 },
-		DamageBoosted = { Duration = 60, Stackable = false, MaxStack = 1, PreserveOnReset = true, DamageBonusPercent = 20 },
-		HPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, MaxHPBonusPercent = 30 },
-		-- Each Clover adds +30% relative drop chance and five minutes, up to five bonus stacks.
-		LuckBoosted = { Duration = 300, Stackable = true, MaxStack = 5, PreserveOnReset = true, StackDuration = true, DiamondDropChanceBonusPercent = 30 },
+		DamageBoosted = { Duration = 86400, Stackable = false, MaxStack = 1, PreserveOnReset = true, DamageBonusPercent = 20 },
+		HPBoosted = { Duration = 86400, Stackable = false, MaxStack = 1, PreserveOnReset = true, MaxHPBonusPercent = 30 },
+		-- Clover guarantees HP Food Diamond drops while active. Reuse adds time only.
+		LuckBoosted = { Duration = 180, Stackable = false, MaxStack = 1, PreserveOnReset = true, StackDuration = true, DiamondDropChanceBonusPercent = 100 },
 
 	},
 
