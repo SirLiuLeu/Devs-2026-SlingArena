@@ -94,9 +94,11 @@ runTest("Lucky_Clover_Guarantees_HP_Food_Diamonds_And_Stacks_Duration", function
 	assertEqual(GameConfig.FlagConfig.LuckBoosted.MaxStack, 1, "Clover has one effective chance tier")
 	assertEqual(GameConfig.FlagConfig.LuckBoosted.StackDuration, true, "Clover duration stacks on reuse")
 	assertEqual(GameConfig.FlagConfig.LuckBoosted.PreserveOnReset, true, "Clover survives round and respawn flag resets")
-	for _, food in pairs(FoodConfig.Foods) do
-		assertEqual(math.clamp(food.DiamondRate * (1 + 100 / 100), 0, 1) <= 1, true, "Clover chance remains within probability bounds")
+	for foodName, food in pairs(FoodConfig.Foods) do
+		assertNear(FoodService.ResolveDiamondDropRate(food.DiamondRate, 100, 1), 1, foodName .. " HP Food Diamond chance is guaranteed with Clover")
 	end
+	assertNear(FoodService.ResolveDiamondDropRate(0.2, 30, 2), 0.32, "Non-guaranteed generic luck still scales by stacks")
+	assertNear(FoodService.ResolveDiamondDropRate(0.2, 100, 1), 1, "Clover raises the chance to exactly 100%")
 	assertEqual(clover.effect.flagParams.Duration * 3, 540, "Three consecutive uses extend Clover by nine minutes")
 end)
 
@@ -545,7 +547,7 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	equippedPets = { [1] = "ironBodyLevel50" }
 	assertNear(service:_getIronBodyDamageMultiplier(player), 0.55, "Elephant IronBody reduces incoming damage by 45% at level 50")
 	equippedPets = { [1] = "ironBodyLevel1", [2] = "ironBodyLevel50" }
-	assertNear(service:_getIronBodyDamageMultiplier(player), 0.55, "Duplicate IronBody copies use the strongest single mitigation, not multiplicative stacking")
+	assertNear(service:_getIronBodyDamageMultiplier(player), 0.44, "Duplicate IronBody copies each contribute their full mitigation multiplier")
 	equippedPets = { [1] = "absorbShield" }
 	assertNear(service:_getIronBodyDamageMultiplier(player), 1, "Unicorn AbsorbShield does not also apply IronBody damage reduction")
 
@@ -554,8 +556,14 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	assertNear(service:_applyAbsorbShield(player, 1000, false), 0, "AbsorbShield blocks damage when no bypass applies")
 	assertEqual(playerAttributes.PetAbsorbShieldActive, true, "AbsorbShield publishes an active visual state")
 	assertEqual(PetVisualSignal.DecodeCast(playerAttributes[PetVisualSignal.AttributeName]), "AbsorbShield", "Unicorn activation publishes a Cast signal")
-	assertNear(service:_applyAbsorbShield(player, 4000, false), 0, "Remaining AbsorbShield capacity is consumed exactly")
+	assertNear(service:_applyAbsorbShield(player, 4000, false), 2500, "Damage beyond the 2,500 single-Unicorn shield reaches HP")
 	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Depleted AbsorbShield publishes an inactive visual state")
+	ownedPets.absorbShieldDuplicate = { abilityId = "AbsorbShield", level = 1, rarity = "Legendary", acquiredAt = 1 }
+	equippedPets = { [1] = "absorbShield", [2] = "absorbShieldDuplicate" }
+	assertNear(service:_getPetAbilityParams(player, "AbsorbShield", "absorbCapacity"), 5000, "Two Unicorns contribute 100% shield capacity each")
+	service._absorbShieldStates = {}
+	assertNear(service:_applyAbsorbShield(player, 5000, false), 0, "Two Unicorn shields combine to 5,000 capacity")
+	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Combined 5,000 shield depletes after absorbing 5,000")
 end)
 
 runTest("ProjectileGeometry_Uses_First_Segment_Entry_Into_Target_Radius", function()
