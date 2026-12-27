@@ -269,6 +269,10 @@ function UIController:_refreshHomeButtonVisibility()
 		and roundState == GameStates.MapRoundState.Awaits
 	self.HomeButton.Visible = canReturnToLobby
 	self.HomeButton.Active = canReturnToLobby
+	if self.LeaveButton then
+		self.LeaveButton.Visible = canReturnToLobby
+		self.LeaveButton.Active = canReturnToLobby
+	end
 end
 
 function UIController:_resolveUiReferences()
@@ -544,6 +548,10 @@ function UIController:_bindResolvedUiReferences()
 	end
 	if self.LeaveButton then
 		self:_connectOnce("LeaveButton", self.LeaveButton.MouseButton1Click, function()
+			local roundState = self._lastAppliedUiState and self._lastAppliedUiState.State
+			local state = self.LastAuthoritativeState
+			if roundState ~= GameStates.MapRoundState.Awaits
+				or not state or state.LocationState ~= GameStates.SessionState.Arena then return end
 			self.ConfirmationUIController:RequestConfirm(ConfirmationTextConfig.Get("LeaveArena"), function() self.ClientService:RequestLeaveArena() end)
 		end)
 	end
@@ -664,9 +672,10 @@ function UIController:_bindResolvedUiReferences()
 	if self.HomeButton then
 		self:_connectOnce("HomeButton", self.HomeButton.MouseButton1Click, function()
 			local state = self.LastAuthoritativeState
+			local roundState = self._lastAppliedUiState and self._lastAppliedUiState.State
 			if type(state) ~= "table"
-				or type(state.LocationState) ~= "string"
-				or state.LocationState == GameStates.SessionState.Lobby then
+				or state.LocationState ~= GameStates.SessionState.Arena
+				or roundState ~= GameStates.MapRoundState.Awaits then
 				self.HomeButton.Visible = false
 				self.HomeButton.Active = false
 				return
