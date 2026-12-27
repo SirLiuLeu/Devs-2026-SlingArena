@@ -151,13 +151,16 @@ function EffectUtil.ApplyDotFlag(context, victim: Player)
 	local tickInterval = math.max(0.1, tonumber(progressionParams.tickInterval) or tonumber(flagConfig.TickInterval) or 1)
 	local damagePerTick = math.max(0, tonumber(progressionParams.damagePerTick) or tonumber(flagConfig.DamagePerTick) or 0)
 	local maxStack = math.max(1, tonumber(progressionParams.maxStack) or tonumber(flagConfig.MaxStack) or 1)
-	local stackable = abilityId == "Poison" or flagConfig.Stackable == true
+	local stackable = flagConfig.Stackable == true and abilityId ~= "Poison"
 	trace(context, string.format("ApplyDotFlag target=%s flag=%s duration=%s tickInterval=%s damagePerTick=%s maxStack=%s", victim.Name, flagName, tostring(duration), tostring(tickInterval), tostring(damagePerTick), tostring(maxStack)))
 	local applied = stateService:ApplyFlag(victim, flagName, duration, context.player, {
 		Stackable = stackable,
 		MaxStack = maxStack,
 		TickInterval = tickInterval,
 		DamagePerTick = damagePerTick,
+		-- Each equipped Poison Pet owns an independent five-tick sequence.
+		SourceId = if abilityId == "Poison" then string.format("Player:%d:Pet:%s", context.player.UserId, tostring(context.instanceId)) else nil,
+		KnockbackTailDuration = if abilityId == "Poison" then 0 else nil,
 	})
 	trace(context, string.format("ApplyDotFlag result=%s", tostring(applied)))
 	if applied and abilityId == "Poison" then
@@ -209,7 +212,8 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 	local duration = math.max(0, tonumber(progressionParams.duration) or tonumber(flagConfig.Duration) or 0)
 	local tickInterval = math.max(0.1, tonumber(progressionParams.tickInterval) or tonumber(flagConfig.TickInterval) or 1)
 	local damagePerTick = math.max(0, tonumber(progressionParams.damagePerTick) or tonumber(flagConfig.DamagePerTick) or 0)
-	local stateKey = string.format("%s:%s:%d", foodId, flagName, context.player.UserId)
+	local sourceKey = if abilityId == "Poison" then tostring(context.instanceId) else tostring(context.player.UserId)
+	local stateKey = string.format("%s:%s:%s", foodId, flagName, sourceKey)
 	local existing = foodDotState[stateKey]
 	local maxStack = math.max(1, tonumber(progressionParams.maxStack) or tonumber(flagConfig.MaxStack) or 1)
 	local stacks = math.clamp((existing and (existing.stacks or 1) or 0) + 1, 1, maxStack)
@@ -221,7 +225,9 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 		stacks = stacks,
 		damagePerTick = damagePerTick,
 		tickInterval = tickInterval,
-		lastTickAt = existing and existing.lastTickAt or now,
+		-- Re-hits from the same Pet refresh its sequence; duplicate Pet instances
+		-- use different keys and therefore tick independently.
+		lastTickAt = now,
 		expiresAt = now + duration,
 		instigator = context.player,
 	}
