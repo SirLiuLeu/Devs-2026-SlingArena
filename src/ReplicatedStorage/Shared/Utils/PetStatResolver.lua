@@ -134,7 +134,7 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 
 			local launchSpeedMultiplier = tonumber(abilityParams.launchSpeedMultiplier)
 			if launchSpeedMultiplier ~= nil then
-				pendingMultiply.launchSpeed = (pendingMultiply.launchSpeed or 1) * math.max(0, launchSpeedMultiplier)
+				pendingMultiply.launchSpeed = (pendingMultiply.launchSpeed or 0) + (math.max(0, launchSpeedMultiplier) - 1)
 				abilityMultiplyOverrides.launchSpeed = true
 			end
 
@@ -147,7 +147,7 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 			for paramName, statName in pairs(multiplierAbilityParams) do
 				local multiplier = tonumber(abilityParams[paramName])
 				if multiplier ~= nil then
-					pendingMultiply[statName] = (pendingMultiply[statName] or 1) * math.max(0, multiplier)
+					pendingMultiply[statName] = (pendingMultiply[statName] or 0) + (math.max(0, multiplier) - 1)
 					abilityMultiplyOverrides[statName] = true
 				end
 			end
@@ -176,7 +176,7 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 				if type(value) == "number" then
 					local resolvedName = canonical(statName)
 					if not abilityMultiplyOverrides[resolvedName] then
-						pendingMultiply[resolvedName] = (pendingMultiply[resolvedName] or 1) * value
+						pendingMultiply[resolvedName] = (pendingMultiply[resolvedName] or 0) + (value - 1)
 					end
 				end
 			end
@@ -189,13 +189,13 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 	result.baseDamage = (result.baseDamage or 0) + (totalPetBaseDamage * petBaseStatsMultiplier)
 	result.healingReceivedMultiplier = result.healingReceivedMultiplier or 1
 
-	-- Apply every additive contribution before multiplicative contributions,
-	-- independent of equipped-slot iteration order.
+	-- Apply every additive stat and summed multiplier bonus independently of slot order.
 	for statName, value in pairs(pendingAdd) do
 		result[statName] = (result[statName] or 0) + value
 	end
-	for statName, value in pairs(pendingMultiply) do
-		result[statName] = (result[statName] or 1) * value
+	for statName, bonusMultiplier in pairs(pendingMultiply) do
+		-- Each equipped Pet adds its full configured bonus over the 1.0x baseline.
+		result[statName] = (result[statName] or 1) * math.max(0, 1 + bonusMultiplier)
 	end
 
 	result.reflectDamage = math.clamp(result.reflectDamage or 0, 0, 0.5)
