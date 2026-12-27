@@ -153,8 +153,23 @@ function PetService:_findFirstOpenSlot(equipped: { [any]: string }): number?
 	return nil
 end
 
+function PetService:_canMutateLoadout(player: Player): (boolean, string?)
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	local state = stateService and stateService:GetState(player)
+	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+		return false, "LobbyOnly"
+	end
+	local rateLimiter = ServiceResolver.Get(self._context, "RateLimiter")
+	if rateLimiter and not rateLimiter:Allow("PetMutation", tostring(player.UserId), 1, os.clock()) then
+		return false, "RateLimited"
+	end
+	return true, nil
+end
+
 function PetService:Equip(player: Player, instanceId: string, preferredSlot: any?): (boolean, string?)
 	-- [DEBUG_TRACE] print(string.format("[DIAG][PetService] Equip requested player=%s instanceId=%s preferredSlot=%s t=%.3f", player.Name, tostring(instanceId), tostring(preferredSlot), os.clock()))
+	local canMutate, mutationReason = self:_canMutateLoadout(player)
+	if not canMutate then self:_publishEquipResult(player, { Status = "Rejected", Reason = mutationReason, InstanceId = instanceId }); return false, mutationReason end
 	if type(instanceId) ~= "string" or instanceId == "" then return false, "InvalidInstanceId" end
 	local dataService = self:_dataService()
 	if not dataService then return false, "MissingPlayerDataService" end
@@ -218,6 +233,8 @@ end
 
 function PetService:Unequip(player: Player, slot: any): (boolean, string?)
 	-- [DEBUG_TRACE] print(string.format("[DIAG][PetService] Unequip requested player=%s slot=%s t=%.3f", player.Name, tostring(slot), os.clock()))
+	local canMutate, mutationReason = self:_canMutateLoadout(player)
+	if not canMutate then return false, mutationReason end
 	local slotNumber = self:_normalizeSlot(slot)
 	if not slotNumber then return false, "InvalidSlot" end
 	local dataService = self:_dataService()
@@ -257,67 +274,47 @@ function PetService:_publishDeleteResult(player: Player, result: { [string]: any
 end
 
 function PetService:Delete(player: Player, instanceId: string): (boolean, string?)
+	local canMutate, mutationReason = self:_canMutateLoadout(player)
+	if not canMutate then
+		self:_publishDeleteResult(player, { Status = "Rejected", Reason = mutationReason, InstanceId = instanceId })
+		return false, mutationReason
+	end
 	if type(instanceId) ~= "string" or instanceId == "" then
 		self:_publishDeleteResult(player, { Status = "Rejected", Reason = "InvalidInstanceId", InstanceId = instanceId })
 		return false, "InvalidInstanceId"
 	end
 
 	local dataService = self:_dataService()
-	if not dataService then
+	if not dataService or typeof(dataService.SellPet) ~= "function" then
 		self:_publishDeleteResult(player, { Status = "Rejected", Reason = "MissingPlayerDataService", InstanceId = instanceId })
 		return false, "MissingPlayerDataService"
 	end
 
-	local removedSlots = {}
-	local abilityId = nil
-	local deleted = false
-	dataService:UpdateData(player, function(data)
-		dataService:_ensurePetData(data)
-		local ownedInstance = data.OwnedPets[instanceId]
-		if type(ownedInstance) ~= "table" then
-			return data
-		end
-
-		abilityId = tostring(ownedInstance.abilityId or "")
-		data.OwnedPets[instanceId] = nil
-		for slot, equippedInstanceId in pairs(data.EquippedPets) do
-			if equippedInstanceId == instanceId then
-				table.insert(removedSlots, tonumber(slot) or slot)
-				data.EquippedPets[slot] = nil
-			end
-		end
-		deleted = true
-		return data
-	end)
-
-	if not deleted then
-		self:_publishDeleteResult(player, { Status = "Rejected", Reason = "NotOwned", InstanceId = instanceId })
-		return false, "NotOwned"
+	local success, reason, salePrice, abilityId = dataService:SellPet(player, instanceId)
+	if not success then
+		self:_publishDeleteResult(player, { Status = "Rejected", Reason = reason, InstanceId = instanceId })
+		return false, reason
 	end
 
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
-	if stateService and typeof(stateService.SyncPetFromData) == "function" then
-		stateService:SyncPetFromData(player)
+	if stateService then
+		stateService:_syncInventoryFromData(player)
+		local state = stateService:GetState(player)
+		if state then state.Diamonds = dataService:GetDiamonds(player) end
+		stateService:PublishState(player)
 	end
-	if self._context.EventBus then
-		for _, slot in ipairs(removedSlots) do
-			self._context.EventBus:Fire("PetUnequipped", player, slot, instanceId)
-		end
-	end
-	if stateService and typeof(stateService.RecalculateDerivedStats) == "function" then
-		stateService:RecalculateDerivedStats(player, false)
-	end
-
 	self:_publishDeleteResult(player, {
-		Status = "Deleted",
+		Status = "Sold",
 		InstanceId = instanceId,
 		AbilityId = abilityId,
-		UnequippedSlots = removedSlots,
+		SalePrice = salePrice,
 	})
 	return true, nil
 end
 
 function PetService:Upgrade(player: Player, instanceId: string, expectedLevel: number): (boolean, string?, any?)
+	local canMutate, mutationReason = self:_canMutateLoadout(player)
+	if not canMutate then self:_publishUpgradeResult(player, { Status = "Rejected", Reason = mutationReason, InstanceId = instanceId }); return false, mutationReason, nil end
 	local dataService = self:_dataService()
 	if not dataService or typeof(dataService.CommitPetUpgrade) ~= "function" then
 		return false, "MissingPlayerDataService", nil
