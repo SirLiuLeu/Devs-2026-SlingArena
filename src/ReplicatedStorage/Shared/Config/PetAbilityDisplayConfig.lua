@@ -19,16 +19,16 @@ PetAbilityDisplayConfig.Descriptions = {
 		en = "Increases core Launcher stats by {launcherStatBonus}; Pet base stats are not included in this multiplier.",
 	},
 	Poison = {
-		vi = "Va chạm áp dụng Poison, gây {damagePerTick} sát thương mỗi giây cho mỗi cộng dồn, tối đa 3 cộng dồn. Không kèm hiệu ứng làm chậm.",
-		en = "Collisions apply Poison, dealing {damagePerTick} damage per second per stack, up to 3 stacks. It does not apply Slow.",
+		vi = "Va chạm áp dụng Poison: gây {damagePerTick} sát thương mỗi 0,5 giây trong 5 lần, bắt đầu sau 0,5 giây. Không cộng dồn trên cùng một Pet; mỗi Pet có chuỗi sát thương riêng.",
+		en = "Collisions apply Poison: {damagePerTick} damage every 0.5 seconds for 5 ticks, starting after 0.5 seconds. Each equipped Pet runs its own sequence.",
 	},
 	PetBaseBoost = {
 		vi = "Nhân {petBaseStatsMultiplier} phần HP và sát thương cơ bản đến từ rarity và level của toàn bộ Pet đang trang bị.",
 		en = "Multiplies the rarity-and-level base HP and damage from all equipped Pets by {petBaseStatsMultiplier}.",
 	},
 	PlasmaBall = {
-		vi = "Phoenix tự động bắn PlasmaBall mỗi 2 giây, gây tối đa 3.000 sát thương cơ bản mỗi phát. Ưu tiên Player địch, sau đó mới nhắm HP Food mà chủ sở hữu vừa gây sát thương.",
-		en = "Phoenix automatically fires a PlasmaBall every 2 seconds for 3,000 base damage per hit. It prioritizes enemy Players, then HP Food recently damaged by its owner.",
+		vi = "Phoenix tự động bắn PlasmaBall mỗi 3 giây, gây 1.500 sát thương cơ bản mỗi phát. Mỗi Pet có vòng đời projectile riêng.",
+		en = "Phoenix automatically fires a PlasmaBall every 3 seconds for 1,500 base damage per hit. Each equipped Pet owns an independent projectile lifecycle.",
 	},
 	Lifesteal = {
 		vi = "Lifesteal: hồi {playerLifestealPercent} sát thương thực tế gây lên người chơi và {foodLifestealPercent} sát thương gây lên thức ăn; đồng thời tăng {baseDamage} sát thương cơ bản.",
