@@ -547,7 +547,7 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	equippedPets = { [1] = "ironBodyLevel50" }
 	assertNear(service:_getIronBodyDamageMultiplier(player), 0.55, "Elephant IronBody reduces incoming damage by 45% at level 50")
 	equippedPets = { [1] = "ironBodyLevel1", [2] = "ironBodyLevel50" }
-	assertNear(service:_getIronBodyDamageMultiplier(player), 0.44, "Duplicate IronBody copies each contribute their full mitigation multiplier")
+	assertNear(service:_getIronBodyDamageMultiplier(player), 0.35, "Duplicate IronBody copies add their full 20% and 45% mitigation")
 	equippedPets = { [1] = "absorbShield" }
 	assertNear(service:_getIronBodyDamageMultiplier(player), 1, "Unicorn AbsorbShield does not also apply IronBody damage reduction")
 
@@ -1046,6 +1046,21 @@ runTest("Level_Scaled_Pet_Stat_Bonuses_Override_Legacy_Static_Modifiers", functi
 	assertNear(level50.launchSpeed, 126, "LaunchBooster level-50 multiplier is applied once")
 	assertNear(level50.launchCooldown, -1.3, "QuickReload level-50 cooldown reduction is applied")
 	assertNear(level50.reflectDamage, 0.30, "ThornArmor level-50 reflect is applied once")
+
+	local duplicatePassives = PetStatResolver.Apply(
+		{ maxHP = 1000, baseDamage = 100, launchSpeed = 100 },
+		{
+			buildProgression("MaxHPBoost", 1),
+			buildProgression("MaxHPBoost", 1),
+			buildProgression("DamageBoost", 1),
+			buildProgression("DamageBoost", 1),
+			buildProgression("LaunchBooster", 1),
+			buildProgression("LaunchBooster", 1),
+		}
+	)
+	assertNear(duplicatePassives.maxHP, 1200, "Two MaxHPBoost Pets add +10% each")
+	assertNear(duplicatePassives.baseDamage, 120, "Two DamageBoost Pets add +10% each")
+	assertNear(duplicatePassives.launchSpeed, 140, "Two LaunchBooster Pets add +20% each")
 end)
 
 runTest("Redesigned_Pet_Ability_Progression_Targets", function()
