@@ -48,7 +48,8 @@ function PetStatResolver.ApplyLauncherModifiers(baseStats: { [string]: number },
 		local definition = progression.definition
 		if type(definition) == "table" and definition.abilityId == "LauncherBoost" then
 			local params = progression.abilityParams
-			launcherMultiplier = math.max(launcherMultiplier, tonumber(params and params.launcherStatMultiplier) or 1)
+			-- Duplicate LauncherBoost Pets contribute their full bonus additively.
+			launcherMultiplier += math.max(0, (tonumber(params and params.launcherStatMultiplier) or 1) - 1)
 		end
 	end
 
@@ -99,7 +100,8 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 			totalPetBaseDamage += tonumber(petBaseStats.baseDamage) or 0
 		end
 		local abilityParams = progression.abilityParams
-		petBaseStatsMultiplier = math.max(petBaseStatsMultiplier, tonumber(abilityParams and abilityParams.petBaseStatsMultiplier) or 1)
+		-- A second PetBaseBoost adds its full bonus rather than being discarded by max().
+		petBaseStatsMultiplier += math.max(0, (tonumber(abilityParams and abilityParams.petBaseStatsMultiplier) or 1) - 1)
 		local abilityExpBonus = type(abilityParams) == "table" and tonumber(abilityParams.expBonus) or nil
 		local abilityAddOverrides = {}
 		local abilityMultiplyOverrides = {}
@@ -181,8 +183,8 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 		end
 	end
 
-	-- Penguin doubles only rarity/level Pet base stats. Its own base stats are
-	-- included because all equipped progressions contribute before this multiplier.
+	-- PetBaseBoost bonuses stack additively over the 1.0x baseline. All equipped
+	-- Pet base stats (including each duplicate instance) contribute before scaling.
 	result.maxHP = (result.maxHP or 0) + (totalPetBaseHP * petBaseStatsMultiplier)
 	result.baseDamage = (result.baseDamage or 0) + (totalPetBaseDamage * petBaseStatsMultiplier)
 	result.healingReceivedMultiplier = result.healingReceivedMultiplier or 1
