@@ -12,6 +12,8 @@ local DEFAULTS: { [string]: BucketConfig } = {
 	ReportCollision = { Capacity = 8, RefillPerSecond = 6 },
 	ReportFoodHit = { Capacity = 12, RefillPerSecond = 8 },
 	MoveRequest = { Capacity = 20, RefillPerSecond = 20 },
+	-- Shared join/leave bucket prevents rapid Lobby/Arena oscillation during Awaits.
+	ArenaTransition = { Capacity = 2, RefillPerSecond = 1 },
 }
 
 function RateLimiter.new(_context: any)
