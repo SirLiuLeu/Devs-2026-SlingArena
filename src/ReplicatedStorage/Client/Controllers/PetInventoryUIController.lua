@@ -102,6 +102,9 @@ function PetInventoryUIController:Start(uiReadySignal: BindableEvent?)
 	self._statHP = resolveTextLabel(self._playerGui, ui.Stats.HP)
 	self._statScript = resolveTextLabel(self._playerGui, ui.Stats.Script)
 	self._deleteButton = resolveTextButton(self._playerGui, ui.DeleteButton)
+	if self._deleteButton then
+		self._deleteButton.Text = if string.sub(string.lower(LocalizationService.RobloxLocaleId or "en"), 1, 2) == "vi" then "Bán" else "Sell"
+	end
 	self._toggleEquipButton = resolveTextButton(self._playerGui, ui.ToggleEquipButton)
 	self._upgradeButton = resolveTextButton(self._playerGui, ui.UpgradeButton)
 	self._upgradePetRemote = ReplicatedStorage:WaitForChild("LauncherArenaRemotes"):FindFirstChild(RemoteContracts.Names.UpgradePet) :: RemoteEvent?
@@ -171,11 +174,11 @@ function PetInventoryUIController:Start(uiReadySignal: BindableEvent?)
 				self._upgradePendingPetInstanceId = nil
 				self._upgradePendingLevel = nil
 				if self._cachedSnapshot then self:RefreshWithData(self._cachedSnapshot) end
-			elseif message.EventType == "PetDeleteResult" then
+			elseif message.EventType == "PetSellResult" then
 				local payload = message.Payload
 				local deletedId = tostring(payload.InstanceId or "")
 				self._deletePendingPetInstanceId = nil
-				if payload.Status == "Deleted" and deletedId ~= "" and deletedId == self._selectedPetInstanceId and self._dataProvider then
+				if payload.Status == "Sold" and deletedId ~= "" and deletedId == self._selectedPetInstanceId and self._dataProvider then
 					self._selectedPetInstanceId = nil
 					self._dataProvider:SelectPet(nil)
 				end
@@ -453,7 +456,7 @@ function PetInventoryUIController:_requestDeleteSelectedPet()
 	end
 
 	local text = ConfirmationTextConfig.Get(
-		"DeletePet",
+		"SellPet",
 		{ petName = definition.modelName },
 		LocalizationService.RobloxLocaleId
 	)
