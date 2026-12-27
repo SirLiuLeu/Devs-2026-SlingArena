@@ -185,8 +185,8 @@ PetAbilityProgressionConfig.Abilities = {
 		[20] = { launchCooldownReduction = 0.6 }, Level50 = { launchCooldownReduction = 0.65 },
 	},
 	ThornArmor = {
-		[1] = { reflectDamageBonus = 0.16000000000000003 }, [5] = { reflectDamageBonus = 0.164 },
-		[10] = { reflectDamageBonus = 0.17200000000000001 }, [15] = { reflectDamageBonus = 0.18000000000000002 },
+		[1] = { reflectDamageBonus = 0.16 }, [5] = { reflectDamageBonus = 0.164 },
+		[10] = { reflectDamageBonus = 0.172 }, [15] = { reflectDamageBonus = 0.18 },
 		[20] = { reflectDamageBonus = 0.192 }, Level50 = { reflectDamageBonus = 0.2 },
 	},
 	IronBody = {
