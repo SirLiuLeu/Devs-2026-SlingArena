@@ -12,6 +12,7 @@ local PetsUpgradeConfig = require(ReplicatedStorage.Shared.Config.PetsUpgradeCon
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.QuestConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
+local PurchasePetConfig = require(ReplicatedStorage.Shared.Config.PurchasePetConfig)
 
 type Context = { EventBus: any?, Services: any?, ServiceRegistry: any?, Remotes: Folder? }
 
@@ -1250,6 +1251,72 @@ end
 
 -- Purchases one Pet and deducts Diamonds in the same provider mutation.
 -- The caller must resolve the price from a server-owned catalog.
+-- Sells one duplicate Pet instance. The final owned copy of an AbilityID is protected.
+-- Ownership removal and Diamond credit happen in one authoritative profile mutation.
+function PlayerDataService:SellPet(player: Player, instanceId: string): (boolean, string?, number?, string?)
+	if type(instanceId) ~= "string" or instanceId == "" then
+		return false, "InvalidInstanceId", 0, nil
+	end
+
+	local failure: string? = nil
+	local salePrice = 0
+	local soldAbilityId: string? = nil
+	self:UpdateData(player, function(data)
+		self:_ensurePetData(data)
+		local pet = data.OwnedPets[instanceId]
+		if type(pet) ~= "table" then
+			failure = "NotOwned"
+			return data
+		end
+
+		local abilityId = tostring(pet.abilityId or "")
+		local definition = PetsConfig.GetByAbilityId(abilityId)
+		if not definition then
+			failure = "InvalidPet"
+			return data
+		end
+		for _, equippedInstanceId in pairs(data.EquippedPets) do
+			if equippedInstanceId == instanceId then
+				failure = "Equipped"
+				return data
+			end
+		end
+
+		local duplicateCount = 0
+		for ownedInstanceId, ownedPet in pairs(data.OwnedPets) do
+			if ownedInstanceId ~= instanceId
+				and type(ownedPet) == "table"
+				and tostring(ownedPet.abilityId or "") == abilityId then
+				duplicateCount += 1
+			end
+		end
+		if duplicateCount == 0 then
+			failure = "LastCopy"
+			return data
+		end
+
+		local purchasePrice = PurchasePetConfig.GetPrice(abilityId)
+		if type(purchasePrice) ~= "number" then
+			failure = "MissingSalePrice"
+			return data
+		end
+		salePrice = math.max(1, math.floor(purchasePrice * 0.5))
+		soldAbilityId = abilityId
+		data.OwnedPets[instanceId] = nil
+		data.Diamonds = math.max(0, math.floor(tonumber(data.Diamonds) or 0)) + salePrice
+		return data
+	end)
+
+	if failure then
+		return false, failure, 0, nil
+	end
+	if self._context.EventBus then
+		self._context.EventBus:Fire("PetSold", player, soldAbilityId, instanceId, salePrice)
+		self._context.EventBus:Fire("DiamondsEarned", player, salePrice, "PetSale")
+	end
+	return true, nil, salePrice, soldAbilityId
+end
+
 function PlayerDataService:PurchasePet(player: Player, abilityId: string, price: number): (boolean, string?, string?)
 	local definition = PetsConfig.GetByAbilityId(abilityId)
 	if not definition then return false, "InvalidPet", nil end
