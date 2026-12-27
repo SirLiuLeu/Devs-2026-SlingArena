@@ -1033,13 +1033,19 @@ function UIController:Start()
 				end
 				return
 			end
-			if message.EventType == "PetDeleteResult" then
+			if message.EventType == "PetSellResult" then
 				local payload = message.Payload or {}
-				local wasDeleted = payload.Status == "Deleted"
+				local wasSold = payload.Status == "Sold"
+				local reason = tostring(payload.Reason or "Rejected")
+				local feedbackText = if wasSold
+					then string.format("Pet sold for %d Diamonds.", math.max(0, math.floor(tonumber(payload.SalePrice) or 0)))
+					else if reason == "LastCopy" then "Keep at least one copy of each Pet. Only duplicates can be sold."
+					else if reason == "Equipped" then "Unequip this Pet before selling it."
+					else ("Could not sell Pet: " .. reason)
 				if self.ToastUIController then
 					self.ToastUIController:Enqueue({
-						Type = if wasDeleted then "PetDeleted" else "PetDeleteRejected",
-						Text = if wasDeleted then "Pet deleted." else ("Could not delete Pet: " .. tostring(payload.Reason or "Rejected")),
+						Type = if wasSold then "PetSold" else "PetSellRejected",
+						Text = feedbackText,
 						CreatedAt = os.clock(),
 					})
 				end
