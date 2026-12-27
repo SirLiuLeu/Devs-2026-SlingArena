@@ -15,7 +15,6 @@ local RoundService = {}
 RoundService.__index = RoundService
 
 local AWAIT_COUNTDOWN_SECONDS = RoundRewardConfig.AwaitCountdownSeconds
-local REJOIN_COOLDOWN_SECONDS = 30
 local ROUND_END_RESULTS_SECONDS = 15
 local END_ROUND_RATE_LIMIT_SECONDS = 2
 local UI_STATE_TIMER_INTERVAL_SECONDS = 0.5
@@ -39,7 +38,6 @@ function RoundService.new(context)
 	self._uiStateElapsed = 0
 	self._lastUiAlivePlayers = nil
 	self._lastUiPlayerCount = nil
-	self._lastLeaveByUserId = {} :: { [number]: number }
 	self._lastEndRoundRequestByUserId = {} :: { [number]: number }
 	self._frozenRoots = {} :: { [Player]: BasePart }
 	self._roundId = 1
@@ -85,8 +83,9 @@ function RoundService:Init()
 		end)
 	end
 	if self._startSafeZoneRemote then
+		-- This existing Start control now starts an Awaiting round immediately.
+		-- The request is state- and participant-validated in RequestStartSafeZone.
 		self._startSafeZoneRemote.OnServerEvent:Connect(function(player)
-			if not RunService:IsStudio() then return end
 			self:RequestStartSafeZone(player)
 		end)
 	end
@@ -168,10 +167,12 @@ function RoundService:GetRoundElapsed(): number
 	return self._roundTimer
 end
 
-function RoundService:RequestStartSafeZone(_player: Player)
-	if self._state == GameStates.MapRoundState.Awaits then
-		self:_startEarlyGame()
-	end
+function RoundService:RequestStartSafeZone(player: Player)
+	if self._state ~= GameStates.MapRoundState.Awaits then return end
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	local state = stateService and stateService:GetState(player)
+	if not state or state.LocationState ~= GameStates.SessionState.Arena then return end
+	self:_startEarlyGame()
 end
 
 -- Debug-only UnitTestUI tool; remove before public release.
@@ -233,52 +234,43 @@ function RoundService:_beginAwaitsCountdown()
 	if self._state ~= GameStates.MapRoundState.Lobby then
 		return
 	end
-	self._awaitsElapsed = 0
-	self._lastCountdownSentSeconds = AWAIT_COUNTDOWN_SECONDS
 
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
-	local playerService = ServiceResolver.Get(self._context, "PlayerService")
 	local mapService = ServiceResolver.Get(self._context, "MapService")
-	if not stateService or not playerService or not mapService then
+	if not stateService or not mapService then
 		warn("[RoundService] Cannot begin Awaits: required services are unavailable.")
 		return
 	end
 
-	-- Every queued player waits physically in LobbyMap for the full countdown.
+	self._awaitsElapsed = 0
+	self._lastCountdownSentSeconds = AWAIT_COUNTDOWN_SECONDS
+	self._roundArenaMapName = self._roundArenaMapName or mapService:GetDefaultArenaMapName()
+
+	-- Keep LobbyMap active during Awaiting so its Gate remains discoverable.
+	-- Players who join are physically spawned into the selected Arena map;
+	-- each player may independently return to Lobby until EarlyGame begins.
 	if mapService:GetActiveMap() ~= "LobbyMap" then
 		mapService:ActivateMap("LobbyMap")
-	end
-	for _, player in ipairs(Players:GetPlayers()) do
-		local state = stateService:GetState(player)
-		if state and state.LocationState ~= GameStates.SessionState.Lobby then
-			local mode = stateService:ResolveArenaSpawnMode(player)
-			playerService:SpawnForActiveMode(player, nil, "LobbyMap", mode)
-			stateService:SetCurrentMap(player, "LobbyMap")
-			stateService:SetLocationState(player, GameStates.SessionState.InGame)
-		end
 	end
 
 	self:_setState(GameStates.MapRoundState.Awaits)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local state = stateService:GetState(player)
-		if state and state.LocationState ~= GameStates.SessionState.Lobby then
+		if state and state.LocationState == GameStates.SessionState.Arena then
 			self:_notifyCountdown(player, AWAIT_COUNTDOWN_SECONDS)
 		end
 	end
 end
 
+function RoundService:_allowArenaTransition(player: Player): boolean
+	local rateLimiter = ServiceResolver.Get(self._context, "RateLimiter")
+	return rateLimiter == nil
+		or rateLimiter:Allow("ArenaTransition", tostring(player.UserId), 1, os.clock())
+end
+
 function RoundService:JoinArena(player: Player)
 	if self._state == GameStates.MapRoundState.RoundEnd or self._state == GameStates.MapRoundState.PostRound then
 		if self._popupRemote then self._popupRemote:FireClient(player, "The round is ending. Join the next round instead.") end
-		return
-	end
-	if not self:_canJoinArena(player) then
-		local leaveAt = self._lastLeaveByUserId[player.UserId] or os.time()
-		local remainingSeconds = REJOIN_COOLDOWN_SECONDS - (os.time() - leaveAt)
-		if self._context.EventBus then self._context.EventBus:Fire("ArenaJoinCooldown", player, remainingSeconds) end
-		if self._popupRemote then
-			self._popupRemote:FireClient(player, string.format("You can rejoin in %d seconds.", math.max(1, math.ceil(remainingSeconds))))
-		end
 		return
 	end
 
@@ -290,101 +282,56 @@ function RoundService:JoinArena(player: Player)
 		return
 	end
 
-	local existingState = stateService:GetState(player)
-	if existingState and existingState.LocationState ~= GameStates.SessionState.Lobby then
-		if self._state == GameStates.MapRoundState.Awaits then
+	local state = stateService:GetState(player)
+	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+		if state and self._state == GameStates.MapRoundState.Awaits then
 			self:_notifyCountdown(player, math.max(1, math.ceil(AWAIT_COUNTDOWN_SECONDS - self._awaitsElapsed)))
 		end
 		return
 	end
+	if not self:_allowArenaTransition(player) then return end
 
-	stateService:BeginRoundProgression(player, self._roundId)
+	local arenaMapName = if self._roundActive
+		then (self._roundArenaMapName or mapService:GetActiveMap() or mapService:GetDefaultArenaMapName())
+		else (self._roundArenaMapName or mapService:GetDefaultArenaMapName())
 	local spawnMode = stateService:ResolveArenaSpawnMode(player)
 
 	if self._roundActive then
-		local arenaMapName = self._roundArenaMapName or mapService:GetActiveMap() or mapService:GetDefaultArenaMapName()
 		if mapService:GetActiveMap() ~= arenaMapName then
 			mapService:ActivateMap(arenaMapName)
 		end
-		playerService:SpawnForActiveMode(player, nil, arenaMapName, spawnMode)
-		stateService:SetCurrentMap(player, arenaMapName)
-		stateService:SetLocationState(player, GameStates.SessionState.InGame)
-		self._roundParticipantCount += 1
+	else
+		self._roundArenaMapName = arenaMapName
+		-- Awaiting must keep LobbyMap active so players still in Lobby can use Gate.
+		if mapService:GetActiveMap() ~= "LobbyMap" then
+			mapService:ActivateMap("LobbyMap")
+		end
+	end
 
+	stateService:BeginRoundProgression(player, self._roundId)
+	local spawned = playerService:SpawnForActiveMode(player, nil, arenaMapName, spawnMode)
+	if not spawned then
+		warn(string.format("[RoundService] Arena spawn failed for %s on %s.", player.Name, arenaMapName))
+		return
+	end
+	stateService:SetCurrentMap(player, arenaMapName)
+	stateService:SetLocationState(player, GameStates.SessionState.Arena)
+
+	if self._roundActive then
+		self._roundParticipantCount += 1
 		local teamService = ServiceResolver.Get(self._context, "TeamService")
 		if self._rageActive then
 			stateService:SetTeamId(player, nil)
 		elseif teamService and typeof(teamService.AssignBalancedTeam) == "function" then
 			teamService:AssignBalancedTeam(player)
 		end
-	else
-		-- Participants wait physically in LobbyMap until the 30-second countdown ends.
-		if mapService:GetActiveMap() ~= "LobbyMap" then
-			mapService:ActivateMap("LobbyMap")
-		end
-		if self._state == GameStates.MapRoundState.Lobby then
-			stateService:SetCurrentMap(player, "LobbyMap")
-			stateService:SetLocationState(player, GameStates.SessionState.InGame)
-			-- _beginAwaitsCountdown teleports every queued participant in one pass.
-			self:_beginAwaitsCountdown()
-		elseif self._state == GameStates.MapRoundState.Awaits then
-			playerService:SpawnForActiveMode(player, nil, "LobbyMap", spawnMode)
-			stateService:SetCurrentMap(player, "LobbyMap")
-			stateService:SetLocationState(player, GameStates.SessionState.InGame)
-			self:_notifyCountdown(player, math.max(1, math.ceil(AWAIT_COUNTDOWN_SECONDS - self._awaitsElapsed)))
-		end
+	elseif self._state == GameStates.MapRoundState.Lobby then
+		self:_beginAwaitsCountdown()
+	elseif self._state == GameStates.MapRoundState.Awaits then
+		self:_notifyCountdown(player, math.max(1, math.ceil(AWAIT_COUNTDOWN_SECONDS - self._awaitsElapsed)))
 	end
 
 	self:_publishUiState()
-end
-
-function RoundService:_abortIfArenaEmpty(): boolean
-	if self:_countArenaPlayers() > 0
-		or self._state == GameStates.MapRoundState.RoundEnd
-		or self._state == GameStates.MapRoundState.PostRound
-		or (self._state == GameStates.MapRoundState.Lobby and not self._roundActive) then
-		return false
-	end
-
-	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
-	if stateService then
-		for _, member in ipairs(Players:GetPlayers()) do
-			stateService:ResetRoundProgression(member)
-		end
-	end
-
-	self._roundId += 1
-	self._roundActive = false
-	self._rageActive = false
-	self._roundTimer = 0
-	self._roundEndElapsed = 0
-	self._lastRoundEndCountdownSentSeconds = nil :: number?
-	self._awaitsElapsed = 0
-	self._lastCountdownSentSeconds = nil
-	self._roundParticipantCount = 0
-	self._roundRewardsGranted = false
-	self._roundArenaMapName = nil
-
-	local teamService = ServiceResolver.Get(self._context, "TeamService")
-	if teamService and typeof(teamService.SetRageActive) == "function" then
-		teamService:SetRageActive(false)
-	end
-	local safeZoneService = ServiceResolver.Get(self._context, "SafeZoneService")
-	if safeZoneService and typeof(safeZoneService.Reset) == "function" then
-		safeZoneService:Reset()
-	end
-	local mapService = ServiceResolver.Get(self._context, "MapService")
-	if mapService and typeof(mapService.ActivateMap) == "function" then
-		mapService:ActivateMap("LobbyMap")
-	end
-	local leaderboardService = ServiceResolver.Get(self._context, "LeaderboardService")
-	if leaderboardService and typeof(leaderboardService.ResetForNewRound) == "function" then
-		leaderboardService:ResetForNewRound()
-	end
-
-	self:_setState(GameStates.MapRoundState.Lobby)
-	self:_publishUiState()
-	return true
 end
 
 function RoundService:LeaveArena(player: Player)
@@ -396,26 +343,31 @@ function RoundService:LeaveArena(player: Player)
 		warn("[RoundService] Cannot leave Arena: required services or player state are unavailable.")
 		return
 	end
+	if state.LocationState == GameStates.SessionState.Lobby then return end
 
-	local wasParticipant = state.LocationState ~= GameStates.SessionState.Lobby
-	local lobbySpawn = mapService:GetLobbySpawn()
-	local hitbox = playerService:GetHitbox(player)
-	local alreadyAtLobbySpawn = lobbySpawn ~= nil
-		and hitbox ~= nil
-		and (hitbox.Position - lobbySpawn.Position).Magnitude <= 4
+	-- Leaving is allowed only during preparation. Once combat starts, the server
+	-- rejects every client leave request; RoundEnd/PostRound are server-owned too.
+	if self:IsPlayingState()
+		or self._state == GameStates.MapRoundState.RoundEnd
+		or self._state == GameStates.MapRoundState.PostRound then
+		if self._popupRemote then
+			self._popupRemote:FireClient(player, "You cannot return to Lobby while the round is in progress.")
+		end
+		return
+	end
+	if self._state ~= GameStates.MapRoundState.Awaits then return end
+	if not self:_allowArenaTransition(player) then return end
 
-	-- Do not recreate/teleport a pawn that is already at the authoritative Lobby spawn.
-	if not alreadyAtLobbySpawn then
-		local lobbyMode = state.SelectedPlayerMode or GameStates.PlayerMode.Human
-		playerService:SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode)
+	local lobbyMode = state.SelectedPlayerMode or GameStates.PlayerMode.Human
+	local spawned = playerService:SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode)
+	if not spawned then
+		warn(string.format("[RoundService] Lobby spawn failed while %s was leaving Awaiting.", player.Name))
+		return
 	end
 
-	-- Rejoin cooldown applies only when an actual participant leaves the current round.
-	if wasParticipant then
-		self._lastLeaveByUserId[player.UserId] = os.time()
-	end
 	stateService:SetCurrentMap(player, "LobbyMap")
 	stateService:SetLocationState(player, GameStates.SessionState.Lobby)
+	stateService:ResetRoundProgression(player)
 
 	local teamService = ServiceResolver.Get(self._context, "TeamService")
 	if teamService and typeof(teamService.ClearPlayerTeam) == "function" then
@@ -423,16 +375,6 @@ function RoundService:LeaveArena(player: Player)
 	end
 	self:_abortIfArenaEmpty()
 	self:_publishUiState()
-end
-
-
-
-function RoundService:_canJoinArena(player: Player): boolean
-	local leaveAt = self._lastLeaveByUserId[player.UserId]
-	if not leaveAt then
-		return true
-	end
-	return (os.time() - leaveAt) >= REJOIN_COOLDOWN_SECONDS
 end
 
 function RoundService:_countArenaPlayers(): number
