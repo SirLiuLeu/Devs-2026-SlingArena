@@ -15,12 +15,12 @@ local GameConfig = {
 		PoisonTrap = { Duration = 5, Stackable = true, MaxStack = 5, TickInterval = 1, DamagePerTick = 150, SourceScoped = true },
 
 		HPRecovering = { Duration = 3, Stackable = false, MaxStack = 1, TickInterval = 0.5, HealPerTick = 1000 },
-		-- Round-independent consumable buffs survive the round-start and respawn flag resets.
+		-- EXP and Clover are round-independent and survive all flag resets.
 		EXPBoosted = { Duration = 300, Stackable = false, MaxStack = 1, PreserveOnReset = true, ExpBonusPercent = 30 },
+		LuckBoosted = { Duration = 180, Stackable = false, MaxStack = 1, PreserveOnReset = true, StackDuration = true, DiamondDropChanceBonusPercent = 100 },
+		-- Damage/HP survive respawn and round-start resets; RoundService clears them at round end.
 		DamageBoosted = { Duration = 86400, Stackable = false, MaxStack = 1, PreserveOnReset = true, DamageBonusPercent = 20 },
 		HPBoosted = { Duration = 86400, Stackable = false, MaxStack = 1, PreserveOnReset = true, MaxHPBonusPercent = 30 },
-		-- Clover guarantees HP Food Diamond drops while active. Reuse adds time only.
-		LuckBoosted = { Duration = 180, Stackable = false, MaxStack = 1, PreserveOnReset = true, StackDuration = true, DiamondDropChanceBonusPercent = 100 },
 
 	},
 
