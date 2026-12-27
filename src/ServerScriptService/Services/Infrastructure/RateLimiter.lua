@@ -14,6 +14,9 @@ local DEFAULTS: { [string]: BucketConfig } = {
 	MoveRequest = { Capacity = 20, RefillPerSecond = 20 },
 	-- Shared join/leave bucket prevents rapid Lobby/Arena oscillation during Awaits.
 	ArenaTransition = { Capacity = 2, RefillPerSecond = 1 },
+	PetMutation = { Capacity = 3, RefillPerSecond = 1 },
+	ShopPurchase = { Capacity = 3, RefillPerSecond = 1 },
+	ItemConsume = { Capacity = 4, RefillPerSecond = 2 },
 }
 
 function RateLimiter.new(_context: any)
