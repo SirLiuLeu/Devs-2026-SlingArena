@@ -845,8 +845,6 @@ function DamagePipelineService:HandlePlayerDeath(player: Player)
 	end
 
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
-	local mapService = ServiceResolver.Get(self._context, "MapService")
-	local mapName = state.CurrentMap or (mapService and mapService:GetActiveMap()) or "ArenaMap"
 	if playerStateService.IsHuman and playerStateService:IsHuman(player) then
 		-- Human deaths only trigger the normal character respawn. They do not
 		-- increment the match death count or award a kill to the last attacker.
@@ -856,7 +854,7 @@ function DamagePipelineService:HandlePlayerDeath(player: Player)
 		self._context.EventBus:Fire("PlayerDied", player)
 		playerStateService:ClearLastAttacker(player)
 		if playerService and typeof(playerService.RespawnAfterDelay) == "function" then
-			playerService:RespawnAfterDelay(player, 3, nil, mapName)
+			playerService:RespawnAfterDelay(player, 3)
 		end
 		return
 	end
@@ -873,7 +871,7 @@ function DamagePipelineService:HandlePlayerDeath(player: Player)
 		playerStateService:SetActivePlayerMode(player, GameStates.PlayerMode.Human)
 	end
 	if playerService and typeof(playerService.RespawnAfterDelay) == "function" then
-		playerService:RespawnAfterDelay(player, 3, nil, mapName)
+		playerService:RespawnAfterDelay(player, 3)
 	end
 
 	local killer = playerStateService:GetLastAttacker(player)
