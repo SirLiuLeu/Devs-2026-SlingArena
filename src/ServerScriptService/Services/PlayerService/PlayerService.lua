@@ -101,6 +101,7 @@ function PlayerService.new(context)
 	self._context = context
 	self._deathConnections = {}
 	self._modeTransitionInProgress = {} :: { [Player]: boolean }
+	self._respawnGenerationByPlayer = {} :: { [Player]: number }
 	self._pawnsFolder = Workspace:FindFirstChild("LauncherPawns")
 	self._launcherTemplate = nil
 	self._worldUiTemplate = nil
@@ -150,6 +151,7 @@ function PlayerService:Init()
 		self:_disconnectDeathSignal(player)
 		self:_destroyPawn(player)
 		self._modeTransitionInProgress[player] = nil
+		self._respawnGenerationByPlayer[player] = nil
 		local titanConnections = self._titanConnections[player]
 		if titanConnections then for _, connection in ipairs(titanConnections) do connection:Disconnect() end end
 		self._titanConnections[player] = nil
@@ -1066,6 +1068,10 @@ function PlayerService:_disconnectDeathSignal(player)
 end
 
 
+function PlayerService:InvalidatePendingRespawn(player: Player)
+	self._respawnGenerationByPlayer[player] = (self._respawnGenerationByPlayer[player] or 0) + 1
+end
+
 function PlayerService:SwitchPlayerModeInLobby(player: Player, modeName: string): boolean
 	if modeName ~= GameStates.PlayerMode.Launcher and modeName ~= GameStates.PlayerMode.Human then
 		return false
@@ -1079,8 +1085,6 @@ function PlayerService:SwitchPlayerModeInLobby(player: Player, modeName: string)
 	end
 	if self._modeTransitionInProgress[player] then return false end
 
-	-- Same-mode selection is a no-op only when the live Character/Pawn is ready.
-	-- ActivePlayerMode alone may be ahead of a Character/Pawn whose spawn failed.
 	local currentModeReady = false
 	if state.ActivePlayerMode == modeName then
 		if modeName == GameStates.PlayerMode.Human then
@@ -1094,40 +1098,65 @@ function PlayerService:SwitchPlayerModeInLobby(player: Player, modeName: string)
 			currentModeReady = pawn ~= nil and pawn == player.Character and pawn.Parent == self._pawnsFolder and pawn.PrimaryPart ~= nil
 		end
 	end
-
-	if state.SelectedPlayerMode ~= modeName and not stateService:SetSelectedPlayerMode(player, modeName) then
-		return false
+	if currentModeReady then
+		if state.SelectedPlayerMode ~= modeName then stateService:SetSelectedPlayerMode(player, modeName) end
+		return true
 	end
-	if currentModeReady then return true end
 
-	-- LoadCharacter can yield; reject duplicate requests until the new rig settles.
+	local previousMode = state.ActivePlayerMode or GameStates.PlayerMode.Human
+	local previousCharacter = player.Character
+	local currentModel = if previousMode == GameStates.PlayerMode.Launcher then self:GetPawn(player) else previousCharacter
+	if not (currentModel and currentModel.Parent) then return false end
+	local currentPivot = currentModel:GetPivot()
+
 	self._modeTransitionInProgress[player] = true
+	self:InvalidatePendingRespawn(player)
+	stateService:SetTeleporting(player, true)
 	local ok, spawned = pcall(function()
 		local launcherService = ServiceResolver.Get(self._context, "LauncherService")
 		if modeName == GameStates.PlayerMode.Human and launcherService and typeof(launcherService.ResetPlayerRuntime) == "function" then
 			launcherService:ResetPlayerRuntime(player)
 		end
+
 		self:_disconnectDeathSignal(player)
-		self:_destroyPawn(player)
-		local character = player.Character
-		if character then
-			player.Character = nil
-			character:Destroy()
-		end
+		local preserveOldCharacter = previousMode ~= modeName
 		if modeName == GameStates.PlayerMode.Human then
-			return self:SpawnHumanCharacter(player, 1, "LobbyMap") ~= nil
+			return self:SpawnHumanCharacter(player, nil, "LobbyMap", currentPivot, preserveOldCharacter) ~= nil
 		end
-		return self:SpawnPawn(player, 1, "LobbyMap") ~= nil
+		-- Prepare the Launcher before replacing the live Human Character.
+		return self:SpawnPawn(player, nil, "LobbyMap", currentPivot, preserveOldCharacter) ~= nil
 	end)
 	self._modeTransitionInProgress[player] = nil
-	if not ok then
+
+	if not ok or spawned ~= true then
+		if previousCharacter and previousCharacter.Parent then
+			local replacement = player.Character
+			if replacement and replacement ~= previousCharacter then replacement:Destroy() end
+			local stagedPawn = self:GetPawn(player)
+			if stagedPawn and stagedPawn ~= previousCharacter then self:_destroyPawn(player) end
+			player.Character = previousCharacter
+		end
+		stateService:SetActivePlayerMode(player, previousMode)
+		stateService:SetTeleporting(player, false)
 		warn(string.format("[PLAYER_SERVICE] Mode transition failed for %s -> %s: %s", player.Name, modeName, tostring(spawned)))
 		return false
 	end
-	return spawned == true
+
+	if not stateService:SetSelectedPlayerMode(player, modeName) then
+		warn(string.format("[PLAYER_SERVICE] Mode swap completed but SelectedPlayerMode was rejected for %s.", player.Name))
+	end
+	stateService:SetTeleporting(player, false)
+	return true
 end
 
-function PlayerService:SpawnForActiveMode(player: Player, spawnIndex: number?, mapName: string?, modeName: string?)
+function PlayerService:SpawnForActiveMode(
+	player: Player,
+	spawnIndex: number?,
+	mapName: string?,
+	modeName: string?,
+	isDelayedRespawn: boolean?
+)
+	if not isDelayedRespawn then self:InvalidatePendingRespawn(player) end
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local resolvedMode = modeName or (stateService and stateService:GetActivePlayerMode(player)) or GameStates.PlayerMode.Launcher
 	if resolvedMode == GameStates.PlayerMode.Human then
@@ -1143,17 +1172,31 @@ function PlayerService:RespawnCurrentMode(player: Player, spawnIndex: number?, m
 	return self:SpawnForActiveMode(player, spawnIndex, mapName or (state and state.CurrentMap) or "LobbyMap", modeName)
 end
 
-function PlayerService:RespawnAfterDelay(player: Player, delaySeconds: number?, spawnIndex: number?, mapName: string?)
+function PlayerService:RespawnAfterDelay(player: Player, delaySeconds: number?, spawnIndex: number?, _staleMapName: string?)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
-	local expectedMode = (stateService and stateService:GetActivePlayerMode(player)) or GameStates.PlayerMode.Human
+	self:InvalidatePendingRespawn(player)
+	local generation = self._respawnGenerationByPlayer[player]
 	task.delay(delaySeconds or 3, function()
-		if player.Parent ~= Players then
+		if player.Parent ~= Players or self._respawnGenerationByPlayer[player] ~= generation then
 			return
 		end
+
 		local state = stateService and stateService:GetState(player) or nil
-		local respawnMap = mapName or (state and state.CurrentMap) or ServiceResolver.Get(self._context, "MapService"):GetActiveMap() or "LobbyMap"
-		local modeName = (state and state.ActivePlayerMode) or expectedMode
-		self:SpawnForActiveMode(player, spawnIndex, respawnMap, modeName)
+		if not state then return end
+		local roundService = ServiceResolver.Get(self._context, "RoundService")
+		local roundState = roundService and roundService:GetState() or GameStates.MapRoundState.Lobby
+		-- Results/post-round owns the next spawn. A death callback scheduled before
+		-- EndRound must never create an Arena pawn after the server returns players.
+		if roundState == GameStates.MapRoundState.RoundEnd or roundState == GameStates.MapRoundState.PostRound then
+			return
+		end
+
+		local mapService = ServiceResolver.Get(self._context, "MapService")
+		local respawnMap = if state.LocationState == GameStates.SessionState.Lobby
+			then "LobbyMap"
+			else (state.CurrentMap or (mapService and mapService:GetActiveMap()) or "LobbyMap")
+		local modeName = state.ActivePlayerMode or GameStates.PlayerMode.Human
+		self:SpawnForActiveMode(player, spawnIndex, respawnMap, modeName, true)
 	end)
 end
 
@@ -1190,9 +1233,28 @@ function PlayerService:_waitForHumanoidCharacterParts(character: Model): (Humano
 	return humanoid, if root and root:IsA("BasePart") then root else nil
 end
 
-function PlayerService:SpawnHumanCharacter(player: Player, spawnIndex: number?, mapName: string?)
+function PlayerService:SpawnHumanCharacter(
+	player: Player,
+	spawnIndex: number?,
+	mapName: string?,
+	spawnCFrameOverride: CFrame?,
+	preserveExistingCharacter: boolean?
+)
 	self:_disconnectDeathSignal(player)
-	self:_destroyPawn(player)
+	local previousPawn = if preserveExistingCharacter then self:GetPawn(player) else nil
+	local previousCharacter = player.Character
+	if preserveExistingCharacter then
+		-- Keep the old Launcher physically alive while Roblox prepares the native
+		-- Humanoid Character. Only detach Player.Character for LoadCharacter.
+		if previousPawn and player.Character == previousPawn then player.Character = nil end
+	else
+		self:_destroyPawn(player)
+		if player.Character then
+			local oldCharacter = player.Character
+			player.Character = nil
+			oldCharacter:Destroy()
+		end
+	end
 	local launcherService = ServiceResolver.Get(self._context, "LauncherService")
 	if launcherService and typeof(launcherService.ResetPlayerRuntime) == "function" then
 		launcherService:ResetPlayerRuntime(player)
@@ -1204,6 +1266,9 @@ function PlayerService:SpawnHumanCharacter(player: Player, spawnIndex: number?, 
 
 	local character = self:_waitForLoadedCharacter(player)
 	if not character then
+		if preserveExistingCharacter and previousCharacter and previousCharacter.Parent then
+			player.Character = previousCharacter
+		end
 		return nil
 	end
 
@@ -1222,17 +1287,23 @@ function PlayerService:SpawnHumanCharacter(player: Player, spawnIndex: number?, 
 
 	local mapService = ServiceResolver.Get(self._context, "MapService")
 	if root and mapService then
-		local playerState = stateService and stateService:GetState(player) or nil
-		local teamId = playerState and playerState.TeamId or nil
-		local index = spawnIndex or (player.UserId % 8) + 1
-		local spawnCFrame = CFrame.new(mapService:GetSpawnPoint(index, mapName))
-		if type(mapService.GetSpawnCFrame) == "function" then
-			spawnCFrame = mapService:GetSpawnCFrame(index, mapName, teamId)
+		local spawnCFrame = spawnCFrameOverride
+		if not spawnCFrame then
+			local playerState = stateService and stateService:GetState(player) or nil
+			local teamId = playerState and playerState.TeamId or nil
+			local index = spawnIndex or (player.UserId % 8) + 1
+			spawnCFrame = CFrame.new(mapService:GetSpawnPoint(index, mapName))
+			if type(mapService.GetSpawnCFrame) == "function" then
+				spawnCFrame = mapService:GetSpawnCFrame(index, mapName, teamId)
+			end
 		end
 		character:PivotTo(spawnCFrame)
 	end
 	if stateService then
 		stateService:ResetForRespawn(player)
+	end
+	if preserveExistingCharacter and previousPawn then
+		self:_destroyPawn(player)
 	end
 	return character
 end
@@ -1282,11 +1353,17 @@ function PlayerService:_updateLauncherAnimations(player: Player, state)
 	end
 end
 
-function PlayerService:SpawnPawn(player, spawnIndex: number?, mapName: string?)
+function PlayerService:SpawnPawn(
+	player: Player,
+	spawnIndex: number?,
+	mapName: string?,
+	spawnCFrameOverride: CFrame?,
+	preserveExistingCharacter: boolean?
+)
 	self:_disconnectDeathSignal(player)
 	self:_destroyPawn(player)
 	local existingCharacter = player.Character
-	if existingCharacter then
+	if existingCharacter and not preserveExistingCharacter then
 		player.Character = nil
 		existingCharacter:Destroy()
 	end
@@ -1320,9 +1397,12 @@ function PlayerService:SpawnPawn(player, spawnIndex: number?, mapName: string?)
 	self:_applyLauncherVisual(pawn, currentLauncherId)
 	local mapService = ServiceResolver.Get(self._context, "MapService")
 	local teamId = playerState and playerState.TeamId or nil
-	local spawnCFrame = CFrame.new(mapService:GetSpawnPoint(index, mapName))
-	if type(mapService.GetSpawnCFrame) == "function" then
-		spawnCFrame = mapService:GetSpawnCFrame(index, mapName, teamId)
+	local spawnCFrame = spawnCFrameOverride
+	if not spawnCFrame then
+		spawnCFrame = CFrame.new(mapService:GetSpawnPoint(index, mapName))
+		if type(mapService.GetSpawnCFrame) == "function" then
+			spawnCFrame = mapService:GetSpawnCFrame(index, mapName, teamId)
+		end
 	end
 	pawn:PivotTo(spawnCFrame)
 	pawn.Parent = self._pawnsFolder
@@ -1351,6 +1431,10 @@ function PlayerService:SpawnPawn(player, spawnIndex: number?, mapName: string?)
 	local state = ServiceResolver.Get(self._context, "PlayerStateService"):GetState(player)
 	if state then
 		self:_updateWorldUi(player, state)
+	end
+	-- Keep the previous Human until the replacement Pawn is fully initialized.
+	if preserveExistingCharacter and existingCharacter and existingCharacter ~= pawn and existingCharacter.Parent then
+		existingCharacter:Destroy()
 	end
 
 	return pawn
