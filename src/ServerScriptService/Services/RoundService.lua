@@ -283,7 +283,7 @@ function RoundService:JoinArena(player: Player)
 	end
 
 	local state = stateService:GetState(player)
-	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+	if not state or state.IsTeleporting == true or state.LocationState ~= GameStates.SessionState.Lobby then
 		if state and self._state == GameStates.MapRoundState.Awaits then
 			self:_notifyCountdown(player, math.max(1, math.ceil(AWAIT_COUNTDOWN_SECONDS - self._awaitsElapsed)))
 		end
@@ -343,7 +343,7 @@ function RoundService:LeaveArena(player: Player)
 		warn("[RoundService] Cannot leave Arena: required services or player state are unavailable.")
 		return
 	end
-	if state.LocationState == GameStates.SessionState.Lobby then return end
+	if state.IsTeleporting == true or state.LocationState == GameStates.SessionState.Lobby then return end
 
 	-- Leaving is allowed only during preparation. Once combat starts, the server
 	-- rejects every client leave request; RoundEnd/PostRound are server-owned too.
@@ -375,6 +375,65 @@ function RoundService:LeaveArena(player: Player)
 	end
 	self:_abortIfArenaEmpty()
 	self:_publishUiState()
+end
+
+function RoundService:_clearRoundScopedConsumableBuffs()
+	local flagService = ServiceResolver.Get(self._context, "FlagService")
+	if not flagService or typeof(flagService.RemoveFlag) ~= "function" then return end
+	for _, player in ipairs(Players:GetPlayers()) do
+		flagService:RemoveFlag(player, "DamageBoosted")
+		flagService:RemoveFlag(player, "HPBoosted")
+	end
+end
+
+function RoundService:_abortIfArenaEmpty(): boolean
+	if self:_countArenaPlayers() > 0
+		or self._state == GameStates.MapRoundState.RoundEnd
+		or self._state == GameStates.MapRoundState.PostRound
+		or (self._state == GameStates.MapRoundState.Lobby and not self._roundActive) then
+		return false
+	end
+
+	self:_clearRoundScopedConsumableBuffs()
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	if stateService then
+		for _, member in ipairs(Players:GetPlayers()) do
+			stateService:ResetRoundProgression(member)
+		end
+	end
+
+	self._roundId += 1
+	self._roundActive = false
+	self._rageActive = false
+	self._roundTimer = 0
+	self._roundEndElapsed = 0
+	self._lastRoundEndCountdownSentSeconds = nil :: number?
+	self._awaitsElapsed = 0
+	self._lastCountdownSentSeconds = nil
+	self._roundParticipantCount = 0
+	self._roundRewardsGranted = false
+	self._roundArenaMapName = nil
+
+	local teamService = ServiceResolver.Get(self._context, "TeamService")
+	if teamService and typeof(teamService.SetRageActive) == "function" then
+		teamService:SetRageActive(false)
+	end
+	local safeZoneService = ServiceResolver.Get(self._context, "SafeZoneService")
+	if safeZoneService and typeof(safeZoneService.Reset) == "function" then
+		safeZoneService:Reset()
+	end
+	local mapService = ServiceResolver.Get(self._context, "MapService")
+	if mapService and typeof(mapService.ActivateMap) == "function" then
+		mapService:ActivateMap("LobbyMap")
+	end
+	local leaderboardService = ServiceResolver.Get(self._context, "LeaderboardService")
+	if leaderboardService and typeof(leaderboardService.ResetForNewRound) == "function" then
+		leaderboardService:ResetForNewRound()
+	end
+
+	self:_setState(GameStates.MapRoundState.Lobby)
+	self:_publishUiState()
+	return true
 end
 
 function RoundService:_countArenaPlayers(): number
@@ -571,6 +630,7 @@ function RoundService:_beginRoundEnd()
 		end
 	end
 
+	self:_clearRoundScopedConsumableBuffs()
 	local winner = if #survivors == 1 then survivors[1] else nil
 	if winner then
 		PetVisualSignal.TriggerDance(winner)
