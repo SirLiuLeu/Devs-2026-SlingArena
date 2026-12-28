@@ -1065,15 +1065,17 @@ function UIController:Start()
 				local reason = tostring(payload.Reason or "Rejected")
 				local isVietnamese = string.sub(string.lower(LocalizationService.RobloxLocaleId or "en"), 1, 2) == "vi"
 				local salePrice = math.max(0, math.floor(tonumber(payload.SalePrice) or 0))
-				local feedbackText = if isVietnamese then
+				local feedbackText = if isVietnamese then (
 					if wasSold then string.format("Đã bán Pet và nhận %d Diamonds.", salePrice)
 					elseif reason == "LastCopy" then "Bạn phải giữ lại ít nhất một Pet cho mỗi AbilityID. Chỉ bán được Pet trùng."
 					elseif reason == "Equipped" then "Hãy tháo trang bị Pet này trước khi bán."
 					else ("Không thể bán Pet: " .. reason)
-				else if wasSold then string.format("Pet sold for %d Diamonds.", salePrice)
-					else if reason == "LastCopy" then "Keep at least one copy of each Pet. Only duplicates can be sold."
-					else if reason == "Equipped" then "Unequip this Pet before selling it."
+				) else (
+					if wasSold then string.format("Pet sold for %d Diamonds.", salePrice)
+					elseif reason == "LastCopy" then "Keep at least one copy of each Pet. Only duplicates can be sold."
+					elseif reason == "Equipped" then "Unequip this Pet before selling it."
 					else ("Could not sell Pet: " .. reason)
+				)
 				if self.ToastUIController then
 					self.ToastUIController:Enqueue({
 						Type = if wasSold then "PetSold" else "PetSellRejected",
