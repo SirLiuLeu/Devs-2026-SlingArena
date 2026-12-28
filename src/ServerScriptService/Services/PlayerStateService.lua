@@ -521,11 +521,14 @@ function PlayerStateService:_ensureDefaultLauncher(player: Player)
 	state.LaunchershotType = LauncherConfig.DefaultLauncherId
 end
 
-function PlayerStateService:RecalculateDerivedStats(player: Player, refillHealth: boolean?)
+function PlayerStateService:RecalculateDerivedStats(player: Player, refillHealth: boolean?, preserveHealthRatio: boolean?)
 	local state = self._states[player]
 	if not state then
 		return
 	end
+	local previousMaxHP = math.max(0, tonumber(state.MaxHP) or 0)
+	local previousCurrentHP = math.clamp(tonumber(state.CurrentHP) or 0, 0, previousMaxHP)
+	local previousHealthRatio = if previousMaxHP > 0 then previousCurrentHP / previousMaxHP else 1
 	self:_ensureDefaultLauncher(player)
 
 	local ownedLaunchers = state.OwnedLaunchers or {}
@@ -589,6 +592,8 @@ function PlayerStateService:RecalculateDerivedStats(player: Player, refillHealth
 	end
 	if refillHealth then
 		state.CurrentHP = state.MaxHP
+	elseif preserveHealthRatio == true then
+		state.CurrentHP = math.clamp(state.MaxHP * previousHealthRatio, 0, state.MaxHP)
 	else
 		state.CurrentHP = math.clamp(state.CurrentHP, 0, state.MaxHP)
 	end
