@@ -25,6 +25,7 @@ function RoundService.new(context)
 	self._context = context
 	self._state = GameStates.MapRoundState.Lobby
 	self._roundActive = false
+	self._roundStarting = false
 	self._rageActive = false
 	self._roundTimer = 0
 	self._roundEndElapsed = 0
@@ -302,8 +303,8 @@ function RoundService:_allowArenaTransition(player: Player): boolean
 end
 
 function RoundService:JoinArena(player: Player)
-	if self._state == GameStates.MapRoundState.RoundEnd or self._state == GameStates.MapRoundState.PostRound then
-		if self._popupRemote then self._popupRemote:FireClient(player, "The round is ending. Join the next round instead.") end
+	if self._state == GameStates.MapRoundState.RoundEnd or self._state == GameStates.MapRoundState.PostRound or self._roundStarting then
+		if self._popupRemote then self._popupRemote:FireClient(player, "The round is starting or ending. Join the next round instead.") end
 		return
 	end
 
@@ -394,7 +395,8 @@ function RoundService:LeaveArena(player: Player)
 
 	-- Leaving is allowed only during preparation. Once combat starts, the server
 	-- rejects every client leave request; RoundEnd/PostRound are server-owned too.
-	if self:IsPlayingState()
+	if self._roundActive
+		or self:IsPlayingState()
 		or self._state == GameStates.MapRoundState.RoundEnd
 		or self._state == GameStates.MapRoundState.PostRound then
 		if self._popupRemote then
@@ -558,9 +560,12 @@ function RoundService:_setState(nextState: string)
 end
 
 function RoundService:_startEarlyGame()
-	if self._state ~= GameStates.MapRoundState.Awaits or self:_hasArenaTransitionInProgress() then
+	if self._state ~= GameStates.MapRoundState.Awaits
+		or self._roundStarting
+		or self:_hasArenaTransitionInProgress() then
 		return
 	end
+	self._roundStarting = true
 
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
@@ -581,6 +586,7 @@ function RoundService:_startEarlyGame()
 	end
 
 	if #roundPlayers == 0 then
+		self._roundStarting = false
 		self:_abortIfArenaEmpty()
 		return
 	end
@@ -615,6 +621,7 @@ function RoundService:_startEarlyGame()
 	end
 
 	self:_setState(GameStates.MapRoundState.EarlyGame)
+	self._roundStarting = false
 	local feedbackRemote = self._context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback)
 	if feedbackRemote and feedbackRemote:IsA("RemoteEvent") then
 		for _, player in ipairs(roundPlayers) do
