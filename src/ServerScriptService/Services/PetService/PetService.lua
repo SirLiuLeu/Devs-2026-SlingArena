@@ -301,7 +301,13 @@ function PetService:Delete(player: Player, instanceId: string): (boolean, string
 		stateService:_syncInventoryFromData(player)
 		local state = stateService:GetState(player)
 		if state then state.Diamonds = dataService:GetDiamonds(player) end
-		stateService:PublishState(player)
+		-- The legacy inventory sync does not copy OwnedPets/EquippedPets.
+		-- Refresh both before publishing so the sold duplicate disappears at once.
+		if typeof(stateService.SyncPetFromData) == "function" then
+			stateService:SyncPetFromData(player)
+		else
+			stateService:PublishState(player)
+		end
 	end
 	self:_publishSellResult(player, {
 		Status = "Sold",
