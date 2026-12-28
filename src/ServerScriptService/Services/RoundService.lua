@@ -605,7 +605,7 @@ function RoundService:_startEarlyGame()
 		return
 	end
 
-	local arenaMapName = mapService:GetDefaultArenaMapName()
+	local arenaMapName = self._roundArenaMapName or mapService:GetDefaultArenaMapName()
 	mapService:ActivateMap(arenaMapName)
 	self._roundArenaMapName = arenaMapName
 
