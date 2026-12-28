@@ -302,10 +302,9 @@ function RoundService:JoinArena(player: Player)
 	local arenaMapName = if self._roundActive
 		then (self._roundArenaMapName or mapService:GetActiveMap() or mapService:GetDefaultArenaMapName())
 		else (self._roundArenaMapName or mapService:GetDefaultArenaMapName())
-	local spawnMode = if self._roundActive
-		then stateService:ResolveArenaSpawnMode(player)
-		else if state.ForcedHuman == true then GameStates.PlayerMode.Human
-		else (state.SelectedPlayerMode or GameStates.PlayerMode.Human)
+	-- Arena participants use the established arena spawn policy. SelectedPlayerMode
+	-- is a Lobby presentation choice; forced Human remains the only Arena override.
+	local spawnMode = stateService:ResolveArenaSpawnMode(player)
 
 	if self._roundActive then
 		if mapService:GetActiveMap() ~= arenaMapName then
