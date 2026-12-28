@@ -308,8 +308,10 @@ function DamagePipelineService:_getPetAbilityParams(player: Player, abilityId: s
 		local params = progression.abilityParams
 		if type(definition) == "table" and definition.abilityId == abilityId and type(params) == "table" then
 			local value = tonumber(params[paramName]) or 0
-			if abilityId == "AbsorbShield" and paramName == "absorbCapacity" then
-				-- Each equipped Unicorn contributes its full independent shield capacity.
+			if (abilityId == "AbsorbShield" and paramName == "absorbCapacity")
+				or abilityId == "Lifesteal" then
+				-- Duplicate Unicorns add shield capacity; duplicate Lifesteal Pets
+				-- add their full healing percentage points.
 				totalValue += value
 			else
 				totalValue = math.max(totalValue, value)
