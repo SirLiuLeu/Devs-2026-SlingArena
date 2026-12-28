@@ -875,7 +875,9 @@ function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player:
 	if (stateService and stateService:IsHuman(player) and allowHumanAttacker ~= true) or not (entry and rule and player) or entry.CurrentHP <= 0 or entry.IsConsumed then
 		return false
 	end
-	local damage = math.max(0, amount)
+	local damageBoostFlag = stateService and player and stateService:GetFlag(player, "DamageBoosted")
+	local damageBonusPercent = damageBoostFlag and damageBoostFlag.Data and tonumber(damageBoostFlag.Data.DamageBonusPercent) or 0
+	local damage = math.max(0, amount) * (1 + math.max(0, damageBonusPercent) / 100)
 	if damage <= 0 then
 		return false
 	end
@@ -898,8 +900,8 @@ function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player:
 		local foodLifestealPercent = 0
 		for _, progression in ipairs(PetStatResolver.GetEquippedProgressions(ownedPets, equippedPets)) do
 			if progression.definition and progression.definition.abilityId == "Lifesteal" then
-				foodLifestealPercent = math.max(
-					foodLifestealPercent,
+				foodLifestealPercent += math.max(
+					0,
 					type(progression.abilityParams) == "table" and tonumber(progression.abilityParams.foodLifestealPercent) or 0
 				)
 			end
