@@ -88,7 +88,7 @@ end
 function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgressions: { any }?): { [string]: number }
 	local result = copyStats(baseStats)
 	local pendingAdd: { [string]: number } = {}
-	local pendingMultiply: { [string]: number } = {}
+	local pendingMultiply: { [string]: { [string]: number } } = {}
 	local totalPetBaseHP = 0
 	local totalPetBaseDamage = 0
 	local petBaseStatsMultiplier = 1
@@ -134,7 +134,8 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 
 			local launchSpeedMultiplier = tonumber(abilityParams.launchSpeedMultiplier)
 			if launchSpeedMultiplier ~= nil then
-				pendingMultiply.launchSpeed = (pendingMultiply.launchSpeed or 0) + (math.max(0, launchSpeedMultiplier) - 1)
+				pendingMultiply.launchSpeed = pendingMultiply.launchSpeed or {}
+				pendingMultiply.launchSpeed[abilityId] = (pendingMultiply.launchSpeed[abilityId] or 0) + (math.max(0, launchSpeedMultiplier) - 1)
 				abilityMultiplyOverrides.launchSpeed = true
 			end
 
@@ -147,13 +148,15 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 			for paramName, statName in pairs(multiplierAbilityParams) do
 				local multiplier = tonumber(abilityParams[paramName])
 				if multiplier ~= nil then
-					pendingMultiply[statName] = (pendingMultiply[statName] or 0) + (math.max(0, multiplier) - 1)
+					pendingMultiply[statName] = pendingMultiply[statName] or {}
+					pendingMultiply[statName][abilityId] = (pendingMultiply[statName][abilityId] or 0) + (math.max(0, multiplier) - 1)
 					abilityMultiplyOverrides[statName] = true
 				end
 			end
 		end
 
 		local definition = progression.definition
+		local abilityId = if type(definition) == "table" and type(definition.abilityId) == "string" then definition.abilityId else "Legacy"
 		local statModifiers = type(definition) == "table" and definition.statModifiers
 		local additions = type(statModifiers) == "table" and statModifiers.Add
 		local multipliers = type(statModifiers) == "table" and statModifiers.Multiply
@@ -176,7 +179,8 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 				if type(value) == "number" then
 					local resolvedName = canonical(statName)
 					if not abilityMultiplyOverrides[resolvedName] then
-						pendingMultiply[resolvedName] = (pendingMultiply[resolvedName] or 0) + (value - 1)
+						pendingMultiply[resolvedName] = pendingMultiply[resolvedName] or {}
+						pendingMultiply[resolvedName][abilityId] = (pendingMultiply[resolvedName][abilityId] or 0) + (value - 1)
 					end
 				end
 			end
@@ -189,13 +193,18 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 	result.baseDamage = (result.baseDamage or 0) + (totalPetBaseDamage * petBaseStatsMultiplier)
 	result.healingReceivedMultiplier = result.healingReceivedMultiplier or 1
 
-	-- Apply every additive stat and summed multiplier bonus independently of slot order.
+	-- Add flat contributions. For multipliers, duplicates of the same AbilityID
+	-- add their full bonus over baseline; different AbilityIDs retain the existing
+	-- multiplicative composition.
 	for statName, value in pairs(pendingAdd) do
 		result[statName] = (result[statName] or 0) + value
 	end
-	for statName, bonusMultiplier in pairs(pendingMultiply) do
-		-- Each equipped Pet adds its full configured bonus over the 1.0x baseline.
-		result[statName] = (result[statName] or 1) * math.max(0, 1 + bonusMultiplier)
+	for statName, abilityBonuses in pairs(pendingMultiply) do
+		local combinedMultiplier = 1
+		for _, bonusMultiplier in pairs(abilityBonuses) do
+			combinedMultiplier *= math.max(0, 1 + bonusMultiplier)
+		end
+		result[statName] = (result[statName] or 1) * combinedMultiplier
 	end
 
 	result.reflectDamage = math.clamp(result.reflectDamage or 0, 0, 0.5)
