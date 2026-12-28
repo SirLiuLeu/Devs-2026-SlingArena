@@ -41,6 +41,7 @@ function RoundService.new(context)
 	self._lastEndRoundRequestByUserId = {} :: { [number]: number }
 	self._frozenRoots = {} :: { [Player]: BasePart }
 	self._roundId = 1
+	self._arenaTransitionInProgress = {} :: { [Player]: boolean }
 	self._matchStateRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.MatchStateUpdate) :: RemoteEvent
 	self._uiStateRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.UIStateUpdate) :: RemoteEvent
 	self._popupRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.PopupMessage) :: RemoteEvent?
@@ -104,6 +105,7 @@ function RoundService:Init()
 	end
 
 	Players.PlayerRemoving:Connect(function(_player)
+		self._arenaTransitionInProgress[_player] = nil
 		-- PlayerStateService also listens to PlayerRemoving. Defer the empty-Arena
 		-- check and server-wide player-count broadcast until the disconnecting
 		-- player's authoritative state has been removed.
@@ -270,6 +272,29 @@ function RoundService:_beginAwaitsCountdown()
 	end
 end
 
+function RoundService:_beginArenaTransition(player: Player, stateService: any): boolean
+	if self._arenaTransitionInProgress[player] then return false end
+	local state = stateService and stateService:GetState(player)
+	if not state or state.IsTeleporting == true then return false end
+	self._arenaTransitionInProgress[player] = true
+	stateService:SetTeleporting(player, true)
+	return true
+end
+
+function RoundService:_endArenaTransition(player: Player, stateService: any)
+	self._arenaTransitionInProgress[player] = nil
+	if player.Parent == Players and stateService then
+		stateService:SetTeleporting(player, false)
+	end
+end
+
+function RoundService:_hasArenaTransitionInProgress(): boolean
+	for player, active in pairs(self._arenaTransitionInProgress) do
+		if active and player.Parent == Players then return true end
+	end
+	return false
+end
+
 function RoundService:_allowArenaTransition(player: Player): boolean
 	local rateLimiter = ServiceResolver.Get(self._context, "RateLimiter")
 	return rateLimiter == nil
@@ -297,7 +322,8 @@ function RoundService:JoinArena(player: Player)
 		end
 		return
 	end
-	if not self:_allowArenaTransition(player) then return end
+	if self._arenaTransitionInProgress[player] or not self:_allowArenaTransition(player) then return end
+	if not self:_beginArenaTransition(player, stateService) then return end
 
 	local arenaMapName = if self._roundActive
 		then (self._roundArenaMapName or mapService:GetActiveMap() or mapService:GetDefaultArenaMapName())
@@ -306,30 +332,33 @@ function RoundService:JoinArena(player: Player)
 	-- is a Lobby presentation choice; forced Human remains the only Arena override.
 	local spawnMode = stateService:ResolveArenaSpawnMode(player)
 
-	if self._roundActive then
-		if mapService:GetActiveMap() ~= arenaMapName then
-			mapService:ActivateMap(arenaMapName)
+	local ok, spawned = pcall(function()
+		if self._roundActive then
+			if mapService:GetActiveMap() ~= arenaMapName then mapService:ActivateMap(arenaMapName) end
+		else
+			self._roundArenaMapName = arenaMapName
+			-- Awaiting keeps LobbyMap active so Lobby players can still use Gate.
+			if mapService:GetActiveMap() ~= "LobbyMap" then mapService:ActivateMap("LobbyMap") end
 		end
-	else
-		self._roundArenaMapName = arenaMapName
-		-- Awaiting must keep LobbyMap active so players still in Lobby can use Gate.
-		if mapService:GetActiveMap() ~= "LobbyMap" then
-			mapService:ActivateMap("LobbyMap")
-		end
-	end
-
-	stateService:BeginRoundProgression(player, self._roundId)
-	local spawned = playerService:SpawnForActiveMode(player, nil, arenaMapName, spawnMode)
-	if not spawned then
-		warn(string.format("[RoundService] Arena spawn failed for %s on %s.", player.Name, arenaMapName))
+		stateService:BeginRoundProgression(player, self._roundId)
+		return playerService:SpawnForActiveMode(player, nil, arenaMapName, spawnMode) == true
+	end)
+	if not ok or spawned ~= true then
+		stateService:ResetRoundProgression(player)
+		self:_endArenaTransition(player, stateService)
+		warn(string.format("[RoundService] Arena spawn failed for %s on %s: %s", player.Name, arenaMapName, tostring(spawned)))
 		return
 	end
+
 	stateService:SetCurrentMap(player, arenaMapName)
 	stateService:SetLocationState(player, GameStates.SessionState.Arena)
 	stateService:SetRoundParticipationState(player, if self._roundActive
 		then GameStates.RoundParticipationState.Playing
 		else GameStates.RoundParticipationState.Awaiting)
+	self:_endArenaTransition(player, stateService)
 
+	-- Re-evaluate the lifecycle after the yielding spawn. Start may have run while
+	-- the player was loading; a completed join then joins the active round.
 	if self._roundActive then
 		self._roundParticipantCount += 1
 		local teamService = ServiceResolver.Get(self._context, "TeamService")
@@ -342,6 +371,11 @@ function RoundService:JoinArena(player: Player)
 		self:_beginAwaitsCountdown()
 	elseif self._state == GameStates.MapRoundState.Awaits then
 		self:_notifyCountdown(player, math.max(1, math.ceil(AWAIT_COUNTDOWN_SECONDS - self._awaitsElapsed)))
+	else
+		-- A transition must not silently strand a player in Arena after lifecycle
+		-- moved to results while their Character was loading.
+		self:LeaveArena(player)
+		return
 	end
 
 	self:_publishUiState()
@@ -369,12 +403,16 @@ function RoundService:LeaveArena(player: Player)
 		return
 	end
 	if self._state ~= GameStates.MapRoundState.Awaits then return end
-	if not self:_allowArenaTransition(player) then return end
+	if self._arenaTransitionInProgress[player] or not self:_allowArenaTransition(player) then return end
+	if not self:_beginArenaTransition(player, stateService) then return end
 
 	local lobbyMode = state.SelectedPlayerMode or GameStates.PlayerMode.Human
-	local spawned = playerService:SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode)
-	if not spawned then
-		warn(string.format("[RoundService] Lobby spawn failed while %s was leaving Awaiting.", player.Name))
+	local ok, spawned = pcall(function()
+		return playerService:SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode) == true
+	end)
+	if not ok or spawned ~= true then
+		self:_endArenaTransition(player, stateService)
+		warn(string.format("[RoundService] Lobby spawn failed while %s was leaving Awaiting: %s", player.Name, tostring(spawned)))
 		return
 	end
 
@@ -386,6 +424,7 @@ function RoundService:LeaveArena(player: Player)
 	if teamService and typeof(teamService.ClearPlayerTeam) == "function" then
 		teamService:ClearPlayerTeam(player)
 	end
+	self:_endArenaTransition(player, stateService)
 	self:_abortIfArenaEmpty()
 	self:_publishUiState()
 end
@@ -519,7 +558,7 @@ function RoundService:_setState(nextState: string)
 end
 
 function RoundService:_startEarlyGame()
-	if self._state ~= GameStates.MapRoundState.Awaits then
+	if self._state ~= GameStates.MapRoundState.Awaits or self:_hasArenaTransitionInProgress() then
 		return
 	end
 
@@ -534,7 +573,7 @@ function RoundService:_startEarlyGame()
 	local roundPlayers = {}
 	for _, player in ipairs(Players:GetPlayers()) do
 		local state = stateService:GetState(player)
-		if state and state.LocationState ~= GameStates.SessionState.Lobby then
+		if state and state.LocationState ~= GameStates.SessionState.Lobby and state.IsTeleporting ~= true then
 			stateService:BeginRoundProgression(player, self._roundId)
 			stateService:ResetForNewRound(player)
 			table.insert(roundPlayers, player)
