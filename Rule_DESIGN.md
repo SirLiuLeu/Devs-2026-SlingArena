@@ -169,6 +169,8 @@ The current runtime catalog defines five Launchers: `Normalduck`, `Kingduck`, `W
 - Server services remain authoritative for damage, flags, cooldowns, target validation and projectile hit resolution.
 - `IronBody` is the Elephant Pet and applies its level-scaled `damageMultiplier` to incoming direct and DoT damage in `DamagePipelineService` (0.80 remaining at level 1, 0.55 at level 50). Duplicate copies add their full reduction percentages; two level-1 copies reduce damage by 40%.
 - `AbsorbShield` is the Unicorn Pet and absorbs up to 2,500 damage per 15-second cycle. Duplicate Unicorns contribute their full capacity to the same owner-level shield cycle (5,000 total for two). The shield is bypassed for LavaTrap and SafeZone ring damage; IronBody mitigation remains separate.
+- Duplicate Pet instances with the same AbilityID are allowed across the two equip slots. Passive/stat bonuses aggregate 100% + 100%: multiplicative bonuses add relative to the baseline (two +10% bonuses resolve to +20%), Lifesteal percentages add, and Titan's weight/geometry/knockback attributes are recomputed across all equipped Titan instances. Existing physical caps remain in PlayerService.
+- Active Pet runtime is keyed by Pet instanceId, so each duplicate Phoenix has its own projectile loop/cooldown and each duplicate Poison Pet owns an independent five-tick sequence.
 - `IdleStealth` and its stationary-invisibility lifecycle module are retired. Version-3 migration maps old Elephant `AbsorbShield` ownership to `IronBody` and old Unicorn `IdleStealth`/`ShadowCloak` ownership to `AbsorbShield`.
 
 ## 5.4 Pet visuals and projectiles
