@@ -201,7 +201,8 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 | `HPRecovering` | 3s | 1,000 heal/tick every 0.5s (used by HP Potion, see §7.2) |
 | `EXPBoosted` | 300s | +30% EXP; can be consumed in any round state; preserved through round-start and respawn resets |
 | `DamageBoosted` | Until RoundEnd (server-owned round scope) | +20% damage; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset |
-| `HPBoosted` | Until RoundEnd (server-owned round scope) | +30% MaxHP; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset |\n| `LuckBoosted` | +180s per use | Guarantees 100% Diamond drop from eligible HP Food; chance does not stack, re-use adds three minutes; survives round/respawn flag resets |
+| `HPBoosted` | Until RoundEnd (server-owned round scope) | +30% MaxHP; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset |
+| `LuckBoosted` | +180s per use | Guarantees 100% Diamond drop from eligible HP Food; chance does not stack, re-use adds three minutes; survives round/respawn flag resets |
 | `Invisible` | Explicit duration only (no default in `FlagConfig`) | Used by Shadow Cloak and by `LauncherAbilityService`'s post-launch stealth window |
 
 * Freeze/Petrify precedence: applying `Petrify` clears an active `Stun`; applying `Stun` while `Petrify` is active is rejected.
