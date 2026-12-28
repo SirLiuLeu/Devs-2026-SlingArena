@@ -156,7 +156,15 @@ end
 function RoundService:IsPlayerQueued(player: Player): boolean
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player)
-	return state ~= nil and state.LocationState ~= GameStates.SessionState.Lobby
+	if not state then return false end
+	local participation = state.RoundParticipationState
+	if participation == nil then
+		-- Compatibility fallback for states created before participation was introduced.
+		return state.LocationState ~= GameStates.SessionState.Lobby
+	end
+	return participation == GameStates.RoundParticipationState.Awaiting
+		or participation == GameStates.RoundParticipationState.Playing
+		or participation == GameStates.RoundParticipationState.Results
 end
 
 function RoundService:GetState()
@@ -319,6 +327,9 @@ function RoundService:JoinArena(player: Player)
 	end
 	stateService:SetCurrentMap(player, arenaMapName)
 	stateService:SetLocationState(player, GameStates.SessionState.Arena)
+	stateService:SetRoundParticipationState(player, if self._roundActive
+		then GameStates.RoundParticipationState.Playing
+		else GameStates.RoundParticipationState.Awaiting)
 
 	if self._roundActive then
 		self._roundParticipantCount += 1
@@ -623,6 +634,7 @@ function RoundService:_beginRoundEnd()
 	for _, participant in ipairs(Players:GetPlayers()) do
 		local state = playerStateService and playerStateService:GetState(participant) or nil
 		if state and state.LocationState ~= GameStates.SessionState.Lobby then
+			playerStateService:SetRoundParticipationState(participant, GameStates.RoundParticipationState.Results)
 			table.insert(participants, participant)
 			if state.IsAlive == true and state.ActivePlayerMode == GameStates.PlayerMode.Launcher then
 				table.insert(survivors, participant)
