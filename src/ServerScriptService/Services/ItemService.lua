@@ -106,8 +106,9 @@ function ItemService:TryConsume(player: Player, itemId: string): (boolean, strin
 		end
 	end
 	local expCardUseEntry: { RoundId: number, Count: number, LimitToastShown: boolean }? = nil
-	-- Immediate EXP cards require a valid round progression. Timed buffs are
-	-- usable in every round state and are preserved through round-start resets.
+	-- Immediate EXP cards require a valid round progression. Damage/HP buffs
+	-- are limited to Arena participants during Await/combat; Clover and EXP buffs
+	-- remain round-independent and survive the applicable flag resets.
 	if effect.kind == "Experience" then
 		if not stateService or typeof(stateService.CanGainRoundExp) ~= "function" or not stateService:CanGainRoundExp(player) then
 			self:_feedback(player, itemId, "NotInRound")
