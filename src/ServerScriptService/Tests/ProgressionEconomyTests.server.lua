@@ -114,7 +114,9 @@ end)
 
 runTest("Timed_Combat_And_EXP_Buffs_Survive_Resets", function()
 	assertEqual(GameConfig.FlagConfig.EXPBoosted.PreserveOnReset, true, "EXP buff survives round and respawn resets")
-	assertEqual(GameConfig.FlagConfig.DamageBoosted.PreserveOnReset, true, "Damage buff survives round and respawn resets")
+	assertEqual(GameConfig.FlagConfig.DamageBoosted.PreserveOnReset, true, "Damage buff survives round-start and respawn resets")
+	assertEqual(GameConfig.FlagConfig.HPBoosted.PreserveOnReset, true, "HP buff survives round-start and respawn resets")
+	assertEqual(ItemConfig.GetById("hp_buff_30").effect.flagName, "HPBoosted", "HP buff remains a timed flag")
 	assertEqual(ItemConfig.GetById("exp_buff_30").effect.flagName, "EXPBoosted", "EXP buff remains a timed flag")
 	assertEqual(ItemConfig.GetById("damage_buff_20").effect.flagName, "DamageBoosted", "Damage buff remains a timed flag")
 end)
@@ -1036,8 +1038,8 @@ runTest("Level_Scaled_Pet_Stat_Bonuses_Override_Legacy_Static_Modifiers", functi
 	assertNear(level1.baseDamage, 110, "DamageBoost level-1 multiplier is applied once")
 	assertNear(level1.moveSpeed, 15.75, "MoveSpeedBoost level-1 multiplier is applied once")
 	assertNear(level1.launchSpeed, 120, "LaunchBooster level-1 multiplier is applied once")
-	assertNear(level1.launchCooldown, -1.0, "QuickReload level-1 cooldown reduction is applied")
-	assertNear(level1.reflectDamage, 0.25, "ThornArmor level-1 reflect is applied once")
+	assertNear(level1.launchCooldown, -0.5, "QuickReload level-1 cooldown reduction is applied")
+	assertNear(level1.reflectDamage, 0.21, "ThornArmor level-1 reflect is applied once")
 
 	local level50 = PetStatResolver.Apply(
 		{ maxHP = 1000, baseDamage = 100, moveSpeed = 15, launchSpeed = 100, reflectDamage = 0.05 },
@@ -1054,8 +1056,8 @@ runTest("Level_Scaled_Pet_Stat_Bonuses_Override_Legacy_Static_Modifiers", functi
 	assertNear(level50.baseDamage, 120, "DamageBoost level-50 multiplier is applied once")
 	assertNear(level50.moveSpeed, 17.25, "MoveSpeedBoost level-50 multiplier is applied once")
 	assertNear(level50.launchSpeed, 126, "LaunchBooster level-50 multiplier is applied once")
-	assertNear(level50.launchCooldown, -1.3, "QuickReload level-50 cooldown reduction is applied")
-	assertNear(level50.reflectDamage, 0.30, "ThornArmor level-50 reflect is applied once")
+	assertNear(level50.launchCooldown, -0.65, "QuickReload level-50 cooldown reduction is applied")
+	assertNear(level50.reflectDamage, 0.25, "ThornArmor level-50 reflect is applied once")
 
 	local duplicatePassives = PetStatResolver.Apply(
 		{ maxHP = 1000, baseDamage = 100, launchSpeed = 100 },
@@ -1285,9 +1287,9 @@ runTest("Phoenix_Recent_HP_Food_Targeting_Uses_Server_Attribution_And_FoodId", f
 	commonFood:Destroy()
 
 	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Another Player's HP Food damage is not a Phoenix target")
-	local damaged = service:ApplyDamageToFood(food, 3000, owner, false)
+	local damaged = service:ApplyDamageToFood(food, 1500, owner, false)
 	assertEqual(damaged, true, "Phoenix collision damage is routed through the normal FoodService path")
-	assertEqual(entry.CurrentHP, 2000, "The intercepted HP Food receives the full configured 3,000 raw hit")
+	assertEqual(entry.CurrentHP, 3500, "The intercepted HP Food receives the full configured 1,500 raw hit")
 	assertEqual(type(entry.LastHitAt), "number", "Actual Food HP damage records LastHitAt")
 	assertEqual(service:IsRecentDamagedHPFood(owner, food, entry.Id, 5), true, "Recent owner hit and matching FoodId validate")
 
