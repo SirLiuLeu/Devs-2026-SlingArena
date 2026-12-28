@@ -63,6 +63,7 @@ type ActiveFlag = {
 	LastTickAt: number?,
 	LastHealTickAt: number?,
 	LastDamageTickAt: number?,
+	DamageTickCount: number?,
 	Data: any?,
 }
 
@@ -521,6 +522,7 @@ function FlagService:ApplyFlag(player: Player, flagName: string, duration: numbe
 		LastTickAt = now,
 		LastHealTickAt = initialHealTickAt,
 		LastDamageTickAt = now,
+		DamageTickCount = 0,
 		Data = data,
 	}
 	self:_applyFlagVisual(player, flagName, data)
@@ -596,7 +598,13 @@ function FlagService:TickFlags(dt: number)
 		local changed = false
 		for flagKey, flag in pairs(flags) do
 			local flagName = flag.Name
-			if flag.ExpiresAt <= now then
+			local maxDamageTicks = math.max(0, math.floor(tonumber(flag.Data and flag.Data.MaxDamageTicks) or 0))
+			local damageTicksComplete = maxDamageTicks <= 0 or (tonumber(flag.DamageTickCount) or 0) >= maxDamageTicks
+			local mayFinishPendingPoison = flagName == "Poison"
+				and dotAllowed
+				and not self:HasFlag(player, "Invulnerable")
+				and not damageTicksComplete
+			if flag.ExpiresAt <= now and not mayFinishPendingPoison then
 				flags[flagKey] = nil
 				if not self:HasFlag(player, flagName) then
 					self:_removeFlagVisual(player, flagName)
@@ -629,20 +637,30 @@ function FlagService:TickFlags(dt: number)
 			local damagePerTick = (flag.Data and flag.Data.DamagePerTick) or defaults.DamagePerTick
 			if tickInterval and damagePerTick and not self:HasFlag(player, "Invulnerable") and dotAllowed then
 				local lastDamageTickAt = flag.LastDamageTickAt or flag.LastTickAt or now
-				if now - lastDamageTickAt >= tickInterval then
-					flag.LastDamageTickAt = now
-					local damagePipeline = ServiceResolver.Get(self._context, "DamagePipelineService")
+				local dueTicks = math.max(0, math.floor((now - lastDamageTickAt) / tickInterval))
+				if maxDamageTicks > 0 then
+					dueTicks = math.min(dueTicks, math.max(0, maxDamageTicks - (tonumber(flag.DamageTickCount) or 0)))
+				else
+					dueTicks = math.min(dueTicks, 1)
+				end
+				for _ = 1, dueTicks do
+					flag.LastDamageTickAt = (flag.LastDamageTickAt or flag.LastTickAt or now) + tickInterval
+					flag.DamageTickCount = (tonumber(flag.DamageTickCount) or 0) + 1
 					local amount = 0
 					if type(damagePerTick) == "table" and damagePerTick.Mode == "MaxHPPercent" then
 						amount = math.max(tonumber(damagePerTick.Fallback) or 0, (state.MaxHP or 0) * math.max(0, tonumber(damagePerTick.Percent) or 0))
 					else
 						amount = (tonumber(damagePerTick) or 0) * math.max(1, flag.Stacks or 1)
 					end
+					local damagePipeline = ServiceResolver.Get(self._context, "DamagePipelineService")
 					if damagePipeline and typeof(damagePipeline.ApplyDoTDamage) == "function" then
 						damagePipeline:ApplyDoTDamage(player, amount, flag.Source, flagName)
 					elseif stateService then
 						stateService:ApplyDamage(player, amount)
 					end
+					-- Death/respawn may replace the active flag table during ApplyDoTDamage.
+					local latestState = stateService and stateService:GetState(player)
+					if self._activeFlags[player] ~= flags or not latestState or not latestState.IsAlive then break end
 				end
 			end
 		end
