@@ -182,7 +182,12 @@ function RoundService:RequestStartSafeZone(player: Player)
 	if self._state ~= GameStates.MapRoundState.Awaits then return end
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player)
-	if not state or state.LocationState ~= GameStates.SessionState.Arena then return end
+	if not state
+		or state.LocationState ~= GameStates.SessionState.Arena
+		or state.RoundParticipationState ~= GameStates.RoundParticipationState.Awaiting
+		or state.IsTeleporting == true then
+		return
+	end
 	self:_startEarlyGame()
 end
 
@@ -257,11 +262,11 @@ function RoundService:_beginAwaitsCountdown()
 	self._lastCountdownSentSeconds = AWAIT_COUNTDOWN_SECONDS
 	self._roundArenaMapName = self._roundArenaMapName or mapService:GetDefaultArenaMapName()
 
-	-- Keep LobbyMap active during Awaiting so its Gate remains discoverable.
-	-- Players who join are physically spawned into the selected Arena map;
-	-- each player may independently return to Lobby until EarlyGame begins.
-	if mapService:GetActiveMap() ~= "LobbyMap" then
-		mapService:ActivateMap("LobbyMap")
+	-- Gate proximity scanning holds direct references to LobbyMap Gate parts,
+	-- independently of the active map. Keep Arena active while players prepare
+	-- there so Food/Trap/Spawn queries resolve against the same Arena map.
+	if mapService:GetActiveMap() ~= self._roundArenaMapName then
+		mapService:ActivateMap(self._roundArenaMapName)
 	end
 
 	self:_setState(GameStates.MapRoundState.Awaits)
@@ -338,8 +343,8 @@ function RoundService:JoinArena(player: Player)
 			if mapService:GetActiveMap() ~= arenaMapName then mapService:ActivateMap(arenaMapName) end
 		else
 			self._roundArenaMapName = arenaMapName
-			-- Awaiting keeps LobbyMap active so Lobby players can still use Gate.
-			if mapService:GetActiveMap() ~= "LobbyMap" then mapService:ActivateMap("LobbyMap") end
+			-- Lobby Gate detection is independent of active map generation.
+			if mapService:GetActiveMap() ~= arenaMapName then mapService:ActivateMap(arenaMapName) end
 		end
 		stateService:BeginRoundProgression(player, self._roundId)
 		return playerService:SpawnForActiveMode(player, nil, arenaMapName, spawnMode)
@@ -401,7 +406,8 @@ function RoundService:LeaveArena(player: Player)
 
 	-- Leaving is allowed only during preparation. Once combat starts, the server
 	-- rejects every client leave request; RoundEnd/PostRound are server-owned too.
-	if self._roundActive
+	if self._roundStarting
+		or self._roundActive
 		or self:IsPlayingState()
 		or self._state == GameStates.MapRoundState.RoundEnd
 		or self._state == GameStates.MapRoundState.PostRound then
