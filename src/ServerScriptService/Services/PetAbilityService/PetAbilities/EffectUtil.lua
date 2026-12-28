@@ -151,6 +151,7 @@ function EffectUtil.ApplyDotFlag(context, victim: Player)
 	local tickInterval = math.max(0.1, tonumber(progressionParams.tickInterval) or tonumber(flagConfig.TickInterval) or 1)
 	local damagePerTick = math.max(0, tonumber(progressionParams.damagePerTick) or tonumber(flagConfig.DamagePerTick) or 0)
 	local maxStack = math.max(1, tonumber(progressionParams.maxStack) or tonumber(flagConfig.MaxStack) or 1)
+	local maxDamageTicks = if abilityId == "Poison" then math.max(1, math.floor(tonumber(progressionParams.maxDamageTicks) or 5)) else nil
 	local stackable = flagConfig.Stackable == true and abilityId ~= "Poison"
 	trace(context, string.format("ApplyDotFlag target=%s flag=%s duration=%s tickInterval=%s damagePerTick=%s maxStack=%s", victim.Name, flagName, tostring(duration), tostring(tickInterval), tostring(damagePerTick), tostring(maxStack)))
 	local applied = stateService:ApplyFlag(victim, flagName, duration, context.player, {
@@ -158,6 +159,7 @@ function EffectUtil.ApplyDotFlag(context, victim: Player)
 		MaxStack = maxStack,
 		TickInterval = tickInterval,
 		DamagePerTick = damagePerTick,
+		MaxDamageTicks = maxDamageTicks,
 		-- Each equipped Poison Pet owns an independent five-tick sequence.
 		SourceId = if abilityId == "Poison" then string.format("Player:%d:Pet:%s", context.player.UserId, tostring(context.instanceId)) else nil,
 		KnockbackTailDuration = if abilityId == "Poison" then 0 else nil,
@@ -217,6 +219,7 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 	local existing = foodDotState[stateKey]
 	local maxStack = math.max(1, tonumber(progressionParams.maxStack) or tonumber(flagConfig.MaxStack) or 1)
 	local stacks = math.clamp((existing and (existing.stacks or 1) or 0) + 1, 1, maxStack)
+	local maxDamageTicks = if abilityId == "Poison" then math.max(1, math.floor(tonumber(progressionParams.maxDamageTicks) or 5)) else nil
 	local now = os.clock()
 	foodDotState[stateKey] = {
 		food = food,
@@ -225,6 +228,9 @@ function EffectUtil.ApplyFoodDot(context, food: Model): boolean
 		stacks = stacks,
 		damagePerTick = damagePerTick,
 		tickInterval = tickInterval,
+		maxDamageTicks = maxDamageTicks,
+		ticksApplied = 0,
+		nextTickAt = now + tickInterval,
 		-- Re-hits from the same Pet refresh its sequence; duplicate Pet instances
 		-- use different keys and therefore tick independently.
 		lastTickAt = now,
@@ -246,11 +252,41 @@ function EffectUtil.TickFoodDots(context)
 	local affectedFoods = {}
 	for stateKey, dotData in pairs(foodDotState) do
 		local food = dotData.food
-		if not (food and food.Parent)
-			or food:GetAttribute("FoodId") ~= dotData.foodId
-			or now >= dotData.expiresAt then
+		local validFood = food and food.Parent and food:GetAttribute("FoodId") == dotData.foodId
+		if not validFood then
 			table.insert(toRemove, stateKey)
 			if food then affectedFoods[food] = true end
+		elseif dotData.maxDamageTicks then
+			-- Poison is a fixed five-tick sequence. Do not let a long Heartbeat
+			-- frame or a small expiry drift silently truncate the remaining ticks.
+			local remainingTicks = math.max(0, dotData.maxDamageTicks - (dotData.ticksApplied or 0))
+			local dueTicks = if now >= (dotData.nextTickAt or now)
+				then math.min(remainingTicks, math.floor((now - dotData.nextTickAt) / dotData.tickInterval) + 1)
+				else 0
+			local foodService = context.FoodService
+			for _ = 1, dueTicks do
+				local totalDamage = math.max(0, dotData.damagePerTick or 0) * math.max(1, dotData.stacks or 1)
+				dotData.ticksApplied = (dotData.ticksApplied or 0) + 1
+				dotData.nextTickAt += dotData.tickInterval
+				if totalDamage <= 0 or not (foodService and typeof(foodService.ApplyDamageToFood) == "function") then
+					table.insert(toRemove, stateKey)
+					affectedFoods[food] = true
+					break
+				end
+				local applied = foodService:ApplyDamageToFood(food, totalDamage, dotData.instigator, false)
+				if not applied or not food.Parent or food:GetAttribute("FoodId") ~= dotData.foodId then
+					table.insert(toRemove, stateKey)
+					affectedFoods[food] = true
+					break
+				end
+			end
+			if (dotData.ticksApplied or 0) >= dotData.maxDamageTicks and not table.find(toRemove, stateKey) then
+				table.insert(toRemove, stateKey)
+				affectedFoods[food] = true
+			end
+		elseif now >= dotData.expiresAt then
+			table.insert(toRemove, stateKey)
+			affectedFoods[food] = true
 		elseif now - (dotData.lastTickAt or now) >= dotData.tickInterval then
 			dotData.lastTickAt = now
 			local totalDamage = math.max(0, dotData.damagePerTick or 0) * math.max(1, dotData.stacks or 1)
