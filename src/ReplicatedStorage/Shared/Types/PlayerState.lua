@@ -28,7 +28,8 @@ export type PlayerState = {
 	UserId: number,
 	CurrentMap: string?,
 	LocationState: string,
-	TeamId: string?,
+	RoundParticipationState: string,
+	TeamId: string?
 	Level: number,
 	ProgressionRoundId: number?,
 	Exp: number,
