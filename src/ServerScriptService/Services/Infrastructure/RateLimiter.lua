@@ -15,6 +15,7 @@ local DEFAULTS: { [string]: BucketConfig } = {
 	-- Shared join/leave bucket prevents rapid Lobby/Arena oscillation during Awaits.
 	ArenaTransition = { Capacity = 2, RefillPerSecond = 1 },
 	PetMutation = { Capacity = 3, RefillPerSecond = 1 },
+	InventoryMutation = { Capacity = 3, RefillPerSecond = 1 },
 	ShopPurchase = { Capacity = 3, RefillPerSecond = 1 },
 	ItemConsume = { Capacity = 4, RefillPerSecond = 2 },
 	RespawnRequest = { Capacity = 1, RefillPerSecond = 0.5 },
