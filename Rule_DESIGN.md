@@ -41,16 +41,18 @@ Round states (`GameStates.MapRoundState`), verified in `RoundService.lua`:
 ## 2.2 Joining the Arena
 
 * `RoundService:JoinArena(player)`:
-  * Rejects the join if the player is inside a **15-second** rejoin cooldown after last leaving (`REJOIN_COOLDOWN_SECONDS = 15`). ✅
-  * Activates the default arena map.
-  * Resolves spawn mode via `PlayerStateService:ResolveArenaSpawnMode`, which returns `Launcher` **unless** `ShouldForceHuman(player)` is true (see §4.4). ✅
-  * If the round was in `Lobby`, transitions it to `Awaits`.
+  * Requires the player's authoritative `LocationState = Lobby`; there is no 30-second rejoin cooldown.
+  * During `Lobby`/`Awaits`, immediately spawns the joining player into the selected Arena map while keeping the Lobby Gate discoverable. The player receives `LocationState = Arena` and `RoundParticipationState = Awaiting`.
+  * During an active round, an eligible new joiner is spawned into the current Arena and marked `Playing`.
+  * Lobby/Arena transitions share a per-player `ArenaTransition` token bucket to prevent spam without imposing a long rejoin lock.
+  * If the round was in `Lobby`, the first successful Arena join transitions it to `Awaits`.
 
 ## 2.3 Awaits
 
-* Purpose: wait for enough players before the shrink timeline starts.
-* Full gameplay is enabled (movement, charge, launch, food, combat) — nothing in code disables these during `Awaits`. ✅
-* ⚠️ The previous doc claimed "EXP gain reduced by 50%, no Diamonds, no special rewards" during `Awaits`. **No such gating exists** in `GrowthService`, `FoodService`, or `PlayerStateService:GrantExp` — EXP and Diamond grants are identical in `Awaits` and `EarlyGame`. Flagged in §13.
+* Purpose: preparation window before combat starts; the countdown begins when the first player successfully joins Arena.
+* Players may freely choose Lobby or Arena during this phase. Leaving Arena is permitted only in `Awaits`; the Home/Leave controls are hidden after EarlyGame begins, and the server rejects every LeaveArena request during EarlyGame/FinalPhase/RoundEnd/PostRound.
+* Players still in Lobby are not round participants. Arena players use `RoundParticipationState = Awaiting`; when the timer expires or the Start control is used, they become `Playing` and the round begins immediately.
+* If the last Arena participant leaves or disconnects during Await, the pending round is abandoned and state returns to Lobby. Rejoining is allowed after the short ArenaTransition rate limit.
 
 ## 2.4 EarlyGame
 
@@ -284,8 +286,8 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 
 ## 8.6 Snake Poison
 
-* Snake AbilityID `Poison` deals 500 damage per stack every 1 second, up to 3 stacks per source. Player stacks are source-scoped; separate owners do not overwrite each other. HP Food stacks are tracked per owning player.
-* Player and HP Food Poison share the `ReplicatedStorage.Assets.EffectVfx.PoisionPart` Part and its `Poision` Attachment. Player VFX is attached by FlagService to the Player Hitbox; Food VFX is attached by EffectUtil to the HP Food Hitbox. FoodId validation prevents a DoT from persisting when FoodService reuses a pooled model.
+* Snake AbilityID `Poison` applies five sequential 250-damage ticks every 0.5 seconds, beginning after 0.5 seconds (1,250 total damage per collision sequence). Re-hitting with the same Pet restarts that Pet's sequence; different equipped Poison Pet instances own independent sequences.
+* Player and HP Food Poison use the `ReplicatedStorage.Assets.EffectVfx.PoisionPart` Part and its `Poision` Attachment. Player VFX attaches to either the Launcher Hitbox or Human Character Hitbox; Food VFX attaches to the HP Food Hitbox. FoodId validation prevents a DoT from persisting when FoodService reuses a pooled model.
 
 ---
 
