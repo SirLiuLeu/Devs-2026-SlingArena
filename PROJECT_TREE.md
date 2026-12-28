@@ -797,7 +797,7 @@ Notes:
 
 - Pet UI ownership: `PetInventoryUIController.lua` manages `StarterGui/PetInventoryUI`; `InventoryUIController.lua` manages only `StarterGui/InventoryUI` item rows. Both consume the shared `InventoryDataProvider` snapshot.
 - World activation: `Workspace.Maps.LobbyMap.Pet.PetInventoryGUI_Part` opens the Pet inventory within the 10-stud proximity range.
-- `LauncherArenaRemotes.DeletePet` is defined by `src/ReplicatedStorage/LauncherArenaRemotes/DeletePet.model.json`; the server removes the Pet from ownership and clears matching equipped slots.
+- `LauncherArenaRemotes.DeletePet` remains the legacy Remote name but now sells an un-equipped duplicate Pet for 50% of its configured Shop Diamond price; the final copy is protected and removal plus Diamond credit are committed atomically.
 - `PetAbilityDisplayConfig.lua` supplies localized text for the `PetInventoryUI.Root.BodyPets.RightPanel.Stats.Script` label; dynamic values are resolved from `PetProgression`.
 - Pet Definitions and persisted ownership use `abilityId` as the sole identity; `modelName` selects the Pet Studio model. `Titan` uses `Octopus`, `IronBody` uses `Elephant`, and `AbsorbShield` uses `Unicorn`. `PlayerDataService` migration v3 converts version-2 Elephant `AbsorbShield` ownership to `IronBody` and version-2 Unicorn `IdleStealth` ownership to `AbsorbShield`, while preserving instance IDs, levels and equipped slots. Same-named models beneath `Assets.Equipment` remain Equipment assets, not Pet catalog identifiers.
 
