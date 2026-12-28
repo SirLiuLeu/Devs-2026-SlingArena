@@ -582,8 +582,8 @@ function PlayerStateService:RecalculateDerivedStats(player: Player, refillHealth
 	if self:IsHuman(player) then
 		state.BaseLauncherMaxHP = math.max(1, tonumber(BalanceConfig.HumanMaxHP) or 5000)
 		state.PetBonusMaxHP = 0
-		state.MaxHP = state.BaseLauncherMaxHP
-		state.HPBoostBonus = 0
+		state.MaxHP = state.BaseLauncherMaxHP * (1 + math.max(0, hpBoostPercent) / 100)
+		state.HPBoostBonus = state.MaxHP - state.BaseLauncherMaxHP
 	else
 		state.BaseLauncherMaxHP = tonumber(launcherResolved.maxHP) or 0
 		state.PetBonusMaxHP = petBonusMaxHP
