@@ -94,6 +94,8 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 	local petBaseStatsMultiplier = 1
 
 	for _, progression in ipairs(equippedProgressions or {}) do
+		local definition = progression.definition
+		local abilityId = if type(definition) == "table" and type(definition.abilityId) == "string" then definition.abilityId else "Legacy"
 		local petBaseStats = progression.baseStats
 		if type(petBaseStats) == "table" then
 			totalPetBaseHP += tonumber(petBaseStats.maxHP) or 0
@@ -155,8 +157,6 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 			end
 		end
 
-		local definition = progression.definition
-		local abilityId = if type(definition) == "table" and type(definition.abilityId) == "string" then definition.abilityId else "Legacy"
 		local statModifiers = type(definition) == "table" and definition.statModifiers
 		local additions = type(statModifiers) == "table" and statModifiers.Add
 		local multipliers = type(statModifiers) == "table" and statModifiers.Multiply
