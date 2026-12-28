@@ -156,7 +156,7 @@ end
 function PetService:_canMutateLoadout(player: Player): (boolean, string?)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player)
-	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+	if not state or state.IsTeleporting == true or state.LocationState ~= GameStates.SessionState.Lobby then
 		return false, "LobbyOnly"
 	end
 	local rateLimiter = ServiceResolver.Get(self._context, "RateLimiter")
