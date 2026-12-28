@@ -218,6 +218,13 @@ function PlayerStateService:Init()
 	end
 	if self._setPlayerModeRemote then
 		self._setPlayerModeRemote.OnServerEvent:Connect(function(player: Player, modeName: string)
+			local state = self:GetState(player)
+			-- Mode selection is a Lobby-only operation even when PlayerService
+			-- has not initialized; never let the fallback mutate Arena loadout state.
+			if not state or state.LocationState ~= GameStates.SessionState.Lobby or state.IsTeleporting == true then
+				self:PublishState(player)
+				return
+			end
 			local playerService = ServiceResolver.Get(self._context, "PlayerService")
 			if playerService and typeof(playerService.SwitchPlayerModeInLobby) == "function" then
 				playerService:SwitchPlayerModeInLobby(player, modeName)
