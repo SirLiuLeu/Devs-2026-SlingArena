@@ -189,7 +189,6 @@ function DamagePipelineService:Init()
 		local attackerState = attacker and stateService and stateService:GetState(attacker) or nil
 
 		local damage = self:ComputeCollisionDamage(attackerState or {}, impactSpeed, collisionMeta)
-		damage *= getDamageBoostMultiplier(stateService, attacker)
 		damage *= self:_getConditionalPetDamageMultiplier(attacker)
 		damageLog(`CollisionPlayerHit hook fired attacker={playerName(attacker)} victim={playerName(victim)} impactSpeed={impactSpeed} baseDamage={tostring(attackerState and attackerState.BaseDamage)} calculatedDamage={damage}`)
 
@@ -505,13 +504,14 @@ function DamagePipelineService:ApplyHitDamage(victim: Player, rawDamage: number,
 		damageLog("ApplyHitDamage aborted: friendly fire blocked")
 		return false
 	end
+	local boostedRawDamage = math.max(0, tonumber(rawDamage) or 0) * getDamageBoostMultiplier(playerStateService, attacker)
 	local victimStats = playerStateService:GetFinalStats(victim)
 	local armor = victimStats and math.clamp(victimStats.Armor or 0, 0, 0.8) or 0
 	local ironBodyDamageMultiplier = self:_getIronBodyDamageMultiplier(victim)
 	local humanSafeZoneMultiplier = if isHumanVictim and sourceType == "SafeZone"
 		then math.clamp(tonumber(BalanceConfig.HumanSafeZoneDamageMultiplier) or 0.1, 0, 1)
 		else 1
-	local mitigatedAmount = math.clamp(rawDamage * humanSafeZoneMultiplier * ironBodyDamageMultiplier * (1 - armor), 0, BalanceConfig.MaxDamagePerHit)
+	local mitigatedAmount = math.clamp(boostedRawDamage * humanSafeZoneMultiplier * ironBodyDamageMultiplier * (1 - armor), 0, BalanceConfig.MaxDamagePerHit)
 	local bypassAbsorbShield = (options ~= nil and options.BypassAbsorbShield == true)
 		or sourceType == "SafeZone"
 	local amount, absorbedAmount = self:_applyAbsorbShield(victim, mitigatedAmount, bypassAbsorbShield)
@@ -659,7 +659,8 @@ function DamagePipelineService:ApplyDoTDamage(victim: Player, rawDamage: number,
 	local humanSafeZoneMultiplier = if isHumanVictim and options ~= nil and options.SourceType == "SafeZone"
 		then math.clamp(tonumber(BalanceConfig.HumanSafeZoneDamageMultiplier) or 0.1, 0, 1)
 		else 1
-	local rawAmount = math.max(0, rawDamage * humanSafeZoneMultiplier * ironBodyDamageMultiplier)
+	local damageBoostMultiplier = if sourceIsPlayer and source ~= victim then getDamageBoostMultiplier(playerStateService, source) else 1
+	local rawAmount = math.max(0, rawDamage * damageBoostMultiplier * humanSafeZoneMultiplier * ironBodyDamageMultiplier)
 	if rawAmount <= 0 then
 		damageLog("ApplyDoTDamage aborted: amount is zero")
 		return false
