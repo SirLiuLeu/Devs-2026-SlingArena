@@ -356,10 +356,9 @@ function RoundService:JoinArena(player: Player)
 	stateService:SetRoundParticipationState(player, if self._roundActive
 		then GameStates.RoundParticipationState.Playing
 		else GameStates.RoundParticipationState.Awaiting)
-	self:_endArenaTransition(player, stateService)
 
-	-- Re-evaluate the lifecycle after the yielding spawn. Start may have run while
-	-- the player was loading; a completed join then joins the active round.
+	-- Keep the transition lock until the lifecycle decision is complete. This
+	-- prevents the countdown/Start path from spawning the same participant twice.
 	if self._roundActive then
 		self._roundParticipantCount += 1
 		local teamService = ServiceResolver.Get(self._context, "TeamService")
@@ -372,13 +371,20 @@ function RoundService:JoinArena(player: Player)
 		self:_beginAwaitsCountdown()
 	elseif self._state == GameStates.MapRoundState.Awaits then
 		self:_notifyCountdown(player, math.max(1, math.ceil(AWAIT_COUNTDOWN_SECONDS - self._awaitsElapsed)))
+	elseif self._state == GameStates.MapRoundState.RoundEnd or self._state == GameStates.MapRoundState.PostRound then
+		-- Results/PostRound own the next Lobby spawn. PostRound waits for this
+		-- transition lock before replacing the newly loaded Arena character.
+		stateService:SetRoundParticipationState(player, GameStates.RoundParticipationState.Results)
+		self:_endArenaTransition(player, stateService)
+		self:_publishUiState()
+		return
 	else
-		-- A transition must not silently strand a player in Arena after lifecycle
-		-- moved to results while their Character was loading.
-		self:LeaveArena(player)
+		self:_endArenaTransition(player, stateService)
+		warn(string.format("[RoundService] Join completed in unexpected round state %s for %s.", tostring(self._state), player.Name))
 		return
 	end
 
+	self:_endArenaTransition(player, stateService)
 	self:_publishUiState()
 end
 
@@ -441,7 +447,7 @@ function RoundService:_clearRoundScopedConsumableBuffs()
 end
 
 function RoundService:_abortIfArenaEmpty(): boolean
-	if self:_countArenaPlayers() > 0
+	if self:_hasArenaTransitionInProgress() or self:_countArenaPlayers() > 0
 		or self._state == GameStates.MapRoundState.RoundEnd
 		or self._state == GameStates.MapRoundState.PostRound
 		or (self._state == GameStates.MapRoundState.Lobby and not self._roundActive) then
@@ -734,6 +740,13 @@ function RoundService:_startPostRound()
 		safeZoneService:Reset()
 	end
 	for _, player in ipairs(Players:GetPlayers()) do
+		-- A Gate/Join character load may still be yielding from the last frame.
+		-- Wait for its server-owned transition to finish before the authoritative
+		-- PostRound Lobby spawn so the two paths cannot race each other.
+		while self._arenaTransitionInProgress[player] and player.Parent == Players do
+			task.wait(0.05)
+		end
+		if player.Parent ~= Players then continue end
 		local lobbyMode = stateService and stateService:GetState(player) and stateService:GetState(player).SelectedPlayerMode or GameStates.PlayerMode.Human
 		ServiceResolver.Get(self._context, "PlayerService"):SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode)
 		if stateService then
