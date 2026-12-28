@@ -64,6 +64,16 @@ local function runTest(name: string, testFn: () -> ())
 	end
 end
 
+runTest("Player_Location_And_Round_Participation_Are_Independent", function()
+	assertEqual(GameStates.SessionState.Lobby, "Lobby", "Lobby is a location")
+	assertEqual(GameStates.SessionState.Arena, "Arena", "Arena is the canonical location")
+	assertEqual(GameStates.SessionState.InGame, GameStates.SessionState.Arena, "Legacy InGame location aliases Arena")
+	assertEqual(GameStates.RoundParticipationState.None, "None", "A Lobby player has no round participation")
+	assertEqual(GameStates.RoundParticipationState.Awaiting, "Awaiting", "An Arena participant can be waiting")
+	assertEqual(GameStates.RoundParticipationState.Playing, "Playing", "An Arena participant can be playing")
+	assertEqual(GameStates.RoundParticipationState.Results, "Results", "An Arena participant can be in results")
+end)
+
 runTest("Round_Level_Progression_Reaches_Level_80_And_Caps_At_100", function()
 	assertEqual(LevelConfig.MaxLevel, 100, "Round Player Level cap")
 	local totalTo80 = 0
