@@ -202,8 +202,8 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 
 | `HPRecovering` | 3s | 1,000 heal/tick every 0.5s (used by HP Potion, see §7.2) |
 | `EXPBoosted` | 300s | +30% EXP; can be consumed in any round state; preserved through round-start and respawn resets |
-| `DamageBoosted` | Until RoundEnd (server-owned round scope) | +20% damage; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset |
-| `HPBoosted` | Until RoundEnd (server-owned round scope) | +30% MaxHP; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset |
+| `DamageBoosted` | Until RoundEnd (server-owned round scope) | +20% damage in Human and Launcher modes; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset |
+| `HPBoosted` | Until RoundEnd (server-owned round scope) | +30% MaxHP in Human and Launcher modes; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset; HP ratio is preserved when applied/removed |
 | `LuckBoosted` | +180s per use | Guarantees 100% Diamond drop from eligible HP Food; chance does not stack, re-use adds three minutes; survives round/respawn flag resets |
 | `Invisible` | Explicit duration only (no default in `FlagConfig`) | Used by Shadow Cloak and by `LauncherAbilityService`'s post-launch stealth window |
 
@@ -289,7 +289,7 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 
 ## 8.6 Snake Poison
 
-* Snake AbilityID `Poison` applies five sequential 250-damage ticks every 0.5 seconds, beginning after 0.5 seconds (1,250 total damage per collision sequence). Re-hitting with the same Pet restarts that Pet's sequence; different equipped Poison Pet instances own independent sequences.
+* Snake AbilityID `Poison` applies exactly five sequential 250-damage ticks every 0.5 seconds, beginning after 0.5 seconds (1,250 total damage per collision sequence). Player and HP Food DoT are capped at five executed ticks and catch up overdue ticks after a delayed Heartbeat. Re-hitting with the same Pet restarts that Pet's sequence; different equipped Poison Pet instances own independent sequences.
 * Player and HP Food Poison use the `ReplicatedStorage.Assets.EffectVfx.PoisionPart` Part and its `Poision` Attachment. Player VFX attaches to either the Launcher Hitbox or Human Character Hitbox; Food VFX attaches to the HP Food Hitbox. FoodId validation prevents a DoT from persisting when FoodService reuses a pooled model.
 
 ---
