@@ -1079,7 +1079,7 @@ function PlayerService:SwitchPlayerModeInLobby(player: Player, modeName: string)
 
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player) or nil
-	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+	if not state or state.IsTeleporting == true or state.LocationState ~= GameStates.SessionState.Lobby then
 		if stateService then stateService:PublishState(player) end
 		return false
 	end
