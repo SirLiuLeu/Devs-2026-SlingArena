@@ -536,7 +536,7 @@ function FlagService:ApplyFlag(player: Player, flagName: string, duration: numbe
 		state.IsVisible = false
 	end
 	state.ActiveFlags = buildFlagSnapshot(flags)
-	if flagName == "HPBoosted" then stateService:RecalculateDerivedStats(player, false) end
+	if flagName == "HPBoosted" then stateService:RecalculateDerivedStats(player, false, true) end
 	stateService:PublishState(player)
 	if not wasActive then
 		local soundName = if flagName == "Burn" then "SFX_StatusBurn"
@@ -572,7 +572,7 @@ function FlagService:RemoveFlag(player: Player, flagName: string, source: any?, 
 			state.IsVisible = not self:HasFlag(player, "Invisible")
 		end
 		state.ActiveFlags = buildFlagSnapshot(flags)
-		if flagName == "HPBoosted" then stateService:RecalculateDerivedStats(player, false) end
+		if flagName == "HPBoosted" then stateService:RecalculateDerivedStats(player, false, true) end
 		stateService:PublishState(player)
 	end
 end
@@ -601,7 +601,7 @@ function FlagService:TickFlags(dt: number)
 				if not self:HasFlag(player, flagName) then
 					self:_removeFlagVisual(player, flagName)
 				end
-				if flagName == "HPBoosted" and stateService then stateService:RecalculateDerivedStats(player, false) end
+				if flagName == "HPBoosted" and stateService then stateService:RecalculateDerivedStats(player, false, true) end
 				changed = true
 				continue
 			end
