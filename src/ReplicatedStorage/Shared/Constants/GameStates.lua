@@ -43,6 +43,12 @@ local GameStates = {
 		Arena = "Arena",
 		InGame = "Arena",
 	},
+	RoundParticipationState = {
+		None = "None",
+		Awaiting = "Awaiting",
+		Playing = "Playing",
+		Results = "Results",
+	},
 	MapRoundState = {
 		Lobby = "Lobby",
 		Awaits = "Awaits",
