@@ -545,6 +545,9 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	}, DamagePipelineService)
 
 	assertNear(service:_getPetAbilityParams(player, "Lifesteal", "playerLifestealPercent"), 0.02, "Lifesteal Player healing reads Lifesteal progression")
+	ownedPets.lifestealDuplicate = { abilityId = "Lifesteal", level = 1, rarity = "Rare", acquiredAt = 2 }
+	equippedPets = { [1] = "lifesteal", [2] = "lifestealDuplicate" }
+	assertNear(service:_getPetAbilityParams(player, "Lifesteal", "playerLifestealPercent"), 0.04, "Duplicate Lifesteal Pets add their full healing percentage")
 	assertNear(service:_getPetAbilityParams(player, "Poison", "playerLifestealPercent"), 0, "Poison DoT does not inherit Lifesteal progression")
 
 	equippedPets = { [1] = "fullForce" }
@@ -901,6 +904,43 @@ runTest("Titan_Visual_And_Hitbox_Share_One_Geometry_Multiplier", function()
 
 	TitanAbility.OnDestroy(context)
 	assertEqual(attributes.PetTitanGeometryMultiplier, nil, "Titan cleanup clears unified geometry attribute")
+
+	local duplicateTitanAttributes: { [string]: any } = {}
+	local duplicateTitanPlayer: any = { Name = "TitanDuplicateTest" }
+	function duplicateTitanPlayer:GetAttribute(attributeName: string): any
+		return duplicateTitanAttributes[attributeName]
+	end
+	function duplicateTitanPlayer:SetAttribute(attributeName: string, value: any)
+		duplicateTitanAttributes[attributeName] = value
+	end
+	local duplicateTitanOwned = {
+		first = { abilityId = "Titan", level = 50, rarity = "Epic", acquiredAt = 1 },
+		second = { abilityId = "Titan", level = 50, rarity = "Epic", acquiredAt = 2 },
+	}
+	local duplicateTitanEquipped = { [1] = "first", [2] = "second" }
+	local duplicateTitanContext = {
+		player = duplicateTitanPlayer,
+		PlayerDataService = {
+			GetOwnedPets = function(_self, _player) return duplicateTitanOwned end,
+			GetEquippedPets = function(_self, _player) return duplicateTitanEquipped end,
+		},
+		PlayerStateService = {
+			GetState = function(_self, _player) return { Level = 1 } end,
+			IsLauncher = function(_self, _player) return true end,
+		},
+	}
+	TitanAbility.OnInit(duplicateTitanContext)
+	assertNear(duplicateTitanAttributes.PetTitanGeometryMultiplier, 1.95, "Two Titan copies add their full geometry bonuses")
+	assertNear(duplicateTitanAttributes.PetTitanWeightMultiplier, 1.725, "Two Titan copies add their full weight bonuses")
+	assertNear(duplicateTitanAttributes.PetIncomingKnockbackMultiplier, 0.325, "Two Titan copies add their full incoming knockback reductions")
+	assertNear(duplicateTitanAttributes.PetOutgoingKnockbackMultiplier, 1.675, "Two Titan copies add their full outgoing knockback bonuses")
+
+	duplicateTitanEquipped[2] = nil
+	TitanAbility.OnDestroy(duplicateTitanContext)
+	assertNear(duplicateTitanAttributes.PetTitanGeometryMultiplier, 1.475, "Removing one Titan restores the remaining copy's geometry bonus")
+	duplicateTitanEquipped[1] = nil
+	TitanAbility.OnDestroy(duplicateTitanContext)
+	assertEqual(duplicateTitanAttributes.PetTitanGeometryMultiplier, nil, "Removing the last Titan clears aggregated attributes")
 end)
 
 runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
