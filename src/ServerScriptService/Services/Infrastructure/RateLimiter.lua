@@ -17,6 +17,7 @@ local DEFAULTS: { [string]: BucketConfig } = {
 	PetMutation = { Capacity = 3, RefillPerSecond = 1 },
 	ShopPurchase = { Capacity = 3, RefillPerSecond = 1 },
 	ItemConsume = { Capacity = 4, RefillPerSecond = 2 },
+	RespawnRequest = { Capacity = 1, RefillPerSecond = 0.5 },
 }
 
 function RateLimiter.new(_context: any)
