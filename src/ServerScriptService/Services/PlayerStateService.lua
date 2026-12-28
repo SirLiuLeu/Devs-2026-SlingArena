@@ -26,6 +26,7 @@ export type IPlayerStateService = {
 	IsLauncher: (self: IPlayerStateService, player: Player) -> boolean,
 	IsHuman: (self: IPlayerStateService, player: Player) -> boolean,
 	GetState: (self: IPlayerStateService, player: Player) -> PlayerState?,
+	SetRoundParticipationState: (self: IPlayerStateService, player: Player, participationState: string) -> (),
 	RecalculateDerivedStats: (self: IPlayerStateService, player: Player, forcePublish: boolean?) -> (),
 	Heal: (self: IPlayerStateService, player: Player, amount: number, bypassPetHealingMultiplier: boolean?) -> number,
 	PublishState: (self: IPlayerStateService, player: Player) -> (),
