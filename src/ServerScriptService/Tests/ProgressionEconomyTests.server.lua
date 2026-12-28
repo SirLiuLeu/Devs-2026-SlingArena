@@ -121,6 +121,45 @@ runTest("Timed_Combat_And_EXP_Buffs_Survive_Resets", function()
 	assertEqual(ItemConfig.GetById("damage_buff_20").effect.flagName, "DamageBoosted", "Damage buff remains a timed flag")
 end)
 
+runTest("Human_HP_Buff_Applies_And_Preserves_Current_HP_Ratio", function()
+	local fakePlayer = { UserId = 999001, Name = "HumanHPBuffRatioTest" }
+	local state = {
+		Level = 1,
+		ScaleMultiplier = 1,
+		MaxHP = 5000,
+		CurrentHP = 2500,
+		OwnedLaunchers = {
+			default = { definitionId = "Normalduck", star = 1, level = 1, rarity = "Common" },
+		},
+		EquippedLauncherInstanceId = "default",
+		LaunchershotType = "Normalduck",
+	}
+	local buffActive = true
+	local service = setmetatable({
+		_context = { ServiceRegistry = { GetOptional = function() return nil end } },
+		_states = { [fakePlayer] = state },
+	}, PlayerStateService)
+	function service:_ensureDefaultLauncher(_player) end
+	function service:IsHuman(_player) return true end
+	function service:GetFlag(_player, flagName)
+		if flagName == "HPBoosted" and buffActive then
+			return { Data = { MaxHPBonusPercent = 30 } }
+		end
+		return nil
+	end
+	function service:_syncHumanCharacterHealth(_player, _state) end
+	function service:PublishState(_player) end
+
+	service:RecalculateDerivedStats(fakePlayer, false, true)
+	assertNear(state.MaxHP, 6500, "Human HP buff adds 30% to the 5,000 baseline")
+	assertNear(state.CurrentHP, 3250, "Applying HP buff preserves 50% current HP")
+
+	buffActive = false
+	service:RecalculateDerivedStats(fakePlayer, false, true)
+	assertNear(state.MaxHP, 5000, "Removing Human HP buff restores the baseline")
+	assertNear(state.CurrentHP, 2500, "Removing HP buff preserves the 50% current HP ratio")
+end)
+
 runTest("Human_Health_And_SafeZone_Damage_Tuning", function()
 	assertEqual(BalanceConfig.HumanMaxHP, 5000, "Human Character max HP")
 	assertNear(BalanceConfig.HumanSafeZoneDamageMultiplier, 0.1, "Human takes only 10% SafeZone ring damage")
