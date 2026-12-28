@@ -39,7 +39,7 @@ function LauncherInventoryService:Equip(player: Player, instanceId: string)
 	print(string.format("[LAUNCHER_INVENTORY] Equip request received: player=%s instanceId=%s", player.Name, tostring(instanceId)))
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player)
-	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+	if not state or state.IsTeleporting == true or state.LocationState ~= GameStates.SessionState.Lobby then
 		self:_feedback(player, false, "LobbyOnly")
 		return false, "LobbyOnly"
 	end
@@ -119,7 +119,7 @@ end
 function LauncherInventoryService:Unequip(player: Player)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player)
-	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+	if not state or state.IsTeleporting == true or state.LocationState ~= GameStates.SessionState.Lobby then
 		self:_feedback(player, false, "LobbyOnly")
 		return false, "LobbyOnly"
 	end
@@ -138,7 +138,7 @@ function LauncherInventoryService:Sell(player: Player, instanceId: string)
 	print(string.format("[LAUNCHER_INVENTORY] Sell request received: player=%s instanceId=%s", player.Name, tostring(instanceId)))
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player)
-	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+	if not state or state.IsTeleporting == true or state.LocationState ~= GameStates.SessionState.Lobby then
 		self:_feedback(player, false, "LobbyOnly", "LauncherSellResult", 0)
 		return false, "LobbyOnly"
 	end
@@ -167,7 +167,7 @@ function LauncherInventoryService:Combine(player: Player, instanceIds: { string 
 	print(string.format("[LAUNCHER_INVENTORY] Combine request received: player=%s count=%d requestId=%s", player.Name, #instanceIds, tostring(requestId)))
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player)
-	if not state or state.LocationState ~= GameStates.SessionState.Lobby then
+	if not state or state.IsTeleporting == true or state.LocationState ~= GameStates.SessionState.Lobby then
 		self:_feedback(player, false, "LobbyOnly", "LauncherCombineResult", nil, { RequestId = requestId })
 		return false, "LobbyOnly"
 	end
