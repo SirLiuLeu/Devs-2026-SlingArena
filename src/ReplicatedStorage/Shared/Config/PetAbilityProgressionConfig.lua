@@ -74,7 +74,7 @@ PetAbilityProgressionConfig.Abilities = {
 		[20] = { absorbCapacity = 2500, refreshInterval = 15 },
 		Level50 = { absorbCapacity = 2500, refreshInterval = 15 },
 	},
-	-- Fish: its own fixed regeneration is 10 HP/s. HealingReceivedMultiplier
+	-- Fish: its own fixed regeneration is 100 HP/s. HealingReceivedMultiplier
 	-- affects external healing only; Regeneration.lua bypasses this multiplier.
 	Regeneration = {
 		[1] = { healAmount = 100, tickInterval = 1, healingReceivedMultiplier = 1.10 },
@@ -167,12 +167,12 @@ PetAbilityProgressionConfig.Abilities = {
 		},
 	},
 	Poison = {
-		[1] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, duration = 3 },
-		[5] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, duration = 3 },
-		[10] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, duration = 3 },
-		[15] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, duration = 3 },
-		[20] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, duration = 3 },
-		Level50 = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, duration = 3 },
+		[1] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, maxDamageTicks = 5, duration = 3 },
+		[5] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, maxDamageTicks = 5, duration = 3 },
+		[10] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, maxDamageTicks = 5, duration = 3 },
+		[15] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, maxDamageTicks = 5, duration = 3 },
+		[20] = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, maxDamageTicks = 5, duration = 3 },
+		Level50 = { damagePerTick = 250, maxStack = 1, tickInterval = 0.5, maxDamageTicks = 5, duration = 3 },
 	},
 	LaunchBooster = {
 		[1] = { launchSpeedMultiplier = 1.20 }, [5] = { launchSpeedMultiplier = 1.205 },
