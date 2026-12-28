@@ -571,6 +571,7 @@ function RoundService:_startEarlyGame()
 	local playerService = ServiceResolver.Get(self._context, "PlayerService")
 	local mapService = ServiceResolver.Get(self._context, "MapService")
 	if not stateService or not playerService or not mapService then
+		self._roundStarting = false
 		warn("[RoundService] Cannot start round: required services are unavailable.")
 		return
 	end
