@@ -260,18 +260,31 @@ function UIController:_refreshSoundToggleVisual()
 end
 
 function UIController:_refreshHomeButtonVisibility()
-	if not self.HomeButton then return end
 	local locationState = self.LastAuthoritativeState and self.LastAuthoritativeState.LocationState
 	local roundState = self._lastAppliedUiState and self._lastAppliedUiState.State or GameStates.MapRoundState.Lobby
-	-- Home is an opt-in return only during Awaiting preparation. Hide and disable
-	-- it as soon as combat starts; the server independently rejects forged remotes.
-	local canReturnToLobby = locationState == GameStates.SessionState.Arena
+	local isArenaAwaiting = locationState == GameStates.SessionState.Arena
 		and roundState == GameStates.MapRoundState.Awaits
-	self.HomeButton.Visible = canReturnToLobby
-	self.HomeButton.Active = canReturnToLobby
+	local canJoinArena = locationState == GameStates.SessionState.Lobby
+		and roundState ~= GameStates.MapRoundState.RoundEnd
+		and roundState ~= GameStates.MapRoundState.PostRound
+
+	-- Home/Leave and Start are preparation controls only. The server remains
+	-- authoritative and rejects forged LeaveArena/Start requests in other states.
+	if self.HomeButton then
+		self.HomeButton.Visible = isArenaAwaiting
+		self.HomeButton.Active = isArenaAwaiting
+	end
 	if self.LeaveButton then
-		self.LeaveButton.Visible = canReturnToLobby
-		self.LeaveButton.Active = canReturnToLobby
+		self.LeaveButton.Visible = isArenaAwaiting
+		self.LeaveButton.Active = isArenaAwaiting
+	end
+	if self.JoinButton then
+		self.JoinButton.Visible = canJoinArena
+		self.JoinButton.Active = canJoinArena
+	end
+	if self.StartSafeZoneButton then
+		self.StartSafeZoneButton.Visible = isArenaAwaiting
+		self.StartSafeZoneButton.Active = isArenaAwaiting
 	end
 end
 
@@ -281,6 +294,9 @@ function UIController:_resolveUiReferences()
 	self.JoinButton = self.JoinButton or resolveTextButton(playerGui, ProjectTreeSpec.UI.Lobby.JoinButton, false)
 	self.LeaveButton = self.LeaveButton or resolveTextButton(playerGui, ProjectTreeSpec.UI.Lobby.LeaveButton, false)
 	self.StartSafeZoneButton = self.StartSafeZoneButton or resolveTextButton(playerGui, ProjectTreeSpec.UI.Lobby.StartSafeZoneButton, false)
+	if self.StartSafeZoneButton then
+		self.StartSafeZoneButton.Text = if string.sub(string.lower(LocalizationService.RobloxLocaleId or "en"), 1, 2) == "vi" then "Bắt đầu" else "Start"
+	end
 	self.Plus1MinuteButton = self.Plus1MinuteButton or resolveGuiButton(playerGui, ProjectTreeSpec.UI.Lobby.Plus1MinuteButton, false)
 	self.LevelUp5Button = self.LevelUp5Button or resolveTextButton(playerGui, ProjectTreeSpec.UI.Lobby.LevelUp5Button, false)
 	self.CompleteQuestButton = self.CompleteQuestButton or resolveGuiButton(playerGui, ProjectTreeSpec.OptionalUI.Lobby.CompleteQuestButton, false)
