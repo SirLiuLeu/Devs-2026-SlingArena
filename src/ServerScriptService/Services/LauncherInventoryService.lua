@@ -35,6 +35,20 @@ function LauncherInventoryService:_feedback(player: Player, success: boolean, re
 	print(string.format("[LAUNCHER_INVENTORY] Feedback: player=%s event=%s success=%s reason=%s", player.Name, eventType or "LauncherEquipResult", tostring(success), tostring(reason or "-")))
 end
 
+function LauncherInventoryService:_allowMutation(
+	player: Player,
+	eventType: string?,
+	salePrice: number?,
+	extraPayload: { [string]: any }?
+): boolean
+	local rateLimiter = ServiceResolver.Get(self._context, "RateLimiter")
+	if rateLimiter and not rateLimiter:Allow("InventoryMutation", tostring(player.UserId), 1, os.clock()) then
+		self:_feedback(player, false, "RateLimited", eventType, salePrice, extraPayload)
+		return false
+	end
+	return true
+end
+
 function LauncherInventoryService:Equip(player: Player, instanceId: string)
 	print(string.format("[LAUNCHER_INVENTORY] Equip request received: player=%s instanceId=%s", player.Name, tostring(instanceId)))
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
@@ -43,6 +57,7 @@ function LauncherInventoryService:Equip(player: Player, instanceId: string)
 		self:_feedback(player, false, "LobbyOnly")
 		return false, "LobbyOnly"
 	end
+	if not self:_allowMutation(player) then return false, "RateLimited" end
 
 	local dataService = ServiceResolver.Get(self._context, "PlayerDataService")
 	if not dataService then
@@ -123,6 +138,7 @@ function LauncherInventoryService:Unequip(player: Player)
 		self:_feedback(player, false, "LobbyOnly")
 		return false, "LobbyOnly"
 	end
+	if not self:_allowMutation(player) then return false, "RateLimited" end
 	local dataService = ServiceResolver.Get(self._context, "PlayerDataService")
 	if not dataService then return false, "MissingPlayerDataService" end
 	dataService:UnequipLauncher(player)
@@ -142,6 +158,7 @@ function LauncherInventoryService:Sell(player: Player, instanceId: string)
 		self:_feedback(player, false, "LobbyOnly", "LauncherSellResult", 0)
 		return false, "LobbyOnly"
 	end
+	if not self:_allowMutation(player, "LauncherSellResult", 0) then return false, "RateLimited" end
 	local dataService = ServiceResolver.Get(self._context, "PlayerDataService")
 	if not dataService or typeof(dataService.SellLauncher) ~= "function" then
 		self:_feedback(player, false, "MissingPlayerDataService", "LauncherSellResult", 0)
@@ -171,6 +188,7 @@ function LauncherInventoryService:Combine(player: Player, instanceIds: { string 
 		self:_feedback(player, false, "LobbyOnly", "LauncherCombineResult", nil, { RequestId = requestId })
 		return false, "LobbyOnly"
 	end
+	if not self:_allowMutation(player, "LauncherCombineResult", nil, { RequestId = requestId }) then return false, "RateLimited" end
 
 	local dataService = ServiceResolver.Get(self._context, "PlayerDataService")
 	if not dataService or typeof(dataService.CombineLaunchers) ~= "function" then
