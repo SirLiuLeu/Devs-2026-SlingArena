@@ -464,6 +464,7 @@ function RoundService:_abortIfArenaEmpty(): boolean
 
 	self._roundId += 1
 	self._roundActive = false
+	self._roundStarting = false
 	self._rageActive = false
 	self._roundTimer = 0
 	self._roundEndElapsed = 0
@@ -774,6 +775,7 @@ function RoundService:_startPostRound()
 	self._roundRewardsGranted = false
 	self._roundArenaMapName = nil
 	self._roundActive = false
+	self._roundStarting = false
 	self:_setState(GameStates.MapRoundState.Lobby)
 end
 
