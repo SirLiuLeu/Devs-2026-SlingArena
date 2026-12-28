@@ -10,7 +10,7 @@
 
 # SlingArena Runtime Context
 
-## Runtime implementation update — 2026-12-20
+## Runtime implementation update — 2026-12-29
 
 > **Later branch update — 2026-12-28:** This section records the current implementation for the Lobby/Arena lifecycle, Pet stacking and balance changes below; it supersedes older dated notes where they conflict.
 
