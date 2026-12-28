@@ -92,6 +92,7 @@ local function buildDefaultState(player: Player): PlayerState
 		UserId = player.UserId,
 		CurrentMap = nil,
 		LocationState = GameStates.SessionState.Lobby,
+		RoundParticipationState = GameStates.RoundParticipationState.None,
 		TeamId = nil,
 		Level = LevelConfig.StartingLevel,
 		ProgressionRoundId = nil,
@@ -664,10 +665,17 @@ function PlayerStateService:SetCurrentMap(player: Player, mapName: string)
 	self:PublishState(player)
 end
 
-function PlayerStateService:SetLocationState(player: Player, arenaStatus: string)
+function PlayerStateService:SetLocationState(player: Player, location: string)
 	local state = self._states[player]
 	if not state then return end
-	state.LocationState = arenaStatus
+	state.LocationState = location
+	self:PublishState(player)
+end
+
+function PlayerStateService:SetRoundParticipationState(player: Player, participationState: string)
+	local state = self._states[player]
+	if not state then return end
+	state.RoundParticipationState = participationState
 	self:PublishState(player)
 end
 
@@ -918,6 +926,7 @@ function PlayerStateService:ResetRoundProgression(player: Player): boolean
 	state.Exp = LevelConfig.StartingExp
 	state.AttributePoints = LevelConfig.StartingAttributePoints
 	state.ProgressionRoundId = nil
+	state.RoundParticipationState = GameStates.RoundParticipationState.None
 	if changed then self:RecalculateDerivedStats(player, false) else self:PublishState(player) end
 	if self._context.EventBus then self._context.EventBus:Fire("RoundProgressionReset", player, nil) end
 	return changed
@@ -928,6 +937,7 @@ end
 function PlayerStateService:ResetForNewRound(player: Player)
 	local state = self._states[player]
 	if not state then return end
+	state.RoundParticipationState = GameStates.RoundParticipationState.Playing
 	state.IsAlive = true
 	state.IsCharging = false
 	state.ActivePlayerMode = GameStates.PlayerMode.Launcher
