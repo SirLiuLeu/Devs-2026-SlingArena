@@ -342,9 +342,9 @@ function RoundService:JoinArena(player: Player)
 			if mapService:GetActiveMap() ~= "LobbyMap" then mapService:ActivateMap("LobbyMap") end
 		end
 		stateService:BeginRoundProgression(player, self._roundId)
-		return playerService:SpawnForActiveMode(player, nil, arenaMapName, spawnMode) == true
+		return playerService:SpawnForActiveMode(player, nil, arenaMapName, spawnMode)
 	end)
-	if not ok or spawned ~= true then
+	if not ok or not spawned then
 		stateService:ResetRoundProgression(player)
 		self:_endArenaTransition(player, stateService)
 		warn(string.format("[RoundService] Arena spawn failed for %s on %s: %s", player.Name, arenaMapName, tostring(spawned)))
@@ -410,9 +410,9 @@ function RoundService:LeaveArena(player: Player)
 
 	local lobbyMode = state.SelectedPlayerMode or GameStates.PlayerMode.Human
 	local ok, spawned = pcall(function()
-		return playerService:SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode) == true
+		return playerService:SpawnForActiveMode(player, 1, "LobbyMap", lobbyMode)
 	end)
-	if not ok or spawned ~= true then
+	if not ok or not spawned then
 		self:_endArenaTransition(player, stateService)
 		warn(string.format("[RoundService] Lobby spawn failed while %s was leaving Awaiting: %s", player.Name, tostring(spawned)))
 		return
