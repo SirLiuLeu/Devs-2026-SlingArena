@@ -62,8 +62,8 @@ local TEXTS = {
 		en = "Are you sure you want to skip this quest? You must wait 1 minute 30 seconds for the next quest.",
 	},
 	LeaveArena = {
-		vi = "Rời đấu trường lúc này sẽ bị phạt 30 giây. Bạn có chắc chắn không?",
-		en = "Leaving now will apply a 30-second penalty. Are you sure?",
+		vi = "Bạn có chắc chắn muốn quay về Lobby trong thời gian chuẩn bị không? Bạn có thể vào lại Arena sau giới hạn chống spam ngắn.",
+		en = "Return to Lobby during preparation? You can rejoin Arena after the short anti-spam transition limit.",
 	},
 }
 
