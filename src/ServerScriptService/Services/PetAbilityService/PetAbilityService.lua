@@ -229,6 +229,10 @@ function PetAbilityService:ActivatePet(player, _slotType: string, instanceId: st
 	end
 	print(string.format("[PET_EFFECT][SUCCESS] ActivatePet player=%s instanceId=%s abilityId=%s", player and player.Name or "nil", tostring(instanceId), abilityId))
 	self._activeEffects[player] = self._activeEffects[player] or {}
+	-- Keep effect state keyed by owned instanceId, never AbilityID. Duplicate
+	-- Fish/Phoenix/Poison Pets therefore retain independent timers, projectiles,
+	-- and source-scoped DoT sequences while their numeric passive bonuses stack
+	-- through PetStatResolver.
 	self:DeactivatePet(player, instanceId)
 	local context = {
 		player = player,
