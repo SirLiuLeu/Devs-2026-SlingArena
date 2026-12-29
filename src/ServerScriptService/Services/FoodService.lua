@@ -791,8 +791,16 @@ function FoodService:_consumeFood(entry: any, player: Player, deferPoolReturn: b
 			self._context.EventBus:Fire("DailyQuestFoodCollected", player, entry.FoodType, rule.Type)
 		end
 		if stateService and rule.HealHP > 0 then
-			stateService:Heal(player, rule.HealHP)
-			stateService:PublishState(player)
+			local healAmount = math.max(0, tonumber(rule.HealHP) or 0)
+			if rule.Type == "Common" then
+				local playerState = stateService:GetState(player)
+				local maxHP = math.max(0, tonumber(playerState and playerState.MaxHP) or 0)
+				healAmount = maxHP * 0.03
+			end
+			if healAmount > 0 then
+				stateService:Heal(player, healAmount)
+				stateService:PublishState(player)
+			end
 		end
 		local slot = entry.Slot
 		if slot then
@@ -963,6 +971,59 @@ end
 
 -- Returns the active Common Food Model containing a raycast hit instance.
 -- Projectile callers can exclude the whole Model and continue the same swept cast.
+-- Returns all currently active HP-based Food targets. Phoenix uses this
+-- query for autonomous food targeting; ownership/recent-hit attribution is not required.
+function FoodService:GetActiveHPFoodTargets(): { any }
+	local results = {}
+	for _, entry in pairs(self._foodEntries) do
+		local food = entry and entry.Instance
+		local rule = entry and FoodConfig.Foods[entry.FoodType]
+		if entry
+			and entry.IsActive == true
+			and entry.IsConsumed ~= true
+			and entry.IsPendingDestroy ~= true
+			and rule ~= nil
+			and rule.Touch ~= true
+			and rule.Type ~= "Common"
+			and type(entry.CurrentHP) == "number"
+			and entry.CurrentHP > 0
+			and food
+			and food.Parent
+			and food:GetAttribute("FoodId") == entry.Id then
+			local hitbox = food:FindFirstChild("Hitbox")
+			if hitbox and hitbox:IsA("BasePart") then
+				table.insert(results, {
+					Model = food,
+					FoodId = entry.Id,
+					Hitbox = hitbox,
+					Position = hitbox.Position,
+					CurrentHP = entry.CurrentHP,
+				})
+			end
+		end
+	end
+	return results
+end
+
+-- Revalidates an autonomous HP Food target while its projectile is in flight.
+-- FoodId prevents a pooled Model from being mistaken for a later Food spawn.
+function FoodService:IsActiveHPFood(food: Model, foodId: string): boolean
+	if not (food and food.Parent) or type(foodId) ~= "string" then return false end
+	local entry = self._foodByInstance[food]
+	local rule = entry and FoodConfig.Foods[entry.FoodType]
+	return entry ~= nil
+		and entry.Id == foodId
+		and food:GetAttribute("FoodId") == foodId
+		and entry.IsActive == true
+		and entry.IsConsumed ~= true
+		and entry.IsPendingDestroy ~= true
+		and type(entry.CurrentHP) == "number"
+		and entry.CurrentHP > 0
+		and rule ~= nil
+		and rule.Touch ~= true
+		and rule.Type ~= "Common"
+end
+
 function FoodService:GetCommonFoodModelFromInstance(instance: Instance): Model?
 	if typeof(instance) ~= "Instance" then return nil end
 
