@@ -1064,7 +1064,7 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertNear(shield.refreshInterval, 15, "AbsorbShield refresh interval")
 	assertNear(PetAbilityProgressionConfig.GetParams("ExpBonus", 20).expBonus, 0.50, "ExpBonus level-20 value")
 	assertNear(PetAbilityProgressionConfig.GetParams("ExpBonus", 50).expBonus, 0.55, "ExpBonus level-50 target")
-	assertNear(PetAbilityProgressionConfig.GetParams("Regeneration", 50).healAmount, 100, "Regeneration fixed healing")
+	assertNear(PetAbilityProgressionConfig.GetParams("Regeneration", 50).healAmount, 300, "Fish level-50 fixed healing")
 	assertNear(PetAbilityProgressionConfig.GetParams("Regeneration", 50).tickInterval, 1, "Regeneration remains one-second ticks")
 	assertNear(PetAbilityProgressionConfig.GetParams("Regeneration", 50).tickInterval, 1, "Regeneration tick interval")
 end)
@@ -1173,7 +1173,7 @@ runTest("Redesigned_Pet_Ability_Progression_Targets", function()
 	assertNear(PetAbilityProgressionConfig.GetParams("DamageBoost", 50).baseDamageMultiplier, 1.20, "Panda level-50 final damage multiplier")
 	assertNear(PetAbilityProgressionConfig.GetParams("MoveSpeedBoost", 1).moveSpeedMultiplier, 1.05, "Bunny level-1 move speed multiplier")
 	assertNear(PetAbilityProgressionConfig.GetParams("MoveSpeedBoost", 50).moveSpeedMultiplier, 1.15, "Bunny level-50 move speed multiplier")
-	assertNear(PetAbilityProgressionConfig.GetParams("AbsorbShield", 1).absorbCapacity, 2500, "Unicorn AbsorbShield capacity")
+	assertNear(PetAbilityProgressionConfig.GetParams("AbsorbShield", 1).absorbCapacity, 2000, "Unicorn level-1 AbsorbShield capacity")
 	assertNear(PetAbilityProgressionConfig.GetParams("AbsorbShield", 1).refreshInterval, 15, "Unicorn AbsorbShield refresh interval")
 end)
 
@@ -1229,7 +1229,45 @@ runTest("Pet_Stat_Source_Layers_Do_Not_Amplify_The_Wrong_Stats", function()
 		definition = PetsConfig.GetByAbilityId("Regeneration"),
 	}
 	local withFish = PetStatResolver.Apply(launcher, { fish })
-	assertNear(withFish.healingReceivedMultiplier, 1.10, "Fish amplifies healing received at level 1")
+	assertNear(withFish.healingReceivedMultiplier, 1.20, "One Fish adds +20% external healing received at level 1")
+	local withTwoFish = PetStatResolver.Apply(launcher, { fish, fish })
+	assertNear(withTwoFish.healingReceivedMultiplier, 1.40, "Two Fish add both +20% external healing bonuses over the 1.0x baseline")
+end)
+
+runTest("Fish_Regeneration_Uses_Independent_Per_Instance_Ticks", function()
+	local function makeFishContext(): (any, { number })
+		local heals = {}
+		local player = {}
+		local stateService: any = {}
+		function stateService:GetState(_player)
+			return { IsAlive = true }
+		end
+		function stateService:Heal(_player, amount, bypassPetHealingMultiplier)
+			assertEqual(bypassPetHealingMultiplier, true, "Fixed Fish regeneration bypasses the received-healing multiplier")
+			table.insert(heals, amount)
+		end
+		local context: any = {
+			player = player,
+			progression = { abilityParams = PetAbilityProgressionConfig.GetParams("Regeneration", 1) },
+			PlayerStateService = stateService,
+		}
+		RegenerationAbility.OnInit(context)
+		return context, heals
+	end
+
+	local fishOne, fishOneHeals = makeFishContext()
+	local fishTwo, fishTwoHeals = makeFishContext()
+	RegenerationAbility.OnTick(fishOne, 0.5)
+	RegenerationAbility.OnTick(fishTwo, 0.5)
+	assertEqual(#fishOneHeals, 0, "First Fish does not tick before its own full interval")
+	assertEqual(#fishTwoHeals, 0, "Second Fish does not share the first Fish timer")
+	RegenerationAbility.OnTick(fishOne, 0.5)
+	assertEqual(#fishOneHeals, 1, "First Fish ticks after its own one-second interval")
+	assertEqual(#fishTwoHeals, 0, "First Fish tick does not advance the second Fish timer")
+	RegenerationAbility.OnTick(fishTwo, 0.5)
+	assertEqual(#fishTwoHeals, 1, "Second Fish ticks independently after its own interval")
+	assertNear(fishOneHeals[1], 200, "First Fish contributes its full fixed heal amount")
+	assertNear(fishTwoHeals[1], 200, "Second Fish contributes its full fixed heal amount")
 end)
 
 runTest("Pet_Animation_Config_Uses_The_Pet_AbilityID_Catalog", function()
