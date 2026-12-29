@@ -279,8 +279,17 @@ function ShopUIController:_resolveGuiAndBind()
 			self._screenGuiDescendantConnection:Disconnect()
 			self._screenGuiDescendantConnection = nil
 		end
+		if self._screenGuiDescendantRemovingConnection then
+			self._screenGuiDescendantRemovingConnection:Disconnect()
+			self._screenGuiDescendantRemovingConnection = nil
+		end
 		if self._screenGui then
 			self._screenGuiDescendantConnection = self._screenGui.DescendantAdded:Connect(function(descendant)
+				if SHOP_STRUCTURE_NAMES[descendant.Name] then
+					self:_queueGuiRebind()
+				end
+			end)
+			self._screenGuiDescendantRemovingConnection = self._screenGui.DescendantRemoving:Connect(function(descendant)
 				if SHOP_STRUCTURE_NAMES[descendant.Name] then
 					self:_queueGuiRebind()
 				end
@@ -636,6 +645,10 @@ function ShopUIController:Destroy()
 	if self._screenGuiDescendantConnection then
 		self._screenGuiDescendantConnection:Disconnect()
 		self._screenGuiDescendantConnection = nil
+	end
+	if self._screenGuiDescendantRemovingConnection then
+		self._screenGuiDescendantRemovingConnection:Disconnect()
+		self._screenGuiDescendantRemovingConnection = nil
 	end
 	if self._feedbackConnection then
 		self._feedbackConnection:Disconnect()
