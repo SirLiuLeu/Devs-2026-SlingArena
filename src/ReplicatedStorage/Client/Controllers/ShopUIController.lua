@@ -153,9 +153,12 @@ function ShopUIController:_bindPurchaseFeedback()
 			if payload.Success == true then
 				self._toastController:Enqueue("Mua thành công: " .. productName)
 			elseif payload.Reason == "InsufficientDiamonds" then
-				self._toastController:Enqueue("Không đủ Diamonds để mua " .. productName)
+				self._toastController:Enqueue({ Type = "Error", Text = "Không đủ Diamonds để mua " .. productName })
 			else
-				self._toastController:Enqueue("Không thể mua " .. productName .. " (" .. tostring(payload.Reason or "PurchaseRejected") .. ")")
+				self._toastController:Enqueue({
+					Type = "Error",
+					Text = "Không thể mua " .. productName .. " (" .. tostring(payload.Reason or "PurchaseRejected") .. ")",
+				})
 			end
 		end
 	end)
@@ -185,37 +188,80 @@ function ShopUIController:_disconnectSlotConnections()
 	table.clear(self._slotConnections)
 end
 
-function ShopUIController:_disconnectUiConnections()
+function ShopUIController:_disconnectUiConnections(preserveSlotConnections: boolean?)
 	for _, connection in ipairs(self._uiConnections) do
 		connection:Disconnect()
 	end
 	table.clear(self._uiConnections)
-	self:_disconnectSlotConnections()
+	if preserveSlotConnections ~= true then
+		self:_disconnectSlotConnections()
+	end
+end
+
+function ShopUIController:_queueGuiRebind()
+	if self._guiResolveQueued or self._destroyed then return end
+	self._guiResolveQueued = true
+	task.spawn(function()
+		-- ResetOnSpawn may attach the ScreenGui before its descendants have replicated.
+		for _ = 1, 10 do
+			local shopGui = self._playerGui:FindFirstChild("ShopUI")
+			if shopGui and shopGui:FindFirstChild("Main") then
+				break
+			end
+			task.wait(0.05)
+		end
+		self._guiResolveQueued = false
+		if self._destroyed then return end
+		self:_resolveGuiAndBind()
+		if self._snapshot then self:RenderSnapshot(self._snapshot) end
+		self:ShowTab(self._activeTab or "Items")
+	end)
 end
 
 function ShopUIController:_bindCharacterLifecycle()
-	if self._characterConnection then return end
 	local player = Players.LocalPlayer
-	self._characterConnection = player.CharacterAdded:Connect(function()
-		-- ScreenGuis with ResetOnSpawn enabled may be recreated with the character.
-		task.defer(function()
-			self:_resolveGuiAndBind()
-			if self._snapshot then
-				self:RenderSnapshot(self._snapshot)
-			end
-			self:ShowTab(self._activeTab or "Items")
+	if not self._characterConnection then
+		self._characterConnection = player.CharacterAdded:Connect(function()
+			self:_queueGuiRebind()
 		end)
-	end)
+	end
+	if not self._playerGuiAddedConnection then
+		self._playerGuiAddedConnection = self._playerGui.ChildAdded:Connect(function(child)
+			if child.Name == "ShopUI" then
+				self:_queueGuiRebind()
+			end
+		end)
+	end
+	if not self._playerGuiRemovedConnection then
+		self._playerGuiRemovedConnection = self._playerGui.ChildRemoved:Connect(function(child)
+			if child == self._screenGui then
+				self:_queueGuiRebind()
+			end
+		end)
+	end
 end
 
 function ShopUIController:_resolveGuiAndBind()
 	local wasVisible = self:IsVisible()
-	self:_disconnectUiConnections()
+	local previousScreenGui = self._screenGui
+	local previousContainers = {
+		self._itemsContainer,
+		self._launchersContainer,
+		self._petsContainer,
+		self._dinamondsContainer,
+	}
 
-	self._screenGui = PathResolver.resolvePath(self._playerGui, ProjectTreeSpec.UI.Shop.ScreenGui, { shouldWarn = false })
-	if not self._screenGui then
-		self._screenGui = self._playerGui:FindFirstChild("ShopUI")
+	local resolvedScreenGui = PathResolver.resolvePath(self._playerGui, ProjectTreeSpec.UI.Shop.ScreenGui, { shouldWarn = false })
+	if not resolvedScreenGui then
+		resolvedScreenGui = self._playerGui:FindFirstChild("ShopUI")
 	end
+	local screenGuiChanged = previousScreenGui ~= resolvedScreenGui
+	self:_disconnectUiConnections(not screenGuiChanged)
+	if screenGuiChanged then
+		self:_disconnectSlotConnections()
+		self._catalogSignature = nil
+	end
+	self._screenGui = resolvedScreenGui
 
 	self._main = resolveGuiObject(self._playerGui, ProjectTreeSpec.UI.Shop.Main)
 	if not self._main then
@@ -235,6 +281,15 @@ function ShopUIController:_resolveGuiAndBind()
 	self._launchersContainer = resolveScrollingFrame(self._playerGui, ProjectTreeSpec.UI.Shop.LaunchersScroll)
 	self._petsContainer = resolveScrollingFrame(self._playerGui, ProjectTreeSpec.UI.Shop.PetsScroll)
 	self._dinamondsContainer = resolveScrollingFrame(self._playerGui, ProjectTreeSpec.UI.Shop.DinamondsContainer)
+
+	local containersChanged = previousContainers[1] ~= self._itemsContainer
+		or previousContainers[2] ~= self._launchersContainer
+		or previousContainers[3] ~= self._petsContainer
+		or previousContainers[4] ~= self._dinamondsContainer
+	if containersChanged then
+		self:_disconnectSlotConnections()
+		self._catalogSignature = nil
+	end
 
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	self._launcherAssets = assets and assets:FindFirstChild("Launchers")
@@ -543,7 +598,16 @@ function ShopUIController:RenderSnapshot(snapshot)
 end
 
 function ShopUIController:Destroy()
+	self._destroyed = true
 	self:_disconnectUiConnections()
+	if self._playerGuiAddedConnection then
+		self._playerGuiAddedConnection:Disconnect()
+		self._playerGuiAddedConnection = nil
+	end
+	if self._playerGuiRemovedConnection then
+		self._playerGuiRemovedConnection:Disconnect()
+		self._playerGuiRemovedConnection = nil
+	end
 	if self._feedbackConnection then
 		self._feedbackConnection:Disconnect()
 		self._feedbackConnection = nil
