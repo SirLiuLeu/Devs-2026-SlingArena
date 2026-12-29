@@ -1251,7 +1251,7 @@ end
 
 -- Purchases one Pet and deducts Diamonds in the same provider mutation.
 -- The caller must resolve the price from a server-owned catalog.
--- Sells one duplicate Pet instance. The final owned copy of an AbilityID is protected.
+-- Sells any owned, unequipped Pet instance, including the final copy of its AbilityID.
 -- Ownership removal and Diamond credit happen in one authoritative profile mutation.
 function PlayerDataService:SellPet(player: Player, instanceId: string): (boolean, string?, number?, string?)
 	if type(instanceId) ~= "string" or instanceId == "" then
@@ -1280,19 +1280,6 @@ function PlayerDataService:SellPet(player: Player, instanceId: string): (boolean
 				failure = "Equipped"
 				return data
 			end
-		end
-
-		local duplicateCount = 0
-		for ownedInstanceId, ownedPet in pairs(data.OwnedPets) do
-			if ownedInstanceId ~= instanceId
-				and type(ownedPet) == "table"
-				and tostring(ownedPet.abilityId or "") == abilityId then
-				duplicateCount += 1
-			end
-		end
-		if duplicateCount == 0 then
-			failure = "LastCopy"
-			return data
 		end
 
 		local purchasePrice = PurchasePetConfig.GetPrice(abilityId)
