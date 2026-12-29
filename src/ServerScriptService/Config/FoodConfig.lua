@@ -7,6 +7,7 @@ local FoodConfig = {}
 --==================================================
 FoodConfig.CommonRespawnTime = 10
 FoodConfig.HpFoodRespawnTime = 30
+FoodConfig.CommonHealPercent = 3
 
 -- Mid/Edge FoodSpawn pivots use a 3x3 grid inside this circular X/Z boundary.
 -- ZoneSpawnOverrides can replace the grid dimensions and radius for individual zones.
