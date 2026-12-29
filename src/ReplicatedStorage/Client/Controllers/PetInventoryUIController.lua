@@ -83,6 +83,42 @@ function PetInventoryUIController:SetConfirmationController(controller)
 	self._confirmationController = controller
 end
 
+function PetInventoryUIController:SetToastController(controller)
+	self._toastController = controller
+end
+
+function PetInventoryUIController:_showToast(message: string, isError: boolean?)
+	if self._toastController and typeof(self._toastController.Enqueue) == "function" then
+		self._toastController:Enqueue({
+			Type = if isError == true then "Error" else "Generic",
+			Text = message,
+		})
+	else
+		warn("[PET_INVENTORY_UI] " .. message)
+	end
+end
+
+function PetInventoryUIController:_showActionFailure(action: string, reason: any)
+	local reasonKey = tostring(reason or "Unknown")
+	local isVietnamese = string.sub(string.lower(LocalizationService.RobloxLocaleId or "en"), 1, 2) == "vi"
+	local messages = {
+		InsufficientDiamonds = if isVietnamese then "Không đủ Diamonds để nâng cấp Pet." else "Not enough Diamonds to upgrade this Pet.",
+		SaveFailed = if isVietnamese then "Không thể lưu nâng cấp Pet. Hãy thử lại." else "Could not save the Pet upgrade. Please try again.",
+		MaxLevel = if isVietnamese then "Pet đã đạt cấp tối đa." else "This Pet is already at maximum level.",
+		NotOwned = if isVietnamese then "Bạn không sở hữu Pet này." else "You do not own this Pet.",
+		StaleLevel = if isVietnamese then "Dữ liệu Pet đã thay đổi. Hãy thử lại." else "Pet data changed. Please try again.",
+		UpgradeInProgress = if isVietnamese then "Pet đang được nâng cấp." else "This Pet is already being upgraded.",
+		Equipped = if isVietnamese then "Hãy tháo trang bị Pet trước khi bán." else "Unequip this Pet before selling it.",
+		LobbyOnly = if isVietnamese then "Chỉ có thể thao tác Pet tại Lobby." else "Pet changes are only available in the Lobby.",
+		RateLimited = if isVietnamese then "Thao tác quá nhanh. Hãy thử lại." else "You are performing actions too quickly. Please try again.",
+		NothingEquipped = if isVietnamese then "Không có Pet nào đang được trang bị ở vị trí này." else "There is no Pet equipped in this slot.",
+		MissingSalePrice = if isVietnamese then "Không thể xác định giá bán Pet." else "Could not determine this Pet's sale price.",
+		InvalidPet = if isVietnamese then "Pet không hợp lệ." else "This Pet is invalid.",
+	}
+	local fallback = if isVietnamese then "Không thể thực hiện thao tác Pet." else "Could not complete the Pet action."
+	self:_showToast(messages[reasonKey] or (fallback .. " (" .. action .. ": " .. reasonKey .. ")"), true)
+end
+
 function PetInventoryUIController:Start(uiReadySignal: BindableEvent?)
 	if self._started then
 		return
@@ -169,20 +205,38 @@ function PetInventoryUIController:Start(uiReadySignal: BindableEvent?)
 			if type(message) ~= "table" or type(message.Payload) ~= "table" then
 				return
 			end
+			local payload = message.Payload
 			if message.EventType == "PetUpgradeResult" then
 				self._upgradePreviewPetInstanceId = nil
 				self._upgradePendingPetInstanceId = nil
 				self._upgradePendingLevel = nil
-				if self._cachedSnapshot then self:RefreshWithData(self._cachedSnapshot) end
-			elseif message.EventType == "PetSellResult" then
-				local payload = message.Payload
-				local deletedId = tostring(payload.InstanceId or "")
-				self._sellPendingPetInstanceId = nil
-				if payload.Status == "Sold" and deletedId ~= "" and deletedId == self._selectedPetInstanceId and self._dataProvider then
-					self._selectedPetInstanceId = nil
-					self._dataProvider:SelectPet(nil)
+				if payload.Status == "Upgraded" then
+					self:_showToast("Pet upgraded to Level " .. tostring(payload.Level or "?") .. ".")
+				else
+					self:_showActionFailure("upgrade", payload.Reason)
 				end
 				if self._cachedSnapshot then self:RefreshWithData(self._cachedSnapshot) end
+			elseif message.EventType == "PetSellResult" then
+				local deletedId = tostring(payload.InstanceId or "")
+				self._sellPendingPetInstanceId = nil
+				if payload.Status == "Sold" then
+					self:_showToast("Pet sold for " .. tostring(payload.SalePrice or 0) .. " Diamonds.")
+					if deletedId ~= "" and deletedId == self._selectedPetInstanceId and self._dataProvider then
+						self._selectedPetInstanceId = nil
+						self._dataProvider:SelectPet(nil)
+					end
+				else
+					self:_showActionFailure("sell", payload.Reason)
+				end
+				if self._cachedSnapshot then self:RefreshWithData(self._cachedSnapshot) end
+			elseif message.EventType == "PetEquipResult" then
+				if payload.Status == "Rejected" then
+					self:_showActionFailure("equip", payload.Reason)
+				end
+			elseif message.EventType == "PetUnequipResult" then
+				if payload.Success ~= true then
+					self:_showActionFailure("unequip", payload.Reason)
+				end
 			end
 		end))
 	end
@@ -390,7 +444,11 @@ function PetInventoryUIController:_refreshPetPanel(data)
 	end
 
 	if self._deleteButton then
-		self._deleteButton.Text = if self._sellPendingPetInstanceId == petInstanceId then "Deleting..." else "Delete"
+		local isVietnamese = string.sub(string.lower(LocalizationService.RobloxLocaleId or "en"), 1, 2) == "vi"
+		self._deleteButton.Text = if self._sellPendingPetInstanceId == petInstanceId
+			then (if isVietnamese then "Đang bán..." else "Selling...")
+			elseif equipped then (if isVietnamese then "Tháo trước" else "Unequip First")
+			else (if isVietnamese then "Bán" else "Sell")
 		self:_setButtonEnabled(self._deleteButton, entry ~= nil and not deleting)
 	end
 
@@ -448,6 +506,10 @@ function PetInventoryUIController:_requestSellSelectedPet()
 		return
 	end
 	if self._sellPendingPetInstanceId or self._upgradePendingPetInstanceId then
+		return
+	end
+	if entry.equipped == true then
+		self:_showActionFailure("sell", "Equipped")
 		return
 	end
 	if not self._confirmationController then
