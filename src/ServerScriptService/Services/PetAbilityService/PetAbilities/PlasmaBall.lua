@@ -625,6 +625,7 @@ function PlasmaBall.OnTick(context, dt: number)
 	-- A newly damaged Player immediately takes priority, even when a projectile
 	-- was already travelling toward Food or a different Player.
 	local lockedPlayer = runtime.lockedPlayerTarget
+	local hasValidLockedPlayerInRange = false
 	if lockedPlayer and now <= runtime.playerTargetLockExpiresAt
 		and isValidEnemyPlayer(context, context.player, lockedPlayer) then
 		local targetRange = math.max(1, tonumber(params.targetRange) or 40)
@@ -632,6 +633,7 @@ function PlasmaBall.OnTick(context, dt: number)
 		local targetModel, targetHitbox = getLauncherTarget(context, lockedPlayer)
 		if ownerHitbox and targetModel and targetHitbox
 			and (targetHitbox.Position - ownerHitbox.Position).Magnitude <= targetRange then
+			hasValidLockedPlayerInRange = true
 			for _, projectileState in ipairs(runtime.projectiles) do
 				if projectileState.target.kind ~= "Player" or projectileState.target.player ~= lockedPlayer then
 					projectileState.target = {
@@ -643,9 +645,19 @@ function PlasmaBall.OnTick(context, dt: number)
 				end
 			end
 		end
-	elseif lockedPlayer then
+	end
+
+	if lockedPlayer and not hasValidLockedPlayerInRange then
 		runtime.lockedPlayerTarget = nil
 		runtime.playerTargetLockExpiresAt = 0
+		-- Drop old Player-directed shots at the same time the lock becomes
+		-- invalid, so they cannot keep chasing a target beyond the 40-stud range.
+		for index = #runtime.projectiles, 1, -1 do
+			if runtime.projectiles[index].target.kind == "Player" then
+				destroyProjectile(runtime.projectiles[index])
+				table.remove(runtime.projectiles, index)
+			end
+		end
 	end
 
 	for index = #runtime.projectiles, 1, -1 do
