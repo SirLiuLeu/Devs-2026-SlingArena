@@ -114,6 +114,7 @@ function PetInventoryUIController:_showActionFailure(action: string, reason: any
 		NothingEquipped = if isVietnamese then "Không có Pet nào đang được trang bị ở vị trí này." else "There is no Pet equipped in this slot.",
 		MissingSalePrice = if isVietnamese then "Không thể xác định giá bán Pet." else "Could not determine this Pet's sale price.",
 		InvalidPet = if isVietnamese then "Pet không hợp lệ." else "This Pet is invalid.",
+		ConfirmationUnavailable = if isVietnamese then "Không thể mở xác nhận bán Pet. Hãy thử lại." else "Could not open the Pet sale confirmation. Please try again.",
 	}
 	local fallback = if isVietnamese then "Không thể thực hiện thao tác Pet." else "Could not complete the Pet action."
 	self:_showToast(messages[reasonKey] or (fallback .. " (" .. action .. ": " .. reasonKey .. ")"), true)
@@ -522,7 +523,7 @@ function PetInventoryUIController:_requestSellSelectedPet()
 		{ petName = definition.modelName },
 		LocalizationService.RobloxLocaleId
 	)
-	self._confirmationController:RequestConfirm(text, function()
+	local opened = self._confirmationController:RequestConfirm(text, function()
 		if self._selectedPetInstanceId ~= petInstanceId then
 			return
 		end
@@ -533,6 +534,9 @@ function PetInventoryUIController:_requestSellSelectedPet()
 		end
 		if self._cachedSnapshot then self:_refreshPetPanel(self._cachedSnapshot) end
 	end)
+	if not opened then
+		self:_showActionFailure("sell", "ConfirmationUnavailable")
+	end
 end
 
 function PetInventoryUIController:RefreshWithData(data)
