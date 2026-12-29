@@ -9,7 +9,7 @@ NotificationConfigData.Priority = {
 	Critical = 100,
 }
 
-export type NotificationType = "DiamondReward" | "PlayerKill" | "RoundState" | "ArenaJoinCooldown" | "FoodConsumed" | "RoundEndReward" | "StartRoundCountdown" | "ReturnLobbyCountdown" | "Generic"
+export type NotificationType = "DiamondReward" | "PlayerKill" | "RoundState" | "ArenaJoinCooldown" | "FoodConsumed" | "RoundEndReward" | "StartRoundCountdown" | "ReturnLobbyCountdown" | "Error" | "Generic"
 
 export type NotificationStyle = {
 	BackgroundColor: Color3,
@@ -141,6 +141,20 @@ NotificationConfigData.Types = {
 			BackgroundColor = Color3.fromRGB(30, 38, 58),
 			AccentColor = Color3.fromRGB(115, 175, 255),
 			TextColor = Color3.fromRGB(245, 250, 255),
+			Icon = "",
+		},
+	},
+	Error = {
+		Type = "Error",
+		I18nKey = "notification.error",
+		FallbackText = "{message}",
+		Priority = NotificationConfigData.Priority.High,
+		DisplaySeconds = 3,
+		FadeOutSeconds = 2,
+		Style = {
+			BackgroundColor = Color3.fromRGB(54, 20, 24),
+			AccentColor = Color3.fromRGB(255, 86, 86),
+			TextColor = Color3.fromRGB(255, 96, 96),
 			Icon = "",
 		},
 	},
