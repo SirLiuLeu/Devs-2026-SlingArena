@@ -74,8 +74,9 @@ PetAbilityProgressionConfig.Abilities = {
 		[20] = { absorbCapacity = 4500, refreshInterval = 15 },
 		Level50 = { absorbCapacity = 5000, refreshInterval = 15 },
 	},
-	-- Fish: its own fixed regeneration is 100 HP/s. HealingReceivedMultiplier
-	-- affects external healing only; Regeneration.lua bypasses this multiplier.
+	-- Fish: each equipped instance runs its own healAmount HP tick.
+	-- HealingReceivedMultiplier adds over the 1.0x baseline for external healing;
+	-- Regeneration.lua bypasses this multiplier for the fixed per-instance tick.
 	Regeneration = {
 		[1] = { healAmount = 200, tickInterval = 1, healingReceivedMultiplier = 1.20 },
 		[5] = { healAmount = 220, tickInterval = 1, healingReceivedMultiplier = 1.21 },
