@@ -211,7 +211,11 @@ function ShopUIController:_disconnectUiConnections(preserveSlotConnections: bool
 end
 
 function ShopUIController:_queueGuiRebind()
-	if self._guiResolveQueued or self._destroyed then return end
+	if self._destroyed then return end
+	if self._guiResolveQueued then
+		self._guiResolveRequested = true
+		return
+	end
 	self._guiResolveQueued = true
 	task.spawn(function()
 		-- ResetOnSpawn may attach the ScreenGui before its descendants have replicated.
@@ -227,6 +231,13 @@ function ShopUIController:_queueGuiRebind()
 		self:_resolveGuiAndBind()
 		if self._snapshot then self:RenderSnapshot(self._snapshot) end
 		self:ShowTab(self._activeTab or "Items")
+
+		-- A ChildAdded/CharacterAdded event can arrive during the final retry
+		-- window. Re-run once so that event is not lost behind the active queue.
+		if self._guiResolveRequested then
+			self._guiResolveRequested = false
+			self:_queueGuiRebind()
+		end
 	end)
 end
 
