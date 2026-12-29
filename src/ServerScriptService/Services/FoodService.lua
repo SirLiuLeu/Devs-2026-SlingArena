@@ -796,7 +796,7 @@ function FoodService:_consumeFood(entry: any, player: Player, deferPoolReturn: b
 			self._context.EventBus:Fire("FoodConsumed", player, rule.Exp)
 			self._context.EventBus:Fire("DailyQuestFoodCollected", player, entry.FoodType, rule.Type)
 		end
-		if stateService and rule.HealHP > 0 then
+		if stateService and (rule.Type == "Common" or rule.HealHP > 0) then
 			local healAmount = math.max(0, tonumber(rule.HealHP) or 0)
 			if rule.Type == "Common" then
 				local playerState = stateService:GetState(player)
