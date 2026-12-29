@@ -481,8 +481,12 @@ function InventoryDataProvider:SellSelectedPet(): boolean
 		return false
 	end
 	local selected = self._state.ownedPets[index]
-	-- The legacy DeletePet Remote now performs an authoritative duplicate sale.
-	-- Wait for StateUpdate rather than optimistically removing the Pet locally.
+	if selected.equipped == true then
+		warn("[INVENTORY_DATA] Equipped Pets must be Unequipped before they can be sold.")
+		return false
+	end
+	-- The server validates unequipped ownership and commits the sale + Diamonds
+	-- atomically. Wait for StateUpdate rather than optimistically removing locally.
 	deletePetRemote:FireServer(selected.instanceId)
 	return true
 end
