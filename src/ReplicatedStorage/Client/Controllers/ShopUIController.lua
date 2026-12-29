@@ -17,6 +17,17 @@ local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local ShopUIController = {}
 ShopUIController.__index = ShopUIController
 
+local SHOP_STRUCTURE_NAMES = {
+	Main = true,
+	Close = true,
+	Buttons = true,
+	Items = true,
+	Launcher = true,
+	Pet = true,
+	Dinamonds = true,
+	ScrollingFrame = true,
+}
+
 local GENERATED_PREFIX = "GeneratedShopSlot_"
 local DEFAULT_LANGUAGE = "vi"
 
@@ -167,6 +178,7 @@ end
 function ShopUIController:Start()
 	self:_bindCharacterLifecycle()
 	self:_resolveGuiAndBind()
+	self:_queueGuiRebind()
 	self:_bindPurchaseFeedback()
 
 	if self._logicService and not self._logicConnection then
@@ -262,6 +274,19 @@ function ShopUIController:_resolveGuiAndBind()
 		self._catalogSignature = nil
 	end
 	self._screenGui = resolvedScreenGui
+	if screenGuiChanged then
+		if self._screenGuiDescendantConnection then
+			self._screenGuiDescendantConnection:Disconnect()
+			self._screenGuiDescendantConnection = nil
+		end
+		if self._screenGui then
+			self._screenGuiDescendantConnection = self._screenGui.DescendantAdded:Connect(function(descendant)
+				if SHOP_STRUCTURE_NAMES[descendant.Name] then
+					self:_queueGuiRebind()
+				end
+			end)
+		end
+	end
 
 	self._main = resolveGuiObject(self._playerGui, ProjectTreeSpec.UI.Shop.Main)
 	if not self._main then
@@ -607,6 +632,10 @@ function ShopUIController:Destroy()
 	if self._playerGuiRemovedConnection then
 		self._playerGuiRemovedConnection:Disconnect()
 		self._playerGuiRemovedConnection = nil
+	end
+	if self._screenGuiDescendantConnection then
+		self._screenGuiDescendantConnection:Disconnect()
+		self._screenGuiDescendantConnection = nil
 	end
 	if self._feedbackConnection then
 		self._feedbackConnection:Disconnect()
