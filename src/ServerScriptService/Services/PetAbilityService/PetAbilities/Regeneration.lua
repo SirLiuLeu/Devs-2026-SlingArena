@@ -2,6 +2,12 @@
 
 local Regeneration = {}
 
+-- Regeneration state is intentionally per owned Pet instance. PetAbilityService
+-- dispatches each instanceId separately, so two Fish keep independent 1-second
+-- timers and each contributes its full fixed heal amount. The fixed tick bypasses
+-- HealingReceivedMultiplier; that percentage bonus is aggregated separately by
+-- PetStatResolver and applies to external healing sources such as Common Food.
+
 function Regeneration.OnInit(context)
 	local params = context.progression and context.progression.abilityParams or {}
 	context._regenAmount = math.max(0, tonumber(params.healAmount) or 0)
