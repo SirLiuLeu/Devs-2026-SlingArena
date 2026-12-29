@@ -1345,7 +1345,7 @@ runTest("UpgradePet_Remote_Accepts_Levels_Through_50", function()
 	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.UpgradePet, "test-pet", 51), false, "Level 51 rejection")
 end)
 
-runTest("Phoenix_Recent_HP_Food_Targeting_Uses_Server_Attribution_And_FoodId", function()
+runTest("Phoenix_Autonomous_HP_Food_Targeting_Uses_Active_State_And_FoodId", function()
 	local owner: any = { Parent = Players }
 	local otherOwner: any = { Parent = Players }
 	local food = Instance.new("Model")
@@ -1380,6 +1380,11 @@ runTest("Phoenix_Recent_HP_Food_Targeting_Uses_Server_Attribution_And_FoodId", f
 		_foodEntries = { [food] = entry },
 		_foodByInstance = { [food] = entry },
 	}, FoodService)
+
+	local autonomousTargets = service:GetActiveHPFoodTargets()
+	assertEqual(#autonomousTargets, 1, "Active HP Food is targetable without a recent owner hit")
+	assertEqual(autonomousTargets[1].Model, food, "Autonomous target query returns active HP Food")
+	assertEqual(service:IsActiveHPFood(food, entry.Id), true, "Active HP Food validates without owner damage attribution")
 
 	local commonFood = Instance.new("Model")
 	commonFood.Name = "PhoenixCommonFoodPassThroughTest"
@@ -1424,22 +1429,101 @@ runTest("Phoenix_Recent_HP_Food_Targeting_Uses_Server_Attribution_And_FoodId", f
 	entry.LastHitBy = owner
 	food:SetAttribute("FoodId", "reused-food-id")
 	assertEqual(service:IsRecentDamagedHPFood(owner, food, entry.Id, 5), false, "A pooled/reused Model cannot be hit under its old FoodId")
+	assertEqual(service:IsActiveHPFood(food, entry.Id), false, "A reused Model cannot validate under its previous FoodId")
+	assertEqual(#service:GetActiveHPFoodTargets(), 0, "A reused Model is omitted from autonomous targeting")
 	local reusedFood = service:GetActiveHPFoodFromInstance(hitbox)
 	assertEqual(reusedFood, nil, "A pooled/reused HP Food Model cannot be treated as the old collision target")
 	food:SetAttribute("FoodId", entry.Id)
 	entry.IsPendingDestroy = true
 	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Pending-destroy Food is not a valid target")
+	assertEqual(#service:GetActiveHPFoodTargets(), 0, "Pending-destroy Food is omitted from autonomous targeting")
+	assertEqual(service:IsActiveHPFood(food, entry.Id), false, "Pending-destroy Food cannot validate as an autonomous target")
 	local pendingFood = service:GetActiveHPFoodFromInstance(hitbox)
 	assertEqual(pendingFood, nil, "Pending-destroy HP Food cannot intercept a projectile")
 	entry.IsPendingDestroy = false
 	entry.LastHitAt = os.clock() - 6
-	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Expired owner-hit timestamp is no longer a Phoenix fallback target")
+	assertEqual(#service:GetRecentDamagedHPFood(owner, 5), 0, "Expired owner-hit timestamp is no longer returned by the legacy recent-hit query")
+	assertEqual(service:IsActiveHPFood(food, entry.Id), true, "Expired owner-hit timestamp does not disable autonomous Food targeting")
+	assertEqual(#service:GetActiveHPFoodTargets(), 1, "Active Food remains targetable after the old owner-hit window expires")
 	local expiredOwnerTarget = service:GetActiveHPFoodFromInstance(hitbox)
-	assertEqual(expiredOwnerTarget, food, "Expired owner-hit window does not stop active HP Food from intercepting a Player-directed shot")
+	assertEqual(expiredOwnerTarget, food, "Active HP Food remains a valid projectile collision target")
 	entry.CurrentHP = 0
 	local depletedFood = service:GetActiveHPFoodFromInstance(hitbox)
 	assertEqual(depletedFood, nil, "Depleted HP Food cannot receive another projectile impact")
+	assertEqual(service:IsActiveHPFood(food, entry.Id), false, "Depleted Food is no longer an autonomous target")
+	assertEqual(#service:GetActiveHPFoodTargets(), 0, "Depleted Food is omitted from autonomous target queries")
 	food:Destroy()
+end)
+
+runTest("Phoenix_Target_Range_Lifetime_And_Player_Lock_Are_Doubled", function()
+	local testLevels = { 1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 }
+	for _, level in ipairs(testLevels) do
+		local params = PetAbilityProgressionConfig.GetParams("PlasmaBall", level)
+		assertNear(params.targetRange, 40, "Phoenix target range at Pet level " .. tostring(level))
+		assertNear(params.projectileLifetime, 10, "Phoenix projectile lifetime at Pet level " .. tostring(level))
+		assertNear(params.playerTargetLockDuration, 5, "Phoenix Player target lock at Pet level " .. tostring(level))
+	end
+end)
+
+runTest("Common_Food_Healing_Is_Three_Percent_Of_MaxHP", function()
+	assertNear(FoodConfig.CommonHealPercent, 3, "Common Food heal percentage config")
+	assertNear(FoodService.GetCommonFoodHealAmount(5000), 150, "5,000 MaxHP Common Food heal")
+	assertNear(FoodService.GetCommonFoodHealAmount(20000), 600, "20,000 MaxHP Common Food heal")
+	assertNear(FoodService.GetCommonFoodHealAmount(-100), 0, "Invalid negative MaxHP produces no healing")
+end)
+
+runTest("Error_Toast_Uses_Red_Text", function()
+	local errorStyle = NotificationConfigData.Get("Error").Style
+	assertEqual(errorStyle.TextColor, Color3.fromRGB(255, 96, 96), "Error Toast text is red")
+	assertEqual(errorStyle.AccentColor, Color3.fromRGB(255, 86, 86), "Error Toast accent is red")
+end)
+
+runTest("Pet_Sale_Allows_Final_Copy_But_Rejects_Equipped_Instance", function()
+	local seller: any = { UserId = -800101, Name = "PetSaleRegressionTester" }
+	local eventBus: any = {}
+	function eventBus:Fire(_eventName: string, _player: Player, _amount: number?, _reason: string?) end
+
+	local lastCopyProfile = {
+		Diamonds = 100,
+		OwnedItems = {},
+		PetIdentityMigrationVersion = 4,
+		OwnedPets = {
+			lastPhoenix = { abilityId = "PlasmaBall", level = 7, rarity = "Rare", acquiredAt = 1 },
+		},
+		EquippedPets = {},
+	}
+	local saleService: any = setmetatable({ _context = { EventBus = eventBus } }, PlayerDataService)
+	function saleService:UpdateData(_player: Player, mutate: (data: { [string]: any }) -> any)
+		mutate(lastCopyProfile)
+	end
+
+	local expectedSalePrice = math.max(1, math.floor(PurchasePetConfig.GetPrice("PlasmaBall") * 0.5))
+	local sold, saleReason, salePrice, soldAbilityId = saleService:SellPet(seller, "lastPhoenix")
+	assertEqual(sold, true, "Unequipped final owned Pet copy can be sold")
+	assertEqual(saleReason, nil, "Final-copy sale has no rejection reason")
+	assertEqual(salePrice, expectedSalePrice, "Final-copy sale pays exactly half Shop price")
+	assertEqual(soldAbilityId, "PlasmaBall", "Sale returns the canonical AbilityID")
+	assertEqual(lastCopyProfile.OwnedPets.lastPhoenix, nil, "Final owned Pet instance is removed")
+	assertEqual(lastCopyProfile.Diamonds, 100 + expectedSalePrice, "Sale Diamonds are credited exactly once")
+
+	local equippedProfile = {
+		Diamonds = 250,
+		OwnedItems = {},
+		PetIdentityMigrationVersion = 4,
+		OwnedPets = {
+			equippedPhoenix = { abilityId = "PlasmaBall", level = 1, rarity = "Rare", acquiredAt = 2 },
+		},
+		EquippedPets = { [1] = "equippedPhoenix" },
+	}
+	function saleService:UpdateData(_player: Player, mutate: (data: { [string]: any }) -> any)
+		mutate(equippedProfile)
+	end
+	local equippedSold, equippedReason = saleService:SellPet(seller, "equippedPhoenix")
+	assertEqual(equippedSold, false, "Equipped Pet cannot be sold")
+	assertEqual(equippedReason, "Equipped", "Equipped sale is rejected with the explicit reason")
+	assertEqual(equippedProfile.OwnedPets.equippedPhoenix ~= nil, true, "Equipped Pet ownership remains intact")
+	assertEqual(equippedProfile.EquippedPets[1], "equippedPhoenix", "Equipped slot is not cleared by sale rejection")
+	assertEqual(equippedProfile.Diamonds, 250, "Rejected equipped sale grants no Diamonds")
 end)
 
 runTest("FoodSpawn_Uses_Zone_Specific_Layouts", function()
