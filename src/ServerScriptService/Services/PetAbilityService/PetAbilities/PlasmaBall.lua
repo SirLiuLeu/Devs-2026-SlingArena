@@ -36,6 +36,9 @@ type ProjectileState = {
 type RuntimeState = {
 	nextAttackAt: number,
 	projectiles: { ProjectileState },
+	lockedPlayerTarget: Player?,
+	playerTargetLockExpiresAt: number,
+	damageDealtConnection: RBXScriptConnection?,
 }
 
 local function readParams(context): { [string]: any }
@@ -146,54 +149,40 @@ local function isValidEnemyPlayer(context, owner: Player, targetPlayer: Player):
 	return damagePipeline:CanDamagePlayer(owner, targetPlayer)
 end
 
-local function chooseTarget(context, params: { [string]: any }): (Target?, Vector3?)
+local function chooseTarget(context, params: { [string]: any }, runtime: RuntimeState): (Target?, Vector3?)
 	local owner = context.player
 	local playerService = context.PlayerService
 	local ownerHitbox = playerService and playerService:GetHitbox(owner)
 	if not ownerHitbox then return nil, nil end
 
-	local targetRange = math.max(1, tonumber(params.targetRange) or 20)
-	local nearestPlayerTarget: Target? = nil
-	local nearestPlayerPosition: Vector3? = nil
-	local nearestPlayerDistance = targetRange
-
-	-- Enemy Players always take priority over Food. Among valid Players, choose
-	-- the nearest target accepted by the central friendly-fire rules.
-	for _, candidate in ipairs(Players:GetPlayers()) do
-		if isValidEnemyPlayer(context, owner, candidate) then
-			local model, hitbox = getLauncherTarget(context, candidate)
-			if model and hitbox then
-				local distance = (hitbox.Position - ownerHitbox.Position).Magnitude
-				if distance <= nearestPlayerDistance then
-					nearestPlayerDistance = distance
-					nearestPlayerPosition = hitbox.Position
-					nearestPlayerTarget = {
-						kind = "Player",
-						player = candidate,
-						model = model,
-					}
-				end
-			end
+	local targetRange = math.max(1, tonumber(params.targetRange) or 40)
+	local lockedPlayer = runtime.lockedPlayerTarget
+	if lockedPlayer and os.clock() <= runtime.playerTargetLockExpiresAt
+		and isValidEnemyPlayer(context, owner, lockedPlayer) then
+		local model, hitbox = getLauncherTarget(context, lockedPlayer)
+		if model and hitbox and (hitbox.Position - ownerHitbox.Position).Magnitude <= targetRange then
+			return {
+				kind = "Player",
+				player = lockedPlayer,
+				model = model,
+			}, hitbox.Position
 		end
+	elseif lockedPlayer then
+		runtime.lockedPlayerTarget = nil
+		runtime.playerTargetLockExpiresAt = 0
 	end
 
-	if nearestPlayerTarget then
-		return nearestPlayerTarget, nearestPlayerPosition
-	end
-
-	-- Food fallback is deliberately narrower: only live HP Food which this
-	-- owner actually damaged within the recent-hit window can be selected.
+	-- Default targeting is autonomous HP Food acquisition. Food is selected
+	-- solely by active state and distance; owner damage attribution is not required.
 	local foodService = context.FoodService
-	if not foodService or typeof(foodService.GetRecentDamagedHPFood) ~= "function" then
+	if not foodService or typeof(foodService.GetActiveHPFoodTargets) ~= "function" then
 		return nil, nil
 	end
-	local recentFoods = foodService:GetRecentDamagedHPFood(
-		owner,
-		math.max(0, tonumber(params.foodRecentHitWindow) or 5)
-	)
-	local selectedFood = nil
+	local activeFoods = foodService:GetActiveHPFoodTargets()
+	local selectedFood: Target? = nil
+	local selectedPosition: Vector3? = nil
 	local selectedDistance = targetRange
-	for _, foodTarget in ipairs(recentFoods) do
+	for _, foodTarget in ipairs(activeFoods) do
 		local model = foodTarget.Model
 		local hitbox = foodTarget.Hitbox
 		if model and model.Parent and hitbox and hitbox:IsA("BasePart") then
@@ -205,20 +194,14 @@ local function chooseTarget(context, params: { [string]: any }): (Target?, Vecto
 					model = model,
 					foodId = foodTarget.FoodId,
 				}
+				selectedPosition = hitbox.Position
 			end
 		end
 	end
-	if selectedFood then
-		local foodModel = selectedFood.model
-		local foodHitbox = foodModel and foodModel:FindFirstChild("Hitbox")
-		if foodHitbox and foodHitbox:IsA("BasePart") then
-			return selectedFood, foodHitbox.Position
-		end
-	end
-	return nil, nil
+	return selectedFood, selectedPosition
 end
 
-local function resolveTarget(context, target: Target, params: { [string]: any }): (Model?, BasePart?)
+local function resolveTarget(context, target: Target, _params: { [string]: any }): (Model?, BasePart?)
 	if target.kind == "Player" then
 		local targetPlayer = target.player
 		if not targetPlayer or not isValidEnemyPlayer(context, context.player, targetPlayer) then
@@ -229,13 +212,8 @@ local function resolveTarget(context, target: Target, params: { [string]: any })
 
 	if target.kind == "Food" and target.model and target.foodId then
 		local foodService = context.FoodService
-		if not foodService or typeof(foodService.IsRecentDamagedHPFood) ~= "function"
-			or not foodService:IsRecentDamagedHPFood(
-				context.player,
-				target.model,
-				target.foodId,
-				math.max(0, tonumber(params.foodRecentHitWindow) or 5)
-			) then
+		if not foodService or typeof(foodService.IsActiveHPFood) ~= "function"
+			or not foodService:IsActiveHPFood(target.model, target.foodId) then
 			return nil, nil
 		end
 		local hitbox = target.model:FindFirstChild("Hitbox")
@@ -595,10 +573,29 @@ end
 
 function PlasmaBall.OnInit(context)
 	local params = readParams(context)
-	context.runtime = {
+	local runtime = {
 		nextAttackAt = os.clock() + 0.25,
 		projectiles = {},
+		lockedPlayerTarget = nil,
+		playerTargetLockExpiresAt = 0,
+		damageDealtConnection = nil,
 	} :: RuntimeState
+	context.runtime = runtime
+
+	-- A Player becomes the Phoenix target only after this owner has actually
+	-- dealt HP damage to that Player. Each Phoenix instance owns its own lock.
+	local eventBus = context.EventBus
+	if eventBus and typeof(eventBus.On) == "function" then
+		runtime.damageDealtConnection = eventBus:On("DamageDealt", function(attacker: Player, victim: Player, actualDamage: number)
+			if attacker ~= context.player or victim == context.player or (tonumber(actualDamage) or 0) <= 0 then
+				return
+			end
+			runtime.lockedPlayerTarget = victim
+			runtime.playerTargetLockExpiresAt = os.clock()
+				+ math.max(0.1, tonumber(params.playerTargetLockDuration) or 5)
+		end)
+	end
+
 	-- Access the template once during activation so missing Studio assets are
 	-- reported before the first target enters range.
 	getProjectileTemplate()
@@ -615,8 +612,35 @@ function PlasmaBall.OnTick(context, dt: number)
 
 	if not isOwnerCombatActive(context) then
 		clearProjectiles(runtime)
+		runtime.lockedPlayerTarget = nil
+		runtime.playerTargetLockExpiresAt = 0
 		runtime.nextAttackAt = now + math.max(0.1, tonumber(params.attackInterval) or 3)
 		return
+	end
+
+	-- A newly damaged Player immediately takes priority, even when a projectile
+	-- was already travelling toward Food or a different Player.
+	local lockedPlayer = runtime.lockedPlayerTarget
+	if lockedPlayer and now <= runtime.playerTargetLockExpiresAt
+		and isValidEnemyPlayer(context, context.player, lockedPlayer) then
+		local targetRange = math.max(1, tonumber(params.targetRange) or 40)
+		local ownerHitbox = context.PlayerService and context.PlayerService:GetHitbox(context.player)
+		local targetModel, targetHitbox = getLauncherTarget(context, lockedPlayer)
+		if ownerHitbox and targetModel and targetHitbox
+			and (targetHitbox.Position - ownerHitbox.Position).Magnitude <= targetRange then
+			for _, projectileState in ipairs(runtime.projectiles) do
+				if projectileState.target.kind ~= "Player" or projectileState.target.player ~= lockedPlayer then
+					projectileState.target = {
+						kind = "Player",
+						player = lockedPlayer,
+						model = targetModel,
+					}
+				end
+			end
+		end
+	elseif lockedPlayer then
+		runtime.lockedPlayerTarget = nil
+		runtime.playerTargetLockExpiresAt = 0
 	end
 
 	for index = #runtime.projectiles, 1, -1 do
@@ -631,7 +655,7 @@ function PlasmaBall.OnTick(context, dt: number)
 	local maxActive = math.max(1, math.floor(tonumber(params.maxActiveProjectiles) or 1))
 	if now < runtime.nextAttackAt or #runtime.projectiles >= maxActive then return end
 
-	local target, targetPosition = chooseTarget(context, params)
+	local target, targetPosition = chooseTarget(context, params, runtime)
 	if not (target and targetPosition) then
 		runtime.nextAttackAt = now + 0.25
 		return
@@ -658,6 +682,10 @@ end
 function PlasmaBall.OnDestroy(context)
 	local runtime = context.runtime :: RuntimeState?
 	if runtime then
+		if runtime.damageDealtConnection then
+			runtime.damageDealtConnection:Disconnect()
+			runtime.damageDealtConnection = nil
+		end
 		clearProjectiles(runtime)
 	end
 	context.runtime = nil
