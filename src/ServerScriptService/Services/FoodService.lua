@@ -737,6 +737,12 @@ function FoodService:_rewardFoodKill(entry: any)
 	end
 end
 
+function FoodService.GetCommonFoodHealAmount(maxHP: number?): number
+	local safeMaxHP = math.max(0, tonumber(maxHP) or 0)
+	local healPercent = math.max(0, tonumber(FoodConfig.CommonHealPercent) or 3)
+	return safeMaxHP * healPercent / 100
+end
+
 function FoodService:_consumeFood(entry: any, player: Player, deferPoolReturn: boolean?)
 	if not entry.IsActive or entry.IsConsumed then
 		return
@@ -795,8 +801,7 @@ function FoodService:_consumeFood(entry: any, player: Player, deferPoolReturn: b
 			if rule.Type == "Common" then
 				local playerState = stateService:GetState(player)
 				local maxHP = math.max(0, tonumber(playerState and playerState.MaxHP) or 0)
-				local healPercent = math.max(0, tonumber(FoodConfig.CommonHealPercent) or 3)
-				healAmount = maxHP * healPercent / 100
+				healAmount = FoodService.GetCommonFoodHealAmount(maxHP)
 			end
 			if healAmount > 0 then
 				stateService:Heal(player, healAmount)
