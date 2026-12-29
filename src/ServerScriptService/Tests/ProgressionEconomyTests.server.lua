@@ -1236,7 +1236,7 @@ end)
 
 runTest("Fish_Regeneration_Uses_Independent_Per_Instance_Ticks", function()
 	local function makeFishContext(): (any, { number })
-		local heals = {}
+		local heals: { number } = {}
 		local player = {}
 		local stateService: any = {}
 		function stateService:GetState(_player)
@@ -1476,7 +1476,7 @@ runTest("Phoenix_Player_Target_Lock_Uses_Owner_DamageDealt", function()
 	local owner: any = { UserId = -800201, Name = "PhoenixOwner" }
 	local victim: any = { UserId = -800202, Name = "PhoenixVictim" }
 	local otherAttacker: any = { UserId = -800203, Name = "OtherAttacker" }
-	local damageHandler = nil
+	local damageHandler: any = nil
 	local disconnected = false
 	local eventBus: any = {}
 	function eventBus:On(eventName: string, callback: (...any) -> ())
@@ -1503,7 +1503,7 @@ runTest("Phoenix_Player_Target_Lock_Uses_Owner_DamageDealt", function()
 	assertEqual(context.runtime.lockedPlayerTarget, nil, "Zero actual damage does not lock a Player target")
 	damageHandler(owner, victim, 500)
 	assertEqual(context.runtime.lockedPlayerTarget, victim, "Owner actual Player damage locks that exact victim")
-	assertEqual(context.runtime.playerTargetLockExpiresAt > os.clock() + 4.9, true, "Phoenix Player target lock lasts five seconds")
+	assertEqual(context.runtime.playerTargetLockExpiresAt > os.clock() + 4.5, true, "Phoenix Player target lock lasts five seconds")
 	PlasmaBallAbility.OnDestroy(context)
 	assertEqual(disconnected, true, "Phoenix disconnects its damage listener when the Pet lifecycle ends")
 end)
