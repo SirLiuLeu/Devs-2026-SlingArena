@@ -1472,6 +1472,42 @@ runTest("Common_Food_Healing_Is_Three_Percent_Of_MaxHP", function()
 	assertNear(FoodService.GetCommonFoodHealAmount(-100), 0, "Invalid negative MaxHP produces no healing")
 end)
 
+runTest("Phoenix_Player_Target_Lock_Uses_Owner_DamageDealt", function()
+	local owner: any = { UserId = -800201, Name = "PhoenixOwner" }
+	local victim: any = { UserId = -800202, Name = "PhoenixVictim" }
+	local otherAttacker: any = { UserId = -800203, Name = "OtherAttacker" }
+	local damageHandler = nil
+	local disconnected = false
+	local eventBus: any = {}
+	function eventBus:On(eventName: string, callback: (...any) -> ())
+		assertEqual(eventName, "DamageDealt", "Phoenix subscribes to authoritative player damage")
+		damageHandler = callback
+		return {
+			Disconnect = function()
+				disconnected = true
+			end,
+		}
+	end
+
+	local context: any = {
+		player = owner,
+		progression = { abilityParams = PetAbilityProgressionConfig.GetParams("PlasmaBall", 1) },
+		EventBus = eventBus,
+	}
+	PlasmaBallAbility.OnInit(context)
+	assertEqual(context.runtime.lockedPlayerTarget, nil, "Phoenix starts without a Player target")
+	assertEqual(type(damageHandler), "function", "Phoenix listens for owner damage events")
+	damageHandler(otherAttacker, victim, 500)
+	assertEqual(context.runtime.lockedPlayerTarget, nil, "Damage by another attacker does not change Phoenix target")
+	damageHandler(owner, victim, 0)
+	assertEqual(context.runtime.lockedPlayerTarget, nil, "Zero actual damage does not lock a Player target")
+	damageHandler(owner, victim, 500)
+	assertEqual(context.runtime.lockedPlayerTarget, victim, "Owner actual Player damage locks that exact victim")
+	assertEqual(context.runtime.playerTargetLockExpiresAt > os.clock() + 4.9, true, "Phoenix Player target lock lasts five seconds")
+	PlasmaBallAbility.OnDestroy(context)
+	assertEqual(disconnected, true, "Phoenix disconnects its damage listener when the Pet lifecycle ends")
+end)
+
 runTest("Error_Toast_Uses_Red_Text", function()
 	local errorStyle = NotificationConfigData.Get("Error").Style
 	assertEqual(errorStyle.TextColor, Color3.fromRGB(255, 96, 96), "Error Toast text is red")
@@ -1481,7 +1517,7 @@ end)
 runTest("Pet_Sale_Allows_Final_Copy_But_Rejects_Equipped_Instance", function()
 	local seller: any = { UserId = -800101, Name = "PetSaleRegressionTester" }
 	local eventBus: any = {}
-	function eventBus:Fire(_eventName: string, _player: Player, _amount: number?, _reason: string?) end
+	function eventBus:Fire(...) end
 
 	local lastCopyProfile = {
 		Diamonds = 100,
