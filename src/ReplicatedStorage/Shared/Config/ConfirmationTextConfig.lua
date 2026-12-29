@@ -54,8 +54,8 @@ local TEXTS = {
 		en = "Could not sell this Launcher. Reason: {reason}",
 	},
 	SellPet = {
-		vi = "Bạn có chắc chắn muốn bán Pet dư {petName} để nhận 50% giá Diamonds trong Shop không? Không thể bán Pet cuối cùng hoặc Pet đang trang bị.",
-		en = "Sell duplicate {petName} for 50% of its Shop Diamond price? The last copy and equipped Pets cannot be sold.",
+		vi = "Bạn có chắc muốn bán Pet {petName} để nhận 50% giá Diamonds trong Shop không? Bạn cần tháo trang bị Pet trước khi bán.",
+		en = "Sell {petName} for 50% of its Shop Diamond price? Unequip this Pet before selling it.",
 	},
 	SkipDailyQuest = {
 		vi = "Bạn có chắc chắn muốn bỏ nhiệm vụ hiện tại không? Bạn sẽ phải chờ 1 phút 30 giây để nhận nhiệm vụ mới.",
