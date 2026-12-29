@@ -231,14 +231,30 @@ function PetService:Equip(player: Player, instanceId: string, preferredSlot: any
 	return true, nil
 end
 
+function PetService:_publishUnequipResult(player: Player, payload: { [string]: any })
+	local feedbackRemote = self._context.Remotes and self._context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback) :: RemoteEvent?
+	if feedbackRemote then
+		feedbackRemote:FireClient(player, { EventType = "PetUnequipResult", Payload = payload })
+	end
+end
+
 function PetService:Unequip(player: Player, slot: any): (boolean, string?)
 	-- [DEBUG_TRACE] print(string.format("[DIAG][PetService] Unequip requested player=%s slot=%s t=%.3f", player.Name, tostring(slot), os.clock()))
 	local canMutate, mutationReason = self:_canMutateLoadout(player)
-	if not canMutate then return false, mutationReason end
+	if not canMutate then
+		self:_publishUnequipResult(player, { Success = false, Reason = mutationReason, Slot = slot })
+		return false, mutationReason
+	end
 	local slotNumber = self:_normalizeSlot(slot)
-	if not slotNumber then return false, "InvalidSlot" end
+	if not slotNumber then
+		self:_publishUnequipResult(player, { Success = false, Reason = "InvalidSlot", Slot = slot })
+		return false, "InvalidSlot"
+	end
 	local dataService = self:_dataService()
-	if not dataService then return false, "MissingPlayerDataService" end
+	if not dataService then
+		self:_publishUnequipResult(player, { Success = false, Reason = "MissingPlayerDataService", Slot = slotNumber })
+		return false, "MissingPlayerDataService"
+	end
 	local removedInstanceId = nil
 	dataService:UpdateData(player, function(data)
 		dataService:_ensurePetData(data)
@@ -255,14 +271,14 @@ function PetService:Unequip(player: Player, slot: any): (boolean, string?)
 		stateService:RecalculateDerivedStats(player, false)
 	end
 	local success = removedInstanceId ~= nil
-	local feedbackRemote = self._context.Remotes and self._context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback) :: RemoteEvent?
-	if feedbackRemote then
-		feedbackRemote:FireClient(player, {
-			EventType = "PetUnequipResult",
-			Payload = { Success = success, Reason = if success then nil else "NothingEquipped", InstanceId = removedInstanceId, Slot = slotNumber },
-		})
-	end
-	return success, if success then nil else "NothingEquipped"
+	local reason = if success then nil else "NothingEquipped"
+	self:_publishUnequipResult(player, {
+		Success = success,
+		Reason = reason,
+		InstanceId = removedInstanceId,
+		Slot = slotNumber,
+	})
+	return success, reason
 end
 
 
