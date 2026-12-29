@@ -246,6 +246,7 @@ function PetAbilityService:ActivatePet(player, _slotType: string, instanceId: st
 		PlayerService = ServiceResolver.Get(self._context, "PlayerService"),
 		DamagePipelineService = ServiceResolver.Get(self._context, "DamagePipelineService"),
 		RoundService = ServiceResolver.Get(self._context, "RoundService"),
+		EventBus = self._context.EventBus,
 	}
 	local effectState = { module = module, context = context }
 	self._activeEffects[player][instanceId] = effectState
