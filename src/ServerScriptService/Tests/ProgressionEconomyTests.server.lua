@@ -617,10 +617,10 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Depleted AbsorbShield publishes an inactive visual state")
 	ownedPets.absorbShieldDuplicate = { abilityId = "AbsorbShield", level = 1, rarity = "Legendary", acquiredAt = 1 }
 	equippedPets = { [1] = "absorbShield", [2] = "absorbShieldDuplicate" }
-	assertNear(service:_getPetAbilityParams(player, "AbsorbShield", "absorbCapacity"), 5000, "Two Unicorns contribute 100% shield capacity each")
+	assertNear(service:_getPetAbilityParams(player, "AbsorbShield", "absorbCapacity"), 4000, "Two Unicorns contribute 100% shield capacity each")
 	service._absorbShieldStates = {}
-	assertNear(service:_applyAbsorbShield(player, 5000, false), 0, "Two Unicorn shields combine to 5,000 capacity")
-	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Combined 5,000 shield depletes after absorbing 5,000")
+	assertNear(service:_applyAbsorbShield(player, 4000, false), 0, "Two Unicorn shields combine to 4,000 capacity")
+	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Combined 4,000 shield depletes after absorbing 4,000")
 end)
 
 runTest("ProjectileGeometry_Uses_First_Segment_Entry_Into_Target_Radius", function()
@@ -1060,7 +1060,7 @@ runTest("Pet_Ability_Milestones_Reach_80_And_100_Percent", function()
 	assertEqual(PetAbilityDisplayConfig.Descriptions.Poison.en:find("5 ticks", 1, true) ~= nil, true, "English Poison description documents five sequential ticks")
 
 	local shield = PetAbilityProgressionConfig.GetParams("AbsorbShield", 1)
-	assertNear(shield.absorbCapacity, 2500, "AbsorbShield capacity")
+	assertNear(shield.absorbCapacity, 2000, "Level-1 AbsorbShield capacity")
 	assertNear(shield.refreshInterval, 15, "AbsorbShield refresh interval")
 	assertNear(PetAbilityProgressionConfig.GetParams("ExpBonus", 20).expBonus, 0.50, "ExpBonus level-20 value")
 	assertNear(PetAbilityProgressionConfig.GetParams("ExpBonus", 50).expBonus, 0.55, "ExpBonus level-50 target")
