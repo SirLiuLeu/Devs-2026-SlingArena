@@ -609,11 +609,14 @@ runTest("DamagePipeline_Uses_Pet_AbilityIDs_For_Lifesteal_And_Conditional_Damage
 	assertNear(service:_getIronBodyDamageMultiplier(player), 1, "Unicorn AbsorbShield does not also apply IronBody damage reduction")
 
 	service._absorbShieldStates = {}
+	assertNear(service:_getPetAbilityParams(player, "AbsorbShield", "absorbCapacity"), 2000, "One Level-1 Unicorn provides 2,000 shield capacity")
 	assertNear(service:_applyAbsorbShield(player, 1000, true), 1000, "Bypassed damage does not consume AbsorbShield capacity")
 	assertNear(service:_applyAbsorbShield(player, 1000, false), 0, "AbsorbShield blocks damage when no bypass applies")
 	assertEqual(playerAttributes.PetAbsorbShieldActive, true, "AbsorbShield publishes an active visual state")
 	assertEqual(PetVisualSignal.DecodeCast(playerAttributes[PetVisualSignal.AttributeName]), "AbsorbShield", "Unicorn activation publishes a Cast signal")
-	assertNear(service:_applyAbsorbShield(player, 4000, false), 2500, "Damage beyond the 2,500 single-Unicorn shield reaches HP")
+	local remainingDamage, absorbedDamage = service:_applyAbsorbShield(player, 4000, false)
+	assertNear(absorbedDamage, 1000, "The second hit consumes the remaining 1,000 shield capacity")
+	assertNear(remainingDamage, 3000, "Damage beyond the depleted 2,000 single-Unicorn shield reaches HP")
 	assertEqual(playerAttributes.PetAbsorbShieldActive, false, "Depleted AbsorbShield publishes an inactive visual state")
 	ownedPets.absorbShieldDuplicate = { abilityId = "AbsorbShield", level = 1, rarity = "Legendary", acquiredAt = 1 }
 	equippedPets = { [1] = "absorbShield", [2] = "absorbShieldDuplicate" }
