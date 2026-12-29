@@ -115,6 +115,7 @@ function PetInventoryUIController:_showActionFailure(action: string, reason: any
 		MissingSalePrice = if isVietnamese then "Không thể xác định giá bán Pet." else "Could not determine this Pet's sale price.",
 		InvalidPet = if isVietnamese then "Pet không hợp lệ." else "This Pet is invalid.",
 		ConfirmationUnavailable = if isVietnamese then "Không thể mở xác nhận bán Pet. Hãy thử lại." else "Could not open the Pet sale confirmation. Please try again.",
+		SaleRequestUnavailable = if isVietnamese then "Không thể gửi yêu cầu bán Pet. Hãy thử lại." else "Could not send the Pet sale request. Please try again.",
 	}
 	local fallback = if isVietnamese then "Không thể thực hiện thao tác Pet." else "Could not complete the Pet action."
 	self:_showToast(messages[reasonKey] or (fallback .. " (" .. action .. ": " .. reasonKey .. ")"), true)
@@ -514,6 +515,7 @@ function PetInventoryUIController:_requestSellSelectedPet()
 		return
 	end
 	if not self._confirmationController then
+		self:_showActionFailure("sell", "ConfirmationUnavailable")
 		warn("[PET_INVENTORY_UI] Sell confirmation controller is unavailable; Pet was not sold.")
 		return
 	end
@@ -531,6 +533,7 @@ function PetInventoryUIController:_requestSellSelectedPet()
 		local requested = self._dataProvider:SellSelectedPet()
 		if not requested then
 			self._sellPendingPetInstanceId = nil
+			self:_showActionFailure("sell", "SaleRequestUnavailable")
 		end
 		if self._cachedSnapshot then self:_refreshPetPanel(self._cachedSnapshot) end
 	end)
