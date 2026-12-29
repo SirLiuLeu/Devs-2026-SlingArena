@@ -193,9 +193,11 @@ function PetStatResolver.Apply(baseStats: { [string]: number }, equippedProgress
 	result.baseDamage = (result.baseDamage or 0) + (totalPetBaseDamage * petBaseStatsMultiplier)
 	result.healingReceivedMultiplier = result.healingReceivedMultiplier or 1
 
-	-- Add flat contributions. For multipliers, duplicates of the same AbilityID
-	-- add their full bonus over baseline; different AbilityIDs retain the existing
-	-- multiplicative composition.
+	-- Add flat contributions. For multipliers, duplicate copies of the same
+	-- AbilityID add each copy's full bonus over baseline (two equal copies = 200%
+	-- of the single-copy bonus). Active lifecycle abilities are not collapsed here:
+	-- PetAbilityService keeps their timers/projectiles/DoT sources per instanceId.
+	-- Different AbilityIDs retain the existing multiplicative composition.
 	for statName, value in pairs(pendingAdd) do
 		result[statName] = (result[statName] or 0) + value
 	end
