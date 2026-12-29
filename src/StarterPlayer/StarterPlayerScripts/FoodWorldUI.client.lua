@@ -1,32 +1,22 @@
 --!strict
 
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
-local PawnLocator = require(ReplicatedStorage.Shared.Utils.PawnLocator)
-
-local player = Players.LocalPlayer
-local NEAR_DISTANCE = 20
-local NEAR_DISTANCE_SQ = NEAR_DISTANCE * NEAR_DISTANCE
-
-local function sqrMagnitude(a: Vector3, b: Vector3): number
-	local d = a - b
-	return d.X * d.X + d.Y * d.Y + d.Z * d.Z
-end
-
-local function updateUiForFood(foodModel: Model, rootPos: Vector3)
-	local hitbox = foodModel:FindFirstChild("Hitbox")
+-- BillboardGui.MaxDistance is configured in Studio. This controller only
+-- controls HP visibility and keeps the displayed health ratio synchronized.
+local function updateUiForFood(foodModel: Model)
 	local ui = foodModel:FindFirstChild("FoodWorldUI")
-	if not (hitbox and hitbox:IsA("BasePart") and ui and ui:IsA("BillboardGui")) then
+	if not (ui and ui:IsA("BillboardGui")) then
 		return
 	end
+
 	local maxHp = foodModel:GetAttribute("FoodMaxHP")
 	local hp = foodModel:GetAttribute("FoodHP")
-	local hasHp = typeof(maxHp) == "number" and maxHp > 0 and typeof(hp) == "number"
-	local near = sqrMagnitude(rootPos, hitbox.Position) <= NEAR_DISTANCE_SQ
-	ui.Enabled = hasHp and near and hp > 0
+	local hasHp = typeof(maxHp) == "number"
+		and maxHp > 0
+		and typeof(hp) == "number"
+	ui.Enabled = hasHp and (hp :: number) > 0
 
 	local fill = ui:FindFirstChild("HpBarBackground")
 	fill = fill and fill:FindFirstChild("HpBarFill")
@@ -37,22 +27,17 @@ local function updateUiForFood(foodModel: Model, rootPos: Vector3)
 end
 
 RunService.RenderStepped:Connect(function()
-	local character = PawnLocator.GetLocalPawn()
-	local hitbox = PawnLocator.GetHitboxPart(character)
-	if not hitbox then
-		return
-	end
 	local maps = Workspace:FindFirstChild("Maps")
 	if not (maps and maps:IsA("Folder")) then
 		return
 	end
-	local rootPos = hitbox.Position
+
 	for _, map in ipairs(maps:GetChildren()) do
 		local foodContainer = map:FindFirstChild("FoodContainer")
 		if foodContainer and foodContainer:IsA("Folder") then
 			for _, food in ipairs(foodContainer:GetChildren()) do
 				if food:IsA("Model") then
-					updateUiForFood(food, rootPos)
+					updateUiForFood(food)
 				end
 			end
 		end
