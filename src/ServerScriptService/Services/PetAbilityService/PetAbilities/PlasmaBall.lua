@@ -22,6 +22,7 @@ type Target = {
 	player: Player?,
 	model: Model,
 	foodId: string?,
+	lockExpiresAt: number?,
 }
 
 type ProjectileState = {
@@ -165,6 +166,7 @@ local function chooseTarget(context, params: { [string]: any }, runtime: Runtime
 				kind = "Player",
 				player = lockedPlayer,
 				model = model,
+				lockExpiresAt = runtime.playerTargetLockExpiresAt,
 			}, hitbox.Position
 		end
 	elseif lockedPlayer then
@@ -204,7 +206,9 @@ end
 local function resolveTarget(context, target: Target, _params: { [string]: any }): (Model?, BasePart?)
 	if target.kind == "Player" then
 		local targetPlayer = target.player
-		if not targetPlayer or not isValidEnemyPlayer(context, context.player, targetPlayer) then
+		if not targetPlayer
+			or (target.lockExpiresAt ~= nil and os.clock() > target.lockExpiresAt)
+			or not isValidEnemyPlayer(context, context.player, targetPlayer) then
 			return nil, nil
 		end
 		return getLauncherTarget(context, targetPlayer)
@@ -634,6 +638,7 @@ function PlasmaBall.OnTick(context, dt: number)
 						kind = "Player",
 						player = lockedPlayer,
 						model = targetModel,
+						lockExpiresAt = runtime.playerTargetLockExpiresAt,
 					}
 				end
 			end
