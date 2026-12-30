@@ -70,7 +70,10 @@ ensureCollisionGroup("Environment")
 PhysicsService:CollisionGroupSetCollidable("Players", "Players", true)
 PhysicsService:CollisionGroupSetCollidable("Players", "Environment", true)
 
-local remotesInstance = ReplicatedStorage:WaitForChild("LauncherArenaRemotes")
+local remotesInstance = ReplicatedStorage:FindFirstChild("LauncherArenaRemotes")
+if not remotesInstance then
+	error("[RemoteSetup CRITICAL] ReplicatedStorage.LauncherArenaRemotes is missing.", 0)
+end
 if not remotesInstance:IsA("Folder") then
 	error(string.format(
 		"[RemoteSetup CRITICAL] ReplicatedStorage.LauncherArenaRemotes must be a Folder; found %s.",
@@ -82,7 +85,10 @@ local remotesFolder = remotesInstance :: Folder
 for _, remoteName in pairs(RemoteContracts.Names) do
 	local remote = remotesFolder:FindFirstChild(remoteName)
 	if not remote then
-		warn(string.format("[RemoteSetup] Missing ReplicatedStorage.LauncherArenaRemotes.%s (RemoteEvent). Create it in Studio.", remoteName))
+		error(string.format(
+			"[RemoteSetup CRITICAL] Required RemoteEvent ReplicatedStorage.LauncherArenaRemotes.%s is missing.",
+			remoteName
+		), 0)
 	elseif not remote:IsA("RemoteEvent") then
 		error(string.format(
 			"[RemoteSetup CRITICAL] ReplicatedStorage.LauncherArenaRemotes.%s must be a RemoteEvent; found %s.",
