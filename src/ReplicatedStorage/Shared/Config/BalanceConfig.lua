@@ -3,7 +3,6 @@
 local BalanceConfig = {
 	MaxDamagePerHit = 5000,
 	MaxVelocity = 170,
-	MaxChargeSelfDamage = 18,
 	BaseSize = 1,
 	LevelGrowthMultiplier = 0.08,
 	BaseDamage = 20,

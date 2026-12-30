@@ -1,5 +1,7 @@
 --!strict
 
+local Players = game:GetService("Players")
+
 local RateLimiter = {}
 RateLimiter.__index = RateLimiter
 
@@ -24,21 +26,42 @@ local DEFAULTS: { [string]: BucketConfig } = {
 function RateLimiter.new(_context: any)
 	local self = setmetatable({}, RateLimiter)
 	self._buckets = {} :: { [string]: Bucket }
+	self._warnedUnknownScopes = {} :: { [string]: boolean }
+	self._playerRemovingConnection = nil :: RBXScriptConnection?
 	return self
 end
 
 function RateLimiter:Init() end
-function RateLimiter:Start() end
 
-local function configFor(scope: string): BucketConfig
-	return DEFAULTS[scope] or DEFAULTS.RemoteDefault
+function RateLimiter:Start()
+	if self._playerRemovingConnection then
+		return
+	end
+
+	self._playerRemovingConnection = Players.PlayerRemoving:Connect(function(player: Player)
+		self:ClearPlayer(player.UserId)
+	end)
+end
+
+function RateLimiter:_configFor(scope: string): BucketConfig
+	local config = DEFAULTS[scope]
+	if config then
+		return config
+	end
+
+	if not self._warnedUnknownScopes[scope] then
+		self._warnedUnknownScopes[scope] = true
+		warn(string.format("[RateLimiter] Unknown scope '%s'; using RemoteDefault limits.", scope))
+	end
+
+	return DEFAULTS.RemoteDefault
 end
 
 function RateLimiter:Allow(scope: string, key: string, cost: number?, now: number?): boolean
 	if type(scope) ~= "string" or scope == "" or type(key) ~= "string" or key == "" then
 		return false
 	end
-	local cfg = configFor(scope)
+	local cfg = self:_configFor(scope)
 	local tokenCost = math.max(cost or 1, 0)
 	local t = now or os.clock()
 	local bucketKey = `{scope}:{key}`
@@ -64,6 +87,25 @@ function RateLimiter:Clear(scopePrefix: string)
 			self._buckets[key] = nil
 		end
 	end
+end
+
+function RateLimiter:ClearPlayer(userId: number | string)
+	local suffix = ":" .. tostring(userId)
+	for bucketKey in pairs(self._buckets) do
+		if string.sub(bucketKey, -#suffix) == suffix then
+			self._buckets[bucketKey] = nil
+		end
+	end
+end
+
+function RateLimiter:Destroy()
+	if self._playerRemovingConnection then
+		self._playerRemovingConnection:Disconnect()
+		self._playerRemovingConnection = nil
+	end
+
+	table.clear(self._buckets)
+	table.clear(self._warnedUnknownScopes)
 end
 
 return RateLimiter

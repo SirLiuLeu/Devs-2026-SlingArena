@@ -46,17 +46,16 @@ local ProgressPointService = requireSafe(ServicesFolder:WaitForChild("ProgressPo
 local QuestService = requireSafe(ServicesFolder:WaitForChild("QuestService"), "QuestService")
 local NotificationService = requireSafe(ServicesFolder:WaitForChild("NotificationService"), "NotificationService")
 local LauncherAbilityFolder = ServicesFolder:FindFirstChild("LauncherAbilityService")
-local LauncherAbilityService = nil
-if LauncherAbilityFolder and LauncherAbilityFolder:IsA("Folder") then
-	local moduleScript = LauncherAbilityFolder:FindFirstChild("LauncherAbilityService")
-	if moduleScript then
-		LauncherAbilityService = requireSafe(moduleScript, "LauncherAbilityService")
-	else
-		error("[Bootstrap CRITICAL] Missing Services.LauncherAbilityService.LauncherAbilityService module.", 0)
-	end
-else
-	error("[Bootstrap CRITICAL] Missing Services.LauncherAbilityService folder.", 0)
+if not LauncherAbilityFolder or not LauncherAbilityFolder:IsA("Folder") then
+	error("[Bootstrap CRITICAL] Services.LauncherAbilityService must exist and be a Folder.", 0)
 end
+
+local LauncherAbilityModule = LauncherAbilityFolder:FindFirstChild("LauncherAbilityService")
+if not LauncherAbilityModule or not LauncherAbilityModule:IsA("ModuleScript") then
+	error("[Bootstrap CRITICAL] Services.LauncherAbilityService.LauncherAbilityService must exist and be a ModuleScript.", 0)
+end
+
+local LauncherAbilityService = requireSafe(LauncherAbilityModule, "LauncherAbilityService")
 
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 
@@ -71,11 +70,25 @@ ensureCollisionGroup("Environment")
 PhysicsService:CollisionGroupSetCollidable("Players", "Players", true)
 PhysicsService:CollisionGroupSetCollidable("Players", "Environment", true)
 
-local remotesFolder = ReplicatedStorage:WaitForChild("LauncherArenaRemotes") :: Folder
+local remotesInstance = ReplicatedStorage:WaitForChild("LauncherArenaRemotes")
+if not remotesInstance:IsA("Folder") then
+	error(string.format(
+		"[RemoteSetup CRITICAL] ReplicatedStorage.LauncherArenaRemotes must be a Folder; found %s.",
+		remotesInstance.ClassName
+	), 0)
+end
+
+local remotesFolder = remotesInstance :: Folder
 for _, remoteName in pairs(RemoteContracts.Names) do
 	local remote = remotesFolder:FindFirstChild(remoteName)
 	if not remote then
 		warn(string.format("[RemoteSetup] Missing ReplicatedStorage.LauncherArenaRemotes.%s (RemoteEvent). Create it in Studio.", remoteName))
+	elseif not remote:IsA("RemoteEvent") then
+		error(string.format(
+			"[RemoteSetup CRITICAL] ReplicatedStorage.LauncherArenaRemotes.%s must be a RemoteEvent; found %s.",
+			remoteName,
+			remote.ClassName
+		), 0)
 	end
 end
 
@@ -94,10 +107,7 @@ local function runServicePhase(serviceName: string, phase: "Init" | "Start")
 		error(string.format("[Bootstrap CRITICAL] Duplicate %s phase call for %s.", phase, serviceName), 0)
 	end
 
-	local service = ServiceResolver.Get(context, serviceName)
-	if not service then
-		error(string.format("[Bootstrap CRITICAL] Missing service %s during %s phase.", serviceName, phase), 0)
-	end
+	local service = ServiceResolver.Require(context, serviceName)
 
 	local phaseMethod = service[phase]
 	if typeof(phaseMethod) ~= "function" then

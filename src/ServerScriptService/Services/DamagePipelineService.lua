@@ -819,15 +819,6 @@ function DamagePipelineService:_applyPetCombatEffectsFromHit(victim: Player, att
 	end
 end
 
-function DamagePipelineService:ApplySelfDamage(player: Player, amount: number)
-	local clamped = math.clamp(amount, 0, BalanceConfig.MaxChargeSelfDamage)
-	if clamped <= 0 then
-		return
-	end
-	self:ApplyDamage(player, clamped, nil, nil, { SourceType = "LauncherAbility" })
-	self:_sendFeedback(player, "SelfDamage", { Amount = clamped })
-end
-
 function DamagePipelineService:ApplyExpPenalty(player: Player, amount: number)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	if not stateService then

@@ -5,7 +5,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local BalanceConfig = require(ReplicatedStorage.Shared.Config.BalanceConfig)
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local LauncherMovement = require(script.Parent.LauncherMovement)
@@ -632,9 +631,6 @@ function LauncherService:_authorizeLaunch(player: Player, aimDirection: Vector3,
 	SoundManager.StopLoop(chargeLoopKey(player))
 	SoundManager.Play("SFX_LaunchRelease", root.Position)
 	self._context.EventBus:Fire("LauncherLaunched", player, chargeRatio, launchState)
-	if chargeRatio >= PhysicsConfig.Charge.MaxChargeRatioThreshold then
-		self._context.EventBus:Fire("MaxChargeReleased", player, BalanceConfig.MaxChargeSelfDamage)
-	end
 
 	self._chargeState[player] = nil
 	self._releaseCooldown[player] = 0
