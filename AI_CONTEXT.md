@@ -336,7 +336,7 @@
 
 - Current Food spawn behavior uses a pivot-centered 3x3 circular layout; the earlier rectangular area/grid/ground-raycast history above is superseded.
 - Each manually placed `FoodSpawn` BasePart under `Workspace.Maps.<Arena>.FoodSpawns.<CenterZones|MidZones|EdgeZones>` is one logical pivot marker. Marker dimensions are ignored.
-- `FoodConfig.SpawnRadius = 5` defines the circular X/Z boundary around each pivot. Its 10-stud bounding square is divided into nine equal square cells through `SpawnGridDivisions = 3`.
+- `FoodConfig.SpawnRadius = 20` defines the circular X/Z boundary around Mid/Edge pivots. Their 40-stud bounding square is divided into nine equal square cells through `SpawnGridDivisions = 3`. CenterZones overrides this with a 1-row × 2-column layout and a 10-stud spawn radius, so each Center marker owns two Food slots.
 - Every cell owns exactly one Food slot. Each cell independently chooses a rarity using the zone's `ZoneWeights`, then chooses a model from that rarity's `TypePools`. Common and HP-based Food can coexist around the same pivot; Mid/Edge/Center weights now apply per cell.
 - Food is positioned randomly within its assigned cell and constrained to the 5-stud circular boundary. When its Hitbox fits inside the cell, the random range is reduced by half the Hitbox X/Z extents to avoid overlap across adjacent cells. Oversized Hitboxes produce a warning because neighboring cells may overlap.
 - A slot retains its selected Food type and cell across respawns, but its position is rerolled inside that same cell on every spawn. Common Food keeps the marker Y; HP-based Food receives an additional 1 stud of world-space Y.
