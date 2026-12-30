@@ -157,19 +157,19 @@ FoodConfig.TypePools = {
 --==================================================
 FoodConfig.ZoneWeights = {
 	MidZones = {
-		Common = 60,
+		Common = 70,
 		Uncommon = 15,
-		Rare = 15,
-		Epic = 10,
+		Rare = 10,
+		Epic = 5,
 		Legendary = 0,
 	},
 
 	EdgeZones = {
-		Common = 80,
-		Uncommon = 10,
-		Rare = 5,
+		Common = 65,
+		Uncommon = 15,
+		Rare = 10,
 		Epic = 5,
-		Legendary = 0,
+		Legendary = 5,
 	},
 
 	CenterZones = {
