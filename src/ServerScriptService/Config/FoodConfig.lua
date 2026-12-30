@@ -12,11 +12,11 @@ FoodConfig.CommonHealPercent = 3
 -- Mid/Edge FoodSpawn pivots use a 3x3 grid inside this circular X/Z boundary.
 -- ZoneSpawnOverrides can replace the grid dimensions and radius for individual zones.
 FoodConfig.SpawnRadius = 20
-FoodConfig.SpawnGridDivisions = 2
+FoodConfig.SpawnGridDivisions = 3
 local zoneSpawnOverrides: { [string]: { Rows: number, Columns: number, SpawnRadius: number } } = {
 	CenterZones = {
 		Rows = 1,
-		Columns = 1,
+		Columns = 2,
 		SpawnRadius = 10,
 	},
 }
