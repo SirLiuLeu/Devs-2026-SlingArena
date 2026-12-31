@@ -535,7 +535,7 @@ function LauncherService:HandleMoveRequest(player: Player, moveInput: Vector3, _
 	self._input[player] = storedInput
 end
 
-function LauncherService:_cancelCharge(player: Player): boolean
+function LauncherService:_cancelCharge(player: Player, resumeState: string?): boolean
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local state = stateService and stateService:GetState(player)
 	local hasCharge = self._chargeState[player] ~= nil
@@ -548,8 +548,9 @@ function LauncherService:_cancelCharge(player: Player): boolean
 	SoundManager.StopLoop(chargeLoopKey(player))
 	if stateService and state then
 		if state.MovementState == MOVEMENT_STATE.Charging then
-			if not stateService:TrySetMovementState(player, MOVEMENT_STATE.Idle) then
-				stateService:ForceSetMovementState(player, MOVEMENT_STATE.Idle)
+			local targetState = resumeState or MOVEMENT_STATE.Idle
+			if not stateService:TrySetMovementState(player, targetState) then
+				stateService:ForceSetMovementState(player, targetState)
 			end
 		end
 		stateService:SetCharging(player, false, 0)
@@ -1090,7 +1091,7 @@ function LauncherService:_stepMovementStates(_dt: number)
 		end
 
 		if state.ActivePlayerMode == GameStates.PlayerMode.Human then
-			self:_cancelCharge(player)
+			self:_cancelCharge(player, MOVEMENT_STATE.Human)
 			self._activeLaunches[player] = nil
 			if state.MovementState == MOVEMENT_STATE.Knockback then
 				self:_stepKnockbackState(player, state, now, MOVEMENT_STATE.Human)
