@@ -227,10 +227,11 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	end
 
 	local damagePipelineService = ServiceResolver.Get(self._context, "DamagePipelineService")
-	if damagePipelineService and typeof(damagePipelineService.CanDamagePlayer) == "function"
-		and not damagePipelineService:CanDamagePlayer(player, defender) then
-		logValidation(false, "friendly_fire_blocked")
-		return
+	-- Team rules gate the damage channel only. A same-team contact can still
+	-- resolve a physical knockback when its collision response is strong enough.
+	local damageAllowed = true
+	if damagePipelineService and typeof(damagePipelineService.CanDamagePlayer) == "function" then
+		damageAllowed = damagePipelineService:CanDamagePlayer(player, defender)
 	end
 
 	local attackerVelocity = validation.ReportVelocity.Magnitude > 0
@@ -245,8 +246,6 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		logValidation(false, "impact_speed_below_threshold")
 		return
 	end
-	logValidation(true, "sweep_intersects_hitbox")
-
 	local attackerState = stateService:GetState(player)
 	local defenderState = stateService:GetState(defender)
 	if not attackerState or not defenderState then
@@ -289,18 +288,42 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		return
 	end
 
-	-- Human victims now receive normal collision damage. All damageable targets
-	-- therefore consume the same per-launch damage quota.
-	if not launcherService:RegisterLaunchDamageTarget(player, tostring(defender.UserId)) then
-		logValidation(false, "launch_damage_target_limit_or_duplicate")
-		return
+	-- Resolve each outcome independently:
+	-- - damage eligibility/quota cannot suppress a valid physical knockback;
+	-- - knockback eligibility/quota cannot suppress a valid damage hit.
+	local damageRegistered = false
+	if damageAllowed then
+		damageRegistered = launcherService:RegisterLaunchDamageTarget(player, tostring(defender.UserId))
+		if not damageRegistered then
+			logValidation(false, "launch_damage_target_limit_or_duplicate")
+		end
+	else
+		logValidation(true, "friendly_contact_damage_blocked")
 	end
-	if shouldKnockback and not launcherService:RegisterLaunchKnockbackTarget(player, tostring(defender.UserId)) then
-		logValidation(false, "launch_knockback_target_limit_or_duplicate")
+
+	local knockbackRegistered = false
+	if shouldKnockback then
+		knockbackRegistered = launcherService:RegisterLaunchKnockbackTarget(player, tostring(defender.UserId))
+		if not knockbackRegistered then
+			logValidation(false, "launch_knockback_target_limit_or_duplicate")
+		end
+	end
+	local shouldApplyKnockback = shouldKnockback and knockbackRegistered
+
+	if not damageRegistered and not shouldApplyKnockback then
+		logValidation(false, "no_collision_effect_channel_available")
 		return
 	end
 
-	if shouldKnockback then
+	logValidation(true, string.format(
+		"contact_resolved damage=%s knockback=%s",
+		tostring(damageRegistered),
+		tostring(shouldApplyKnockback)
+	))
+	-- Impact audio belongs to the physical contact, not the damage pipeline.
+	SoundManager.Play("SFX_ImpactLauncher", defenderRoot.Position)
+
+	if shouldApplyKnockback then
 		stateService:ForceSetMovementState(defender, "Knockback")
 		if typeof(stateService.RecordKnockbackImpact) == "function" then
 			stateService:RecordKnockbackImpact(defender, validation.Normal, now, defenderOut.Magnitude)
@@ -313,26 +336,28 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local initialImpactSpeed = impactSpeed
 	local transferEnergy = impactSpeed
 
-	-- Keep only the requested comparison log for a resolved physical knockback.
-	print(string.format(
-		"[KnockbackForce] attacker=%s attackerSpeed=%.3f defender=%s transferredSpeed=%.3f",
-		player.Name,
-		attackerAbsoluteSpeed,
-		defender.Name,
-		defenderOut.Magnitude
-	))
+	if shouldApplyKnockback then
+		-- Keep only the requested comparison log for a resolved physical knockback.
+		print(string.format(
+			"[KnockbackForce] attacker=%s attackerSpeed=%.3f defender=%s transferredSpeed=%.3f",
+			player.Name,
+			attackerAbsoluteSpeed,
+			defender.Name,
+			defenderOut.Magnitude
+		))
 
-	local gameplayFeedbackRemote = self._context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback)
-	if gameplayFeedbackRemote and gameplayFeedbackRemote:IsA("RemoteEvent") then
-		gameplayFeedbackRemote:FireClient(defender, {
-			EventType = "CollisionCameraShake",
-			Payload = {
-				ImpactSpeed = impactSpeed,
-				AngleFactor = collisionResult.AngleFactor,
-				NormalSpeed = collisionResult.NormalSpeed,
-				ImpactNormal = validation.Normal,
-			},
-		})
+		local gameplayFeedbackRemote = self._context.Remotes:FindFirstChild(RemoteContracts.Names.GameplayFeedback)
+		if gameplayFeedbackRemote and gameplayFeedbackRemote:IsA("RemoteEvent") then
+			gameplayFeedbackRemote:FireClient(defender, {
+				EventType = "CollisionCameraShake",
+				Payload = {
+					ImpactSpeed = impactSpeed,
+					AngleFactor = collisionResult.AngleFactor,
+					NormalSpeed = collisionResult.NormalSpeed,
+					ImpactNormal = validation.Normal,
+				},
+			})
+		end
 	end
 
 	self._context.EventBus:Fire("CollisionDetected", "Launcher", player, defender, {
@@ -343,9 +368,13 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		TangentialSpeed = collisionResult.TangentialSpeed,
 		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
 		LauncherMaxSpeed = launcherMaxSpeed,
+		DamageAllowed = damageRegistered,
+		KnockbackAllowed = shouldApplyKnockback,
+		FriendlyContact = not damageAllowed,
 	})
 
-	self._context.EventBus:Fire("CollisionPlayerHit", defender, player, impactSpeed, validation.Normal, {
+	if damageRegistered then
+		self._context.EventBus:Fire("CollisionPlayerHit", defender, player, impactSpeed, validation.Normal, {
 		SourceType = "PhysicalLauncherCollision",
 		ImpactNormal = validation.Normal,
 		ImpactSpeed = impactSpeed,
@@ -360,9 +389,10 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		TransferredEnergy = transferEnergy,
 		TransferredVelocity = defenderOut.Magnitude,
 		TransferredVelocityVector = defenderOut,
-	})
+		})
+	end
 
-	if shouldKnockback then
+	if shouldApplyKnockback then
 		self._context.EventBus:Fire("CollisionPlayerKnockback", defender, player, defenderOut, {
 			ImpactNormal = validation.Normal,
 			ImpactSpeed = impactSpeed,
