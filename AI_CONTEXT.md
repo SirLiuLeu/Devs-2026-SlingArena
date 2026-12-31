@@ -1,3 +1,11 @@
+## Implementation update — 2026-12-31
+
+- **Launcher launch authority:** `RequestLaunch` accepts only an aim direction. The server derives charge ratio from its stored `chargeStartTime` and launch speed from authoritative `PlayerState.LaunchSpeed`; client-supplied speed, charge ratio, secondary direction and timestamps are rejected. The server samples replicated horizontal velocity after a one-second grace and requires four consecutive samples at/below `PhysicsConfig.Launch.StopSpeed` to finish a launch. `MaxLaunchDuration` is a 12-second hard fallback.
+- **Knockback ownership:** Launcher assemblies are server-owned while in `Knockback`; player ownership is restored only after natural stop evidence or the configured Knockback timeout.
+- **Flag lifecycle:** `FlagService` owns its Heartbeat and ticks active flags/DoT. The legacy `LauncherAbilityService`, no-op `BaseAbility`/Stealth/Stun/Vacuum modules and unused `AbilityConfig` were retired because current Launcher definitions do not map to that ability pipeline. `AbilityTrigger` remains reserved and has no active server handler; it must not be used for Launcher equip or gameplay mutation.
+- **Launcher inventory:** Launcher equip continues through `LauncherInventoryService` and PlayerDataService ownership checks. The unrestricted legacy `PlayerStateService:SetLauncherType` API was removed.
+- Roblox Studio runtime verification remains required for physics replication, stop detection, and mode/round transitions.
+
 ## Implementation update — 2026-12-30
 
 - **Phoenix PlasmaBall targeting:** Phoenix autonomously selects the nearest active HP-based Food within 40 studs; owner damage attribution is no longer required for Food. A Player becomes the preferred target only after this owner deals actual Player HP damage; the target lock lasts 5 seconds and refreshes on further actual damage. A newly locked Player can retarget an already travelling projectile. Invalid/dead/friendly/out-of-range Players are not selected; targeting falls back to active HP Food. Projectile lifetime is 10 seconds, speed remains 15, Player impact remains limited to 4 studs from the target Hitbox center, and Common Food remains pass-through. All six progression milestones carry the same targeting values.
@@ -44,11 +52,11 @@
 | MoveRequest | C->S | LauncherService | `{ direction: Vector3 }` | Continuous movement intent input from client. |
 | StartCharge | C->S | LauncherService | `{ aimTarget: Vector3 }` | Begin charge sequence for launcher launch. |
 | ReleaseCharge | C->S | LauncherService | `{ aimTarget: Vector3 }` | Release charged launcher launch. |
-| RequestLaunch | C->S | LauncherService | `{ aimTarget: Vector3, chargeRatio?: number }` | Canonical alias for launch request contract (freeze-required; map to StartCharge/ReleaseCharge flow). |
+| RequestLaunch | C->S | LauncherService | `{ aimTarget: Vector3 }` | Release the active server-tracked charge; charge ratio and speed are server-derived. |
 | JoinArena | C->S | RoundService | `{}` | Player requests arena participation. |
 | LeaveArena | C->S | RoundService | `{}` | Player exits arena participation. |
 | TeleportRequest | C->S | MapService | `{ mapName: string, spawnName: string }` | Legacy debug contract; current `MapService:RequestTeleport` is a stub and does not teleport players. Do not expose as a production feature. |
-| AbilityTrigger | C->S | LauncherAbilityService | `{ abilityId: string, phase: "Start"\|"Commit"\|"Cancel", target?: Vector3, contextId?: string }` | Ability activation intent routed to ability orchestrator. |
+| AbilityTrigger | C->S | Reserved (no active server owner) | `{ abilityId: string }` | Reserved for a future server-authoritative ability owner; current requests do not trigger gameplay actions. |
 | EquipPet | C->S | PetService | `{ instanceId: string, slot?: number|string }` | Equip an owned Pet instance; the server validates ownership and slot selection. |
 | DeletePet | C->S | PetService | `{ instanceId: string }` | Legacy Remote name for selling an owned, unequipped Pet instance (including the final copy); equipped instances are rejected server-side. The server atomically removes ownership and credits 50% of configured Shop Diamond price. |
 | UnequipPet | C->S | PetService | `{ slot: number|string }` | Unequip the Pet occupying the requested slot. |
@@ -110,7 +118,6 @@
 
 | Config file | Data it contains | Known users |
 |---|---|---|
-| `AbilityConfig.lua` | Launcher ability tuning and per-ability lookup helpers. | `LauncherAbilityService` |
 | `BalanceConfig.lua` | Core balance constants for combat, collisions, growth, launch, respawn, food, economy, and nearby teammate EXP sharing. | `LauncherService`, `GrowthService`, `PlayerStateService`, `CollisionService`, `DamagePipelineService`, `FoodService`, `LevelConfig` |
 | `ConfirmationTextConfig.lua` | Shared confirmation and team-feedback messages, with `vi`/`en` lookup and placeholder substitution. | `TeamSelectionUIController`, `UIController`, `LauncherInventoryUIController` |
 | `DailyLoginConfig.lua` | Twenty tiered single-reward bundles (each Diamonds OR one Item type), six bundle selections per cycle, and Day 7 Pet rarity weights (Rare 65%, Epic 30%, Legendary 5%). | `DailyLoginService` |
@@ -167,7 +174,7 @@
 ## Recent implementation update (2026-08-21)
 
 - The legacy `EquipmentSlot1..3` attachment contract is retired from the active Launcher pawn. Do not add these attachments back; equipped Pet visuals are client-rendered by `ClientPetController` relative to `PhysicsRoot.LauncherMovementAttachment`.
-- Equipment active-input UI resolves the first equipped definition with an `abilityId` from authoritative `StateUpdate` data and fires `AbilityTrigger` with that id.
+- The legacy Equipment/Launcher ability-trigger execution path is retired; `AbilityTrigger` remains reserved with no active server handler until a dedicated owner is implemented.
 - `RoundService` sends an immediate targeted `UIStateUpdate` snapshot to each joining client; Shop UI re-resolves and safely rebinds after `CharacterAdded`.
 - Debug lifecycle traces in the Equipment services are reduced/commented with `-- [DEBUG_TRACE]`.
 

@@ -29,11 +29,19 @@ local function sanitizeNumber(value: number, fallback: number): number
 end
 
 function LauncherService.ResolveAimDirection(aimDirection: Vector3): Vector3
-	local planarDirection = Vector3.new(aimDirection.X, 0, aimDirection.Z)
-	if planarDirection.Magnitude < PhysicsConfig.Movement.AimDeadzone then
+	if not isFiniteVector3(aimDirection) then
 		return Vector3.new(0, 0, -1)
 	end
-	return planarDirection.Unit
+	local planarDirection = Vector3.new(aimDirection.X, 0, aimDirection.Z)
+	local maxComponent = math.max(math.abs(planarDirection.X), math.abs(planarDirection.Z))
+	if maxComponent <= 0 then
+		return Vector3.new(0, 0, -1)
+	end
+	local scaledDirection = planarDirection / maxComponent
+	if maxComponent * scaledDirection.Magnitude < PhysicsConfig.Movement.AimDeadzone then
+		return Vector3.new(0, 0, -1)
+	end
+	return scaledDirection.Unit
 end
 
 function LauncherService.ResolveLaunchDirectionFromRoot(root: BasePart): Vector3
@@ -78,21 +86,52 @@ function LauncherService.BuildCooldownUiState(cooldownEndTime: number, nowTime: 
 end
 
 local MOVEMENT_STATE = GameStates.PlayerState
+
+local function isFiniteNumber(value: number): boolean
+	return value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function isFiniteVector3(value: Vector3): boolean
+	return typeof(value) == "Vector3"
+		and isFiniteNumber(value.X)
+		and isFiniteNumber(value.Y)
+		and isFiniteNumber(value.Z)
+end
+
+local function setRootNetworkOwner(root: BasePart, owner: Player?): boolean
+	if not root.Parent or root.Anchored then
+		return false
+	end
+	-- A nil owner must be explicitly assigned to disable automatic ownership migration.
+	if owner ~= nil and root:GetNetworkOwner() == owner then
+		return true
+	end
+	local canSetOk, canSet = pcall(function()
+		return root:CanSetNetworkOwnership()
+	end)
+	if not canSetOk or canSet ~= true then
+		return false
+	end
+	local success = pcall(function()
+		root:SetNetworkOwner(owner)
+	end)
+	return success
+end
+
 function LauncherService.new(context)
 	local self = setmetatable({}, LauncherService)
 	self._context = context
 	self._input = {}
-	self._moveRateState = {}
 	self._knockbackBrakeInput = {}
+	self._knockbackOwnedRoot = {}
 	self._chargeState = {}
 	self._releaseCooldown = {}
 	self._movementControllers = {}
 	self._remoteConnections = {}
 	self._clientDoLaunchRemote = nil :: RemoteEvent?
-	self._reportLaunchStoppedRemote = nil :: RemoteEvent?
 	self._heartbeatConnection = nil
+	self._playerRemovingConnection = nil :: RBXScriptConnection?
 	self._warnedInvalidRoot = {}
-	self._warnedHumanLauncherInterference = {}
 	self._activeLaunches = {}
 	return self
 end
@@ -105,7 +144,12 @@ function LauncherService:ResetPlayerRuntime(player: Player)
 	self._chargeState[player] = nil
 	self._activeLaunches[player] = nil
 	self._releaseCooldown[player] = nil
-	self._moveRateState[player] = nil
+	local previousKnockbackRoot = self._knockbackOwnedRoot[player]
+	if previousKnockbackRoot then
+		setRootNetworkOwner(previousKnockbackRoot, player)
+	end
+	self._knockbackOwnedRoot[player] = nil
+	self._warnedInvalidRoot[player] = nil
 
 	local movementController = self._movementControllers[player]
 	if movementController then
@@ -175,7 +219,6 @@ function LauncherService:Init()
 	local moveRequestRemote = remotes:FindFirstChild(RemoteContracts.Names.MoveRequest)
 	local requestLaunchRemote = remotes:FindFirstChild(RemoteContracts.Names.RequestLaunch)
 	local clientDoLaunchRemote = remotes:FindFirstChild(RemoteContracts.Names.ClientDoLaunch)
-	local reportLaunchStoppedRemote = remotes:FindFirstChild(RemoteContracts.Names.ReportLaunchStopped)
 
 	if startChargeRemote and startChargeRemote:IsA("RemoteEvent") then
 		self._remoteConnections.StartCharge = startChargeRemote.OnServerEvent:Connect(function(player, aimTarget)
@@ -215,15 +258,6 @@ function LauncherService:Init()
 		warn(string.format("[LauncherService] Missing remote %s; client launch impulse disabled.", RemoteContracts.Names.ClientDoLaunch))
 	end
 
-	if reportLaunchStoppedRemote and reportLaunchStoppedRemote:IsA("RemoteEvent") then
-		self._reportLaunchStoppedRemote = reportLaunchStoppedRemote
-		self._remoteConnections.ReportLaunchStopped = reportLaunchStoppedRemote.OnServerEvent:Connect(function(player, payload)
-			self:HandleLaunchStopped(player, payload)
-		end)
-	else
-		warn(string.format("[LauncherService] Missing remote %s; launch-stop cleanup relies on timeout only.", RemoteContracts.Names.ReportLaunchStopped))
-	end
-
 	if moveRequestRemote and moveRequestRemote:IsA("RemoteEvent") then
 		self._remoteConnections.MoveRequest = moveRequestRemote.OnServerEvent:Connect(function(player, direction, aimTarget)
 			self:HandleMoveRequest(player, direction, aimTarget)
@@ -232,20 +266,8 @@ function LauncherService:Init()
 		warn(string.format("[LauncherService] Missing remote %s; movement listener disabled.", RemoteContracts.Names.MoveRequest))
 	end
 
-	Players.PlayerRemoving:Connect(function(player)
-		SoundManager.StopLoop(chargeLoopKey(player))
-		self._input[player] = nil
-		self._knockbackBrakeInput[player] = nil
-		self._moveRateState[player] = nil
-		self._chargeState[player] = nil
-		self._releaseCooldown[player] = nil
-		self._activeLaunches[player] = nil
-		self._warnedInvalidRoot[player] = nil
-		local movementController = self._movementControllers[player]
-		if movementController then
-			movementController:Destroy()
-			self._movementControllers[player] = nil
-		end
+	self._playerRemovingConnection = Players.PlayerRemoving:Connect(function(player)
+		self:ResetPlayerRuntime(player)
 	end)
 end
 
@@ -299,12 +321,17 @@ function LauncherService:_finishLaunch(player: Player, reason: string)
 	)
 	local recoveryEnd = now + recoveryDuration
 	self._releaseCooldown[player] = recoveryEnd
-	if stateService then
+	if stateService and state then
+		state.CurrentVelocity = Vector3.zero
 		stateService:SetLastReleaseDuration(player, recoveryDuration)
 		stateService:SetCooldownEndTime(player, recoveryEnd)
+		if state.MovementState == MOVEMENT_STATE.Launching then
+			stateService:ForceSetMovementState(player, MOVEMENT_STATE.Idle)
+		end
 	end
 	player:SetAttribute("LaunchValidationGraceEndsAt", 0)
-	ServiceResolver.Get(self._context, "PlayerStateService"):TrySetMovementState(player, MOVEMENT_STATE.Idle)
+	self:_restorePlayerNetworkOwnership(player)
+	local _ = reason
 end
 
 function LauncherService:ValidateLaunchReport(player: Player, payload: any): (boolean, any?, string)
@@ -386,13 +413,22 @@ function LauncherService:Start()
 	end)
 end
 
-function LauncherService:_isRoundPlaying(): boolean
-	local roundService = ServiceResolver.Get(self._context, "RoundService")
-	if not roundService then
-		return false
+function LauncherService:Destroy()
+	if self._heartbeatConnection then
+		self._heartbeatConnection:Disconnect()
+		self._heartbeatConnection = nil
 	end
-	local roundState = roundService:GetState()
-	return roundState == GameStates.MapRoundState.EarlyGame or roundState == GameStates.MapRoundState.FinalPhase
+	if self._playerRemovingConnection then
+		self._playerRemovingConnection:Disconnect()
+		self._playerRemovingConnection = nil
+	end
+	for _, connection in pairs(self._remoteConnections) do
+		connection:Disconnect()
+	end
+	table.clear(self._remoteConnections)
+	for player in pairs(self._movementControllers) do
+		self:ResetPlayerRuntime(player)
+	end
 end
 
 function LauncherService:_canControl(player: Player): boolean
@@ -455,7 +491,13 @@ function LauncherService:HandleMoveRequest(player: Player, moveInput: Vector3, _
 	end
 	local state = ServiceResolver.Get(self._context, "PlayerStateService"):GetState(player)
 	local planar = Vector3.new(moveInput.X, 0, moveInput.Z)
-	local storedInput = if planar.Magnitude > 1 then planar.Unit else planar
+	local maxComponent = math.max(math.abs(planar.X), math.abs(planar.Z))
+	local storedInput = planar
+	if maxComponent > 1 then
+		storedInput = (planar / maxComponent).Unit
+	elseif planar.Magnitude > 1 then
+		storedInput = planar.Unit
+	end
 	if state and state.MovementState == MOVEMENT_STATE.Knockback then
 		if state.KnockbackAllowActiveBrake ~= false then
 			local gate = self:_getKnockbackBrakeGate(player, state)
@@ -473,7 +515,6 @@ function LauncherService:HandleMoveRequest(player: Player, moveInput: Vector3, _
 			self._knockbackBrakeInput[player] = nil
 			self._input[player] = Vector3.zero
 		end
-		self._moveRateState[player] = now
 		return
 	end
 
@@ -492,7 +533,31 @@ function LauncherService:HandleMoveRequest(player: Player, moveInput: Vector3, _
 	end
 
 	self._input[player] = storedInput
-	self._moveRateState[player] = now
+end
+
+function LauncherService:_cancelCharge(player: Player): boolean
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	local state = stateService and stateService:GetState(player)
+	local hasCharge = self._chargeState[player] ~= nil
+		or (state ~= nil and state.MovementState == MOVEMENT_STATE.Charging)
+	if not hasCharge then
+		return false
+	end
+
+	self._chargeState[player] = nil
+	SoundManager.StopLoop(chargeLoopKey(player))
+	if stateService and state then
+		if state.MovementState == MOVEMENT_STATE.Charging then
+			if not stateService:TrySetMovementState(player, MOVEMENT_STATE.Idle) then
+				stateService:ForceSetMovementState(player, MOVEMENT_STATE.Idle)
+			end
+		end
+		stateService:SetCharging(player, false, 0)
+	end
+	if self._context.EventBus then
+		self._context.EventBus:Fire("ChargeCancelled", player)
+	end
+	return true
 end
 
 function LauncherService:StartCharge(player: Player, aimDirection: Vector3)
@@ -504,18 +569,19 @@ function LauncherService:StartCharge(player: Player, aimDirection: Vector3)
 	end
 
 	local now = os.clock()
-	local cooldownUntil = self._releaseCooldown[player] or 0
-	if now < cooldownUntil then
+	if now < (self._releaseCooldown[player] or 0) then
 		return
 	end
 
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	local _, root = self:_resolvePawnAndRoot(player)
-	local state = ServiceResolver.Get(self._context, "PlayerStateService"):GetState(player)
-	if not root or not state then
+	local state = stateService and stateService:GetState(player)
+	if not (stateService and root and state) or state.IsTeleporting then
 		return
 	end
 	if state.MovementState == MOVEMENT_STATE.Charging
 		or state.MovementState == MOVEMENT_STATE.Launching
+		or state.MovementState == MOVEMENT_STATE.Knockback
 	then
 		return
 	end
@@ -524,70 +590,68 @@ function LauncherService:StartCharge(player: Player, aimDirection: Vector3)
 	end
 
 	local direction = LauncherService.ResolveLaunchDirection(root, aimDirection)
-
-	if not ServiceResolver.Get(self._context, "PlayerStateService"):TrySetMovementState(player, MOVEMENT_STATE.Charging) then
+	if not stateService:TrySetMovementState(player, MOVEMENT_STATE.Charging) then
 		warn(string.format("[LauncherService] StartCharge rejected for %s from %s", player.Name, tostring(state.MovementState)))
 		return
 	end
+
 	self._chargeState[player] = {
 		chargeStartTime = now,
 		aimDirection = direction,
 	}
-	ServiceResolver.Get(self._context, "PlayerStateService"):SetCharging(player, true, 0)
+	stateService:SetCharging(player, true, 0)
 	self._context.EventBus:Fire("ChargeStarted", player)
 	SoundManager.PlayLoop("SFX_ChargeLoop", chargeLoopKey(player), root)
 end
 
-function LauncherService:_authorizeLaunch(player: Player, aimDirection: Vector3, clientLaunchSpeed: number?, clientLaunchDirection: Vector3?, clientChargeRatio: number?)
+function LauncherService:_authorizeLaunch(player: Player, aimDirection: Vector3)
 	if not self:_canControl(player) then
-		self._chargeState[player] = nil
-		SoundManager.StopLoop(chargeLoopKey(player))
+		self:_cancelCharge(player)
 		return
 	end
+
 	local chargeState = self._chargeState[player]
 	if not chargeState then
-		SoundManager.StopLoop(chargeLoopKey(player))
 		return
 	end
+
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	local state = stateService and stateService:GetState(player)
 	local _, root = self:_resolvePawnAndRoot(player)
-	local state = ServiceResolver.Get(self._context, "PlayerStateService"):GetState(player)
-	if not root or not state then
-		self._chargeState[player] = nil
-		SoundManager.StopLoop(chargeLoopKey(player))
+	if not (stateService and state and root)
+		or state.MovementState ~= MOVEMENT_STATE.Charging
+		or state.IsCharging ~= true
+		or state.IsTeleporting
+	then
+		self:_cancelCharge(player)
 		return
 	end
-	if not root:IsA("BasePart") or root.Anchored or root.AssemblyMass <= 0 then
-		self._chargeState[player] = nil
-		SoundManager.StopLoop(chargeLoopKey(player))
+	if root.Anchored or root.AssemblyMass <= 0 then
+		self:_cancelCharge(player)
+		return
+	end
+	if not self._clientDoLaunchRemote then
+		warn(string.format("[LauncherService] Cannot launch %s: ClientDoLaunch remote is missing.", player.Name))
+		self:_cancelCharge(player)
 		return
 	end
 
-	local launchDirectionPlanar = chargeState.aimDirection
-	if typeof(clientLaunchDirection) == "Vector3" then
-		local providedDirection = LauncherService.ResolveAimDirection(clientLaunchDirection)
-		if providedDirection.Magnitude >= PhysicsConfig.Launch.DirectionDeadzone then
-			launchDirectionPlanar = providedDirection
-		end
-	elseif typeof(aimDirection) == "Vector3" then
-		local providedDirection = LauncherService.ResolveAimDirection(aimDirection)
-		if providedDirection.Magnitude >= PhysicsConfig.Launch.DirectionDeadzone then
-			launchDirectionPlanar = providedDirection
-		end
-	end
-	chargeState.aimDirection = launchDirectionPlanar
+	local launchDirection = LauncherService.ResolveLaunchDirection(root, aimDirection)
+	chargeState.aimDirection = launchDirection
 
+	-- The charge clock and launch speed are server-owned.
 	local now = os.clock()
-	local chargeRatio = if typeof(clientChargeRatio) == "number" then math.clamp(clientChargeRatio, 0, 1) else LaunchMotionModel.ComputeChargeRatio(chargeState.chargeStartTime, now)
-	local launcherMaxSpeed = state.LaunchSpeed or PhysicsConfig.Launch.SpeedMax
-	local launchState = LaunchMotionModel.BuildState(launchDirectionPlanar, chargeRatio, now, player, launcherMaxSpeed)
-	if typeof(clientLaunchSpeed) == "number" and clientLaunchSpeed > 0 then
-		launchState.initialSpeed = math.min(clientLaunchSpeed, PhysicsConfig.Launch.SpeedMax)
-		launchState.currentSpeed = launchState.initialSpeed
-	end
+	local chargeRatio = LaunchMotionModel.ComputeChargeRatio(chargeState.chargeStartTime, now)
+	local launcherMaxSpeed = tonumber(state.LaunchSpeed) or PhysicsConfig.Launch.SpeedMax
+	local launchState = LaunchMotionModel.BuildState(
+		launchDirection,
+		chargeRatio,
+		now,
+		player,
+		launcherMaxSpeed
+	)
 	launchState.launcherMaxSpeed = launcherMaxSpeed
-	local launchId = HttpService:GenerateGUID(false)
-
-	launchState.launchId = launchId
+	launchState.launchId = HttpService:GenerateGUID(false)
 	launchState.maxEndsAt = now + PhysicsConfig.Launch.MaxLaunchDuration
 	launchState.maxReportSpeed = math.min(
 		PhysicsConfig.Collision.MaxAllowedSpeed,
@@ -596,37 +660,47 @@ function LauncherService:_authorizeLaunch(player: Player, aimDirection: Vector3,
 			launchState.initialSpeed + PhysicsConfig.Launch.SpeedCeilingPadding
 		)
 	)
+	launchState.stopEvidenceFrames = 0
 	launchState.damageTargets = {}
 	launchState.damageTargetCount = 0
 	launchState.knockbackTargets = {}
 	launchState.knockbackTargetCount = 0
+
+	if not stateService:TrySetMovementState(player, MOVEMENT_STATE.Launching) then
+		warn(string.format("[LauncherService] Launch rejected for %s from %s", player.Name, tostring(state.MovementState)))
+		self:_cancelCharge(player)
+		return
+	end
+	if not setRootNetworkOwner(root, player) then
+		warn(string.format("[LauncherService] Could not assign launch network ownership for %s.", player.Name))
+		self._activeLaunches[player] = nil
+		self._chargeState[player] = nil
+		SoundManager.StopLoop(chargeLoopKey(player))
+		state.CurrentVelocity = Vector3.zero
+		stateService:SetCharging(player, false, 0)
+		stateService:ForceSetMovementState(player, MOVEMENT_STATE.Idle)
+		if self._context.EventBus then
+			self._context.EventBus:Fire("ChargeCancelled", player)
+		end
+		return
+	end
 
 	local movementController = self._movementControllers[player]
 	if movementController then
 		movementController:DisableLocomotion(true)
 	end
 
-	if root:GetNetworkOwner() ~= player then
-		root:SetNetworkOwner(player)
-	end
-
-	if not ServiceResolver.Get(self._context, "PlayerStateService"):TrySetMovementState(player, MOVEMENT_STATE.Launching) then
-		warn(string.format("[LauncherService] Launch rejected for %s from %s", player.Name, tostring(state.MovementState)))
-		self._chargeState[player] = nil
-		SoundManager.StopLoop(chargeLoopKey(player))
-		ServiceResolver.Get(self._context, "PlayerStateService"):SetCharging(player, false, chargeRatio)
-		return
-	end
-
 	self._activeLaunches[player] = launchState
 	state.CurrentVelocity = launchState.direction * launchState.initialSpeed
-	ServiceResolver.Get(self._context, "PlayerStateService"):SetCharging(player, false, chargeRatio)
+	stateService:SetCharging(player, false, chargeRatio)
 	player:SetAttribute("LaunchValidationGraceEndsAt", 0)
-
-	local launchRemote = self._clientDoLaunchRemote
-	if launchRemote then
-		launchRemote:FireClient(player, launchState.direction, launchState.initialSpeed, root.AssemblyMass, launchId)
-	end
+	self._clientDoLaunchRemote:FireClient(
+		player,
+		launchState.direction,
+		launchState.initialSpeed,
+		root.AssemblyMass,
+		launchState.launchId
+	)
 
 	SoundManager.StopLoop(chargeLoopKey(player))
 	SoundManager.Play("SFX_LaunchRelease", root.Position)
@@ -634,53 +708,28 @@ function LauncherService:_authorizeLaunch(player: Player, aimDirection: Vector3,
 
 	self._chargeState[player] = nil
 	self._releaseCooldown[player] = 0
-	ServiceResolver.Get(self._context, "PlayerStateService"):SetLastReleaseDuration(player, 0)
-	ServiceResolver.Get(self._context, "PlayerStateService"):SetCooldownEndTime(player, 0)
+	stateService:SetLastReleaseDuration(player, 0)
+	stateService:SetCooldownEndTime(player, 0)
 end
 
 function LauncherService:CancelCharge(player: Player)
-	if not RemoteContracts.Validate(RemoteContracts.Names.CancelCharge) then
-		return
+	if RemoteContracts.Validate(RemoteContracts.Names.CancelCharge) then
+		self:_cancelCharge(player)
 	end
-	SoundManager.StopLoop(chargeLoopKey(player))
-
-	local state = ServiceResolver.Get(self._context, "PlayerStateService"):GetState(player)
-	self._chargeState[player] = nil
-	if state and state.MovementState == MOVEMENT_STATE.Charging then
-		ServiceResolver.Get(self._context, "PlayerStateService"):TrySetMovementState(player, MOVEMENT_STATE.Idle)
-	end
-	ServiceResolver.Get(self._context, "PlayerStateService"):SetCharging(player, false, 0)
-	ServiceResolver.Get(self._context, "PlayerStateService"):SetLastReleaseDuration(player, 0)
-	ServiceResolver.Get(self._context, "PlayerStateService"):SetCooldownEndTime(player, 0)
 end
 
 function LauncherService:RequestLaunch(player: Player, payload: any)
 	if not RemoteContracts.Validate(RemoteContracts.Names.RequestLaunch, payload) then
 		return
 	end
-	self:_authorizeLaunch(player, payload.aimTarget, payload.launchSpeed, payload.launchDirection, payload.chargeRatio)
+	self:_authorizeLaunch(player, payload.aimTarget)
 end
 
 function LauncherService:ReleaseCharge(player: Player, aimDirection: Vector3)
 	if not RemoteContracts.Validate(RemoteContracts.Names.ReleaseCharge, aimDirection) then
 		return
 	end
-	self:_authorizeLaunch(player, aimDirection, nil, nil, nil)
-end
-
-function LauncherService:HandleLaunchStopped(player: Player, payload: any)
-	if not RemoteContracts.Validate(RemoteContracts.Names.ReportLaunchStopped, payload) then
-		return
-	end
-	local launchState = self._activeLaunches[player]
-	if not launchState or payload.launchId ~= launchState.launchId then
-		return
-	end
-	local observedSpeed = if typeof(payload.observedSpeed) == "number" then payload.observedSpeed else 0
-	if observedSpeed > PhysicsConfig.Launch.StopSpeed + PhysicsConfig.Launch.SpeedCeilingPadding then
-		return
-	end
-	self:_finishLaunch(player, "client_stopped")
+	self:_authorizeLaunch(player, aimDirection)
 end
 
 function LauncherService:_setAutomaticRotation(root: BasePart, enabled: boolean): AlignOrientation?
@@ -835,6 +884,15 @@ function LauncherService:_getMovementController(player: Player, root: BasePart)
 	return movementController
 end
 
+function LauncherService:_restorePlayerNetworkOwnership(player: Player)
+	local playerService = ServiceResolver.Get(self._context, "PlayerService")
+	local root = playerService and playerService:GetRoot(player)
+	if root then
+		setRootNetworkOwner(root, player)
+	end
+	self._knockbackOwnedRoot[player] = nil
+end
+
 local function resolveMovementSpeed(state): number
 	local speed = math.max(state.MoveSpeed or PhysicsConfig.Movement.MoveSpeed, 0)
 	local slowFlag = state.ActiveFlags and state.ActiveFlags.Slow
@@ -880,14 +938,8 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 				else launchState.direction
 			self:_applyPlanarRotation(root, facingDirection)
 		end
-		if root:GetNetworkOwner() ~= player then
-			root:SetNetworkOwner(player)
-		end
+		setRootNetworkOwner(root, player)
 		return
-	end
-
-	if root:GetNetworkOwner() ~= player then
-		root:SetNetworkOwner(player)
 	end
 
 	local movementController = self:_getMovementController(player, root)
@@ -899,17 +951,11 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		moveDirection = input
 	end
 
-	if state.MovementState == MOVEMENT_STATE.Charging then
-		movementController:DisableLocomotion(false)
-		local chargeState = self._chargeState[player]
-		if chargeState and typeof(chargeState.aimDirection) == "Vector3" then
-			self:_applyPlanarRotation(root, chargeState.aimDirection)
-		end
-		return
-	end
 	if state.MovementState == MOVEMENT_STATE.Knockback then
-		-- The victim owns and simulates this assembly locally. Server applies only
-		-- the shared decay/brake rule; do not switch network ownership mid-impulse.
+		-- Assign server ownership once on entry; retry only if ownership assignment failed.
+		if self._knockbackOwnedRoot[player] ~= root and setRootNetworkOwner(root, nil) then
+			self._knockbackOwnedRoot[player] = root
+		end
 		movementController:DisableLocomotion(true)
 		local velocity = root.AssemblyLinearVelocity
 		local planarVelocity = Vector3.new(velocity.X, 0, velocity.Z)
@@ -950,6 +996,17 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 		end
 		return
 	end
+
+	setRootNetworkOwner(root, player)
+	if state.MovementState == MOVEMENT_STATE.Charging then
+		movementController:DisableLocomotion(false)
+		local chargeState = self._chargeState[player]
+		if chargeState and typeof(chargeState.aimDirection) == "Vector3" then
+			self:_applyPlanarRotation(root, chargeState.aimDirection)
+		end
+		return
+	end
+
 	if moveDirection.Magnitude < PhysicsConfig.Movement.InputDeadzone then
 		movementController:SetSpeed(resolveMovementSpeed(state))
 		movementController:Move(Vector3.zero, dt)
@@ -968,23 +1025,29 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 end
 
 --[[
-	_stepMovementStates keeps server-authoritative launch/knockback lifecycle cleanup.
-	Launch motion remains client-impulse physics; knockback exits are forced only
-	after validated timeout or stop-speed evidence.
+	_stepMovementStates owns server-observed launch and knockback exit conditions.
+	Client reports are telemetry only and cannot end a launch.
 ]]
 function LauncherService:_stepKnockbackState(player: Player, state: any, now: number, resumeState: string)
 	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
 	if not stateService then return end
 
-	if typeof(state.KnockbackMaxEndsAt) == "number" and state.KnockbackMaxEndsAt > 0 and now >= state.KnockbackMaxEndsAt then
+	if typeof(state.KnockbackMaxEndsAt) == "number"
+		and state.KnockbackMaxEndsAt > 0
+		and now >= state.KnockbackMaxEndsAt
+	then
 		warn(string.format("[LauncherService] Knockback timeout for %s", player.Name))
 		self._input[player] = Vector3.zero
 		self._knockbackBrakeInput[player] = nil
 		stateService:ForceSetMovementState(player, resumeState)
+		self:_restorePlayerNetworkOwnership(player)
 		return
 	end
 
-	local knockbackStartTime = if typeof(state.KnockbackStartTime) == "number" and state.KnockbackStartTime > 0 then state.KnockbackStartTime else now
+	local knockbackStartTime = if typeof(state.KnockbackStartTime) == "number"
+		and state.KnockbackStartTime > 0
+		then state.KnockbackStartTime
+		else now
 	if state.KnockbackStartTime ~= knockbackStartTime then
 		state.KnockbackStartTime = knockbackStartTime
 	end
@@ -1013,32 +1076,69 @@ end
 
 function LauncherService:_stepMovementStates(_dt: number)
 	local now = os.clock()
+	local stateService = ServiceResolver.Get(self._context, "PlayerStateService")
+	if not stateService then return end
+
 	for _, player in self:_getTrackedPlayers() do
-		local state = ServiceResolver.Get(self._context, "PlayerStateService"):GetState(player)
+		local state = stateService:GetState(player)
 		if not state then
 			self._chargeState[player] = nil
+			self._activeLaunches[player] = nil
+			self._releaseCooldown[player] = nil
 			SoundManager.StopLoop(chargeLoopKey(player))
 			continue
 		end
+
 		if state.ActivePlayerMode == GameStates.PlayerMode.Human then
-			self._chargeState[player] = nil
-			SoundManager.StopLoop(chargeLoopKey(player))
-			-- Human mode uses the native character controller, not LauncherMovement.
-			-- Still complete the shared Knockback state lifecycle so it cannot stick.
+			self:_cancelCharge(player)
+			self._activeLaunches[player] = nil
 			if state.MovementState == MOVEMENT_STATE.Knockback then
 				self:_stepKnockbackState(player, state, now, MOVEMENT_STATE.Human)
 			end
 			continue
 		end
-		if self._chargeState[player] and (state.IsCharging ~= true or state.MovementState ~= MOVEMENT_STATE.Charging) then
-			self._chargeState[player] = nil
-			SoundManager.StopLoop(chargeLoopKey(player))
+
+		if self._chargeState[player]
+			and (state.IsCharging ~= true or state.MovementState ~= MOVEMENT_STATE.Charging)
+		then
+			self:_cancelCharge(player)
+		elseif state.MovementState == MOVEMENT_STATE.Charging and not self._chargeState[player] then
+			self:_cancelCharge(player)
 		end
 
-		local launchState = self._activeLaunches[player]
-		if state.MovementState == MOVEMENT_STATE.Launching and launchState then
-			if now >= (launchState.maxEndsAt or math.huge) then
-				self:_finishLaunch(player, string.format("hard_timeout (max=%.1fs)", PhysicsConfig.Launch.MaxLaunchDuration))
+		if state.MovementState == MOVEMENT_STATE.Launching then
+			local launchState = self._activeLaunches[player]
+			if launchState then
+				local playerService = ServiceResolver.Get(self._context, "PlayerService")
+				local root = playerService and playerService:GetRoot(player)
+				local shouldFinish = false
+				if root then
+					local velocity = root.AssemblyLinearVelocity
+					local horizontalSpeed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+					local nextFrames, reachedStopEvidence = LaunchMotionModel.AdvanceStopEvidenceFrames(
+						launchState.startTime,
+						now,
+						horizontalSpeed,
+						launchState.stopEvidenceFrames or 0
+					)
+					launchState.stopEvidenceFrames = nextFrames
+					shouldFinish = reachedStopEvidence
+				end
+
+				if shouldFinish then
+					self:_finishLaunch(player, "server_observed_stop")
+				elseif now >= (launchState.maxEndsAt or math.huge) then
+					self:_finishLaunch(
+						player,
+						string.format("hard_timeout (max=%.1fs)", PhysicsConfig.Launch.MaxLaunchDuration)
+					)
+				end
+			else
+				warn(string.format("[LauncherService] Missing active launch state for %s; recovering MovementState.", player.Name))
+				state.CurrentVelocity = Vector3.zero
+				stateService:SetCharging(player, false, 0)
+				stateService:ForceSetMovementState(player, MOVEMENT_STATE.Idle)
+				self:_restorePlayerNetworkOwnership(player)
 			end
 		elseif state.MovementState == MOVEMENT_STATE.Knockback then
 			self:_stepKnockbackState(player, state, now, MOVEMENT_STATE.Idle)
@@ -1047,10 +1147,10 @@ function LauncherService:_stepMovementStates(_dt: number)
 		local cooldownUntil = self._releaseCooldown[player] or 0
 		if cooldownUntil > 0 and now >= cooldownUntil then
 			self._releaseCooldown[player] = 0
-			ServiceResolver.Get(self._context, "PlayerStateService"):SetCooldownEndTime(player, 0)
-			ServiceResolver.Get(self._context, "PlayerStateService"):SetLastReleaseDuration(player, 0)
+			stateService:SetCooldownEndTime(player, 0)
+			stateService:SetLastReleaseDuration(player, 0)
 		end
 	end
 end
 
-return LauncherService
+return LauncherServicereturn LauncherService

@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
@@ -246,7 +247,24 @@ function FlagService.new(context)
 	self._activeFlags = {} :: { [Player]: { [string]: ActiveFlag } }
 	self._flagVisuals = {} :: { [Player]: { [string]: FlagVisual } }
 	self._poisonVfxParts = {} :: { [Player]: BasePart }
+	self._heartbeatConnection = nil :: RBXScriptConnection?
 	return self
+end
+
+function FlagService:Start()
+	if self._heartbeatConnection then
+		return
+	end
+	self._heartbeatConnection = RunService.Heartbeat:Connect(function(dt)
+		self:TickFlags(dt)
+	end)
+end
+
+function FlagService:Destroy()
+	if self._heartbeatConnection then
+		self._heartbeatConnection:Disconnect()
+		self._heartbeatConnection = nil
+	end
 end
 
 function FlagService:EnsurePlayer(player: Player)

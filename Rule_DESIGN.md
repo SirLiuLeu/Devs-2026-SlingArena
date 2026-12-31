@@ -205,7 +205,7 @@ Flags are modifiers layered on top of a player's core `MovementState`. Real, cod
 | `DamageBoosted` | Until RoundEnd (server-owned round scope) | +20% damage in Human and Launcher modes; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset |
 | `HPBoosted` | Until RoundEnd (server-owned round scope) | +30% MaxHP in Human and Launcher modes; Arena participant only during Await/EarlyGame/FinalPhase; survives respawn and round-start reset; HP ratio is preserved when applied/removed |
 | `LuckBoosted` | +180s per use | Guarantees 100% Diamond drop from eligible HP Food; chance does not stack, re-use adds three minutes; survives round/respawn flag resets |
-| `Invisible` | Explicit duration only (no default in `FlagConfig`) | Used by Shadow Cloak and by `LauncherAbilityService`'s post-launch stealth window |
+| `Invisible` | Explicit duration only (no default in `FlagConfig`) | Available through explicit server flag APIs; the legacy LauncherAbilityService stealth path is retired |
 
 * Freeze/Petrify precedence: applying `Petrify` clears an active `Stun`; applying `Stun` while `Petrify` is active is rejected.
 * Any flag with a configured `DamagePerTick` is gated by `dotAllowed`, which only permits DoT ticking while round state is `EarlyGame` or `FinalPhase` (not `Lobby`/`Awaits`/`RoundEnd`).

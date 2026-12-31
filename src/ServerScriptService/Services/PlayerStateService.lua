@@ -11,7 +11,6 @@ local LauncherConfig = require(ReplicatedStorage.Shared.Config.LauncherConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
 local LauncherStatResolver = require(ReplicatedStorage.Shared.Utils.LauncherStatResolver)
 local PetStatResolver = require(ReplicatedStorage.Shared.Utils.PetStatResolver)
-local AbilityConfig = require(ReplicatedStorage.Shared.Config.AbilityConfig)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
@@ -68,7 +67,6 @@ function PlayerStateService.new(context: Context)
 	self._buffs = {} :: { [Player]: BuffState }
 	self._lastAttacker = {} :: { [Player]: Player }
 	self._damageDealt = {} :: { [Player]: number }
-	self._launcherRuntime = {} :: { [Player]: any }
 	self._stationaryRegenRuntime = {} :: { [Player]: any }
 	self._lastPublishedStates = {} :: { [Player]: any }
 	self._snapshotRequestCooldowns = {} :: { [Player]: number }
@@ -242,7 +240,6 @@ function PlayerStateService:Init()
 		if flagService then
 			flagService:EnsurePlayer(player)
 		end
-		self._launcherRuntime[player] = {}
 		self:_syncProgressPoints(player)
 		self:_syncInventoryFromData(player)
 		self:_ensureStarterPet(player)
@@ -258,7 +255,6 @@ function PlayerStateService:Init()
 		if flagService then
 			flagService:ClearPlayer(player)
 		end
-		self._launcherRuntime[player] = nil
 		self._stationaryRegenRuntime[player] = nil
 		self._lastPublishedStates[player] = nil
 		self._snapshotRequestCooldowns[player] = nil
@@ -271,7 +267,6 @@ function PlayerStateService:Init()
 		if flagService then
 			flagService:EnsurePlayer(player)
 		end
-		self._launcherRuntime[player] = {}
 		self:_syncProgressPoints(player)
 		self:_syncInventoryFromData(player)
 		self:_ensureStarterPet(player)
@@ -976,7 +971,6 @@ function PlayerStateService:ResetForNewRound(player: Player)
 	state.DamageDealt = 0
 	local flagService = getFlagService(self._context)
 	state.ActiveFlags = if flagService then flagService:ResetPlayer(player) else {}
-	self._launcherRuntime[player] = {}
 	self:RecalculateDerivedStats(player, true)
 end
 
@@ -1001,7 +995,6 @@ function PlayerStateService:ResetForRespawn(player: Player)
 	state.KnockbackLockControlsUntilExit = false
 	local flagService = getFlagService(self._context)
 	state.ActiveFlags = if flagService then flagService:ResetPlayer(player) else {}
-	self._launcherRuntime[player] = {}
 	self:RecalculateDerivedStats(player, true)
 end
 
@@ -1365,18 +1358,6 @@ function PlayerStateService:UnequipPet(player: Player, slot: any): (boolean, str
 	return false, "MissingPetService"
 end
 
-function PlayerStateService:SetLauncherType(player: Player, launcherId: string): boolean
-	local state = self._states[player]
-	if not state or not LauncherConfig.GetById(launcherId) then
-		return false
-	end
-	state.LaunchershotType = launcherId
-	state.EquippedLauncherInstanceId = nil
-	self._launcherRuntime[player] = {}
-	self:RecalculateDerivedStats(player, true)
-	return true
-end
-
 function PlayerStateService:SetEquippedLauncherInstance(player: Player, instanceId: string): boolean
 	local state = self._states[player]
 	local ownedLaunchers = state and state.OwnedLaunchers or nil
@@ -1386,31 +1367,8 @@ function PlayerStateService:SetEquippedLauncherInstance(player: Player, instance
 	end
 	state.EquippedLauncherInstanceId = instanceId
 	state.LaunchershotType = launcherInstance.definitionId
-	self._launcherRuntime[player] = {}
 	self:RecalculateDerivedStats(player, true)
 	return true
-end
-
-function PlayerStateService:GetLauncherAbilityType(player: Player): string
-	local state = self._states[player]
-	local launcher = state and LauncherConfig.GetById(state.LaunchershotType or "")
-	return (launcher and (launcher.abilityType or launcher.id)) or "Normalduck"
-end
-
-function PlayerStateService:GetLauncherRuntime(player: Player): any
-	local runtime = self._launcherRuntime[player]
-	if not runtime then
-		runtime = {}
-		self._launcherRuntime[player] = runtime
-	end
-	return runtime
-end
-
-function PlayerStateService:TickFlags(dt: number)
-	local flagService = getFlagService(self._context)
-	if flagService then
-		flagService:TickFlags(dt)
-	end
 end
 
 return PlayerStateService

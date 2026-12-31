@@ -45,17 +45,6 @@ local PetAbilityService = requireSafe(ServicesFolder:WaitForChild("PetAbilitySer
 local ProgressPointService = requireSafe(ServicesFolder:WaitForChild("ProgressPointService"), "ProgressPointService")
 local QuestService = requireSafe(ServicesFolder:WaitForChild("QuestService"), "QuestService")
 local NotificationService = requireSafe(ServicesFolder:WaitForChild("NotificationService"), "NotificationService")
-local LauncherAbilityFolder = ServicesFolder:FindFirstChild("LauncherAbilityService")
-if not LauncherAbilityFolder or not LauncherAbilityFolder:IsA("Folder") then
-	error("[Bootstrap CRITICAL] Services.LauncherAbilityService must exist and be a Folder.", 0)
-end
-
-local LauncherAbilityModule = LauncherAbilityFolder:FindFirstChild("LauncherAbilityService")
-if not LauncherAbilityModule or not LauncherAbilityModule:IsA("ModuleScript") then
-	error("[Bootstrap CRITICAL] Services.LauncherAbilityService.LauncherAbilityService must exist and be a ModuleScript.", 0)
-end
-
-local LauncherAbilityService = requireSafe(LauncherAbilityModule, "LauncherAbilityService")
 
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 
@@ -145,7 +134,6 @@ local serviceConstructors = {
 	GrowthService = GrowthService,
 	TrapService = TrapService,
 	RoundService = RoundService,
-	LauncherAbilityService = LauncherAbilityService,
 	SafeZoneService = SafeZoneService,
 	MonetizationService = MonetizationService,
 	LeaderboardService = LeaderboardService,
@@ -204,7 +192,6 @@ local initializationOrder = {
 	"DamagePipelineService",
 	"GrowthService",
 	"TrapService",
-	"LauncherAbilityService",
 	"SafeZoneService",
 	"MonetizationService",
 	"LeaderboardService",

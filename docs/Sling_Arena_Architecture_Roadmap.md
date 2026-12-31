@@ -8,6 +8,8 @@
 
 ---
 
+> **Superseding implementation note (2026-12-31):** The Batch 2 refactor has retired the legacy `LauncherAbilityService`, its `BaseAbility`/Stealth/Stun/Vacuum modules, and the unused `AbilityConfig`. `FlagService` now owns its Heartbeat ticking. The previous Objective 7 analysis below is retained as historical rationale, not as a description of the active runtime. `AbilityTrigger` remains reserved without an active server handler. See the current `AI_CONTEXT.md` and `SYSTEM_OWNERSHIP.md` for active ownership.
+
 ## How to read this document
 
 Each of the 8 objectives follows the requested 4-part format:

@@ -24,7 +24,7 @@ Cross-service communication must use `EventBus` for decoupled flow.
   - Apply stat recalculation and derived values.
   - Own server-authoritative Launcher passive regeneration: active combat-phase gating, stationary/Idle tracking, damage reset, and percentage-of-MaxHP healing.
   - Provide state-query APIs to all gameplay systems.
-- **Called by:** LauncherService, DamagePipelineService, GrowthService, TeamService, RoundService, PlayerService, LauncherAbilityService, LeaderboardService, Meta services.
+- **Called by:** LauncherService, DamagePipelineService, GrowthService, TeamService, RoundService, PlayerService, LeaderboardService, Meta services.
 - **Dependencies:** Shared config/constants, EventBus, `LauncherStatResolver`, `PetStatResolver`, and `PlayerDataService` for profile and Diamond reads.
 
 ### PlayerDataService
@@ -48,7 +48,7 @@ Cross-service communication must use `EventBus` for decoupled flow.
 
 ### FlagService
 - **Owns:** Server-authoritative player status flags, their duration/stack/tick lifecycle, and their status VFX attachment lifecycle.
-- **Responsibilities:** Apply/refresh/expire source-scoped Poison stacks and attach/remove the shared `PoisionPart` VFX on affected Player Hitboxes. Missing visual assets warn without preventing damage/flag processing.
+- **Responsibilities:** Own a single Heartbeat that advances flag durations and DoT ticks; apply/refresh/expire source-scoped Poison stacks; attach/remove the shared `PoisionPart` VFX on affected Player Hitboxes. Missing visual assets warn without preventing damage/flag processing.
 - **Called by:** PlayerStateService and authoritative combat/effect modules.
 - **Dependencies:** GameConfig, StatusEffectVfx, PlayerService, PlayerStateService, DamagePipelineService.
 
@@ -86,6 +86,9 @@ Cross-service communication must use `EventBus` for decoupled flow.
 - **Responsibilities:**
   - Validate `MoveRequest`, `StartCharge`, `ReleaseCharge`.
   - Manage movement/charge/recovery state transitions.
+  - Derive charge ratio and launch speed from server time and authoritative PlayerState stats; clients submit aim intent only.
+  - Detect launch stop and hard timeout from server-observed physics, not client stop reports.
+  - Keep Launcher assemblies server-owned during Knockback and restore player ownership on exit.
   - Emit launch/collision-relevant signals on EventBus (e.g., `LauncherLaunched`).
   - Keep movement and charge logic internally modularized (submodules); absorb removed MovementService/ChargeService logic.
 - **Called by:** Client movement/launch remotes.
@@ -106,7 +109,7 @@ Cross-service communication must use `EventBus` for decoupled flow.
   - Enforce Friendly Fire OFF via TeamService checks; only trusted Bomb damage calls may explicitly opt into friendly fire.
   - Handle kill attribution, assist context emission, and downstream EXP context events.
   - Apply knockback/effects and publish combat feedback.
-- **Called by:** CollisionService, TrapService, SafeZoneService, LauncherAbilityService, BombService.
+- **Called by:** CollisionService, TrapService, SafeZoneService, BombService.
 - **Dependencies:** PlayerStateService, PlayerService, TeamService, EventBus, shared balance/physics config, and flag APIs.
 
 ### SafeZoneService
@@ -121,17 +124,6 @@ Cross-service communication must use `EventBus` for decoupled flow.
 ---
 
 ## 3) Gameplay Services
-
-### LauncherAbilityService
-- **Owns:** Launcher passive/trigger ability orchestration.
-- **Responsibilities (orchestrator only):**
-  - Listen to LauncherService/EventBus signals (e.g., launch/hit events).
-  - Delegate invisibility/clone and EXP buff state effects to `PlayerStateService`.
-  - Delegate stun/heal/damage-side effects to `DamagePipelineService` or state APIs.
-  - Never execute direct combat/state mutation outside delegated service APIs.
-- **Called by:** EventBus signals from LauncherService and collision/damage flow.
-- **Dependencies:** LauncherService signals, PlayerStateService, DamagePipelineService, EventBus.
-- **Constraint:** MUST NOT directly modify combat or player state bypassing owner services.
 
 ### PetService
 - **Owns:** Server-authoritative Pet ownership, equip/unequip, deletion, and upgrade mutations.
@@ -310,7 +302,7 @@ Cross-service communication must use `EventBus` for decoupled flow.
 - ChargeService removed (absorbed by LauncherService internal module).
 - SkillService removed:
   - Attribute upgrade ownership → PlayerStateService/GrowthService boundary.
-  - Ability toggle ownership → LauncherAbilityService.
+  - No active Launcher ability toggle pipeline remains; `AbilityTrigger` is reserved until a dedicated server-authoritative owner is implemented.
 
 
 ---

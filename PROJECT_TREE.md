@@ -9,7 +9,6 @@ DataModel
 │  │
 │  ├─ Shared  -> src/ReplicatedStorage/Shared
 │  │  ├─ Config
-│  │  │  ├─ AbilityConfig.lua
 │  │  │  ├─ BalanceConfig.lua
 │  │  │  ├─ ConfirmationTextConfig.lua
 │  │  │  ├─ DailyLoginConfig.lua
@@ -330,11 +329,11 @@ DataModel
 │  │     ├─ StartCharge
 │  │     ├─ ReleaseCharge
 │  │     ├─ ClientDoLaunch
-│  │     ├─ RequestLaunch [CONTRACT ALIAS / freeze-required]
+│  │     ├─ RequestLaunch [aimTarget only; server derives charge/speed]
 │  │     ├─ JoinArena
 │  │     ├─ LeaveArena
 │  │     ├─ TeleportRequest
-│  │     ├─ AbilityTrigger [freeze-required]
+│  │     ├─ AbilityTrigger [reserved; no active server handler]
 │  │     ├─ AttributeUpgrade
 │  │     ├─ ConsumeHpPotion
 │  │     ├─ RequestRespawn

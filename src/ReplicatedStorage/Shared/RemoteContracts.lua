@@ -2,6 +2,20 @@
 
 local RemoteContracts = {}
 
+local function isFiniteNumber(value: any): boolean
+	return typeof(value) == "number"
+		and value == value
+		and value ~= math.huge
+		and value ~= -math.huge
+end
+
+local function isFiniteVector3(value: any): boolean
+	return typeof(value) == "Vector3"
+		and isFiniteNumber(value.X)
+		and isFiniteNumber(value.Y)
+		and isFiniteNumber(value.Z)
+end
+
 RemoteContracts.Names = {
 	MoveRequest = "MoveRequest",
 	StartCharge = "StartCharge",
@@ -39,7 +53,6 @@ RemoteContracts.Names = {
 	ApplySelfBounce = "ApplySelfBounce",
 	ApplyKnockback = "ApplyKnockback",
 	ClientDoLaunch = "ClientDoLaunch",
-	ReportLaunchStopped = "ReportLaunchStopped",
 	KnockbackReplication = "KnockbackReplication",
 	MatchScoreboardUpdate = "MatchScoreboardUpdate",
 	GlobalTop100Update = "GlobalTop100Update",
@@ -71,22 +84,28 @@ RemoteContracts.Names = {
 
 RemoteContracts.Validators = {
 	[RemoteContracts.Names.MoveRequest] = function(directionInput: any): boolean
-		return typeof(directionInput) == "Vector3"
+		return isFiniteVector3(directionInput)
 	end,
 	[RemoteContracts.Names.StartCharge] = function(aimTarget: any): boolean
-		return typeof(aimTarget) == "Vector3"
+		return isFiniteVector3(aimTarget)
 	end,
 	[RemoteContracts.Names.ReleaseCharge] = function(aimTarget: any): boolean
-		return typeof(aimTarget) == "Vector3"
+		return isFiniteVector3(aimTarget)
 	end,
 	[RemoteContracts.Names.CancelCharge] = function(): boolean
 		return true
 	end,
 	[RemoteContracts.Names.RequestLaunch] = function(payload: any): boolean
-		return type(payload) == "table" and typeof(payload.aimTarget) == "Vector3"
-			and (payload.launchSpeed == nil or typeof(payload.launchSpeed) == "number")
-			and (payload.launchDirection == nil or typeof(payload.launchDirection) == "Vector3")
-			and (payload.clientTimestamp == nil or typeof(payload.clientTimestamp) == "number")
+		if type(payload) ~= "table" or not isFiniteVector3(payload.aimTarget) then
+			return false
+		end
+		-- The server owns charge timing, launch direction normalization and speed.
+		for key in pairs(payload) do
+			if key ~= "aimTarget" then
+				return false
+			end
+		end
+		return true
 	end,
 	[RemoteContracts.Names.AbilityTrigger] = function(payload: any): boolean
 		return type(payload) == "table"
@@ -264,18 +283,6 @@ RemoteContracts.Validators = {
 				return false
 			end
 			seen[instanceId] = true
-		end
-		return true
-	end,
-	[RemoteContracts.Names.ReportLaunchStopped] = function(payload: any): boolean
-		if type(payload) ~= "table" then
-			return false
-		end
-		if typeof(payload.launchId) ~= "string" or #payload.launchId == 0 then
-			return false
-		end
-		if payload.observedSpeed ~= nil and typeof(payload.observedSpeed) ~= "number" then
-			return false
 		end
 		return true
 	end,
