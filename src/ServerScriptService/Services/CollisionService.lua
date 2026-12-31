@@ -278,32 +278,44 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 
 	local dedupeService = ServiceResolver.Get(self._context, "HitCooldownDedupe")
 	local hitKey = `${payload.launchId}:${defender.UserId}`
-	if dedupeService and not dedupeService:TryAcquire(
-		"LaunchPlayerHit",
-		hitKey,
-		math.max(PhysicsConfig.Launch.MaxLaunchDuration, PhysicsConfig.Collision.Cooldown),
-		now
-	) then
-		logValidation(false, "duplicate_launch_target")
-		return
-	end
+	local dedupeCooldown = math.max(PhysicsConfig.Launch.MaxLaunchDuration, PhysicsConfig.Collision.Cooldown)
 
-	-- Resolve each outcome independently:
+	-- Resolve each outcome independently, including dedupe and per-launch quota:
 	-- - damage eligibility/quota cannot suppress a valid physical knockback;
 	-- - knockback eligibility/quota cannot suppress a valid damage hit.
 	local damageRegistered = false
 	if damageAllowed then
-		damageRegistered = launcherService:RegisterLaunchDamageTarget(player, tostring(defender.UserId))
-		if not damageRegistered then
-			logValidation(false, "launch_damage_target_limit_or_duplicate")
+		local damageDedupeAcquired = not dedupeService or dedupeService:TryAcquire(
+			"LaunchPlayerDamage",
+			hitKey,
+			dedupeCooldown,
+			now
+		)
+		if damageDedupeAcquired then
+			damageRegistered = launcherService:RegisterLaunchDamageTarget(player, tostring(defender.UserId))
+			if not damageRegistered then
+				logValidation(false, "launch_damage_target_limit_or_duplicate")
+			end
+		else
+			logValidation(false, "duplicate_launch_damage_target")
 		end
 	end
 
 	local knockbackRegistered = false
 	if shouldKnockback then
-		knockbackRegistered = launcherService:RegisterLaunchKnockbackTarget(player, tostring(defender.UserId))
-		if not knockbackRegistered then
-			logValidation(false, "launch_knockback_target_limit_or_duplicate")
+		local knockbackDedupeAcquired = not dedupeService or dedupeService:TryAcquire(
+			"LaunchPlayerKnockback",
+			hitKey,
+			dedupeCooldown,
+			now
+		)
+		if knockbackDedupeAcquired then
+			knockbackRegistered = launcherService:RegisterLaunchKnockbackTarget(player, tostring(defender.UserId))
+			if not knockbackRegistered then
+				logValidation(false, "launch_knockback_target_limit_or_duplicate")
+			end
+		else
+			logValidation(false, "duplicate_launch_knockback_target")
 		end
 	end
 	local shouldApplyKnockback = shouldKnockback and knockbackRegistered
