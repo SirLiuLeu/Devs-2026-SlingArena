@@ -297,8 +297,6 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		if not damageRegistered then
 			logValidation(false, "launch_damage_target_limit_or_duplicate")
 		end
-	else
-		logValidation(true, "friendly_contact_damage_blocked")
 	end
 
 	local knockbackRegistered = false
@@ -316,9 +314,10 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	end
 
 	logValidation(true, string.format(
-		"contact_resolved damage=%s knockback=%s",
+		"contact_resolved damage=%s knockback=%s friendly=%s",
 		tostring(damageRegistered),
-		tostring(shouldApplyKnockback)
+		tostring(shouldApplyKnockback),
+		tostring(not damageAllowed)
 	))
 	-- Impact audio belongs to the physical contact, not the damage pipeline.
 	SoundManager.Play("SFX_ImpactLauncher", defenderRoot.Position)
@@ -368,27 +367,30 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		TangentialSpeed = collisionResult.TangentialSpeed,
 		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
 		LauncherMaxSpeed = launcherMaxSpeed,
-		DamageAllowed = damageRegistered,
-		KnockbackAllowed = shouldApplyKnockback,
+		DamageEligible = damageAllowed,
+		DamageRegistered = damageRegistered,
+		KnockbackApplied = shouldApplyKnockback,
 		FriendlyContact = not damageAllowed,
 	})
 
+	-- CollisionPlayerHit is the damage lane; offensive collision pet procs
+	-- must never be dispatched for a friendly-team physical contact.
 	if damageRegistered then
 		self._context.EventBus:Fire("CollisionPlayerHit", defender, player, impactSpeed, validation.Normal, {
-		SourceType = "PhysicalLauncherCollision",
-		ImpactNormal = validation.Normal,
-		ImpactSpeed = impactSpeed,
-		AngleFactor = collisionResult.AngleFactor,
-		NormalSpeed = collisionResult.NormalSpeed,
-		TangentialSpeed = collisionResult.TangentialSpeed,
-		InitialImpactSpeed = initialImpactSpeed,
-		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
-		CollisionCount = 0,
-		LaunchEnergy = transferEnergy,
-		LauncherMaxSpeed = launcherMaxSpeed,
-		TransferredEnergy = transferEnergy,
-		TransferredVelocity = defenderOut.Magnitude,
-		TransferredVelocityVector = defenderOut,
+			SourceType = "PhysicalLauncherCollision",
+			ImpactNormal = validation.Normal,
+			ImpactSpeed = impactSpeed,
+			AngleFactor = collisionResult.AngleFactor,
+			NormalSpeed = collisionResult.NormalSpeed,
+			TangentialSpeed = collisionResult.TangentialSpeed,
+			InitialImpactSpeed = initialImpactSpeed,
+			AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
+			CollisionCount = 0,
+			LaunchEnergy = transferEnergy,
+			LauncherMaxSpeed = launcherMaxSpeed,
+			TransferredEnergy = transferEnergy,
+			TransferredVelocity = defenderOut.Magnitude,
+			TransferredVelocityVector = defenderOut,
 		})
 	end
 
