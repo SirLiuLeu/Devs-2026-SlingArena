@@ -1153,4 +1153,4 @@ function LauncherService:_stepMovementStates(_dt: number)
 	end
 end
 
-return LauncherServicereturn LauncherService
+return LauncherService
