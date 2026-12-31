@@ -28,6 +28,19 @@ local function sanitizeNumber(value: number, fallback: number): number
 	return value
 end
 
+-- These validators must be declared before ResolveAimDirection so the function
+-- closes over the local helpers rather than resolving a missing global.
+local function isFiniteNumber(value: number): boolean
+	return value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function isFiniteVector3(value: Vector3): boolean
+	return typeof(value) == "Vector3"
+		and isFiniteNumber(value.X)
+		and isFiniteNumber(value.Y)
+		and isFiniteNumber(value.Z)
+end
+
 function LauncherService.ResolveAimDirection(aimDirection: Vector3): Vector3
 	if not isFiniteVector3(aimDirection) then
 		return Vector3.new(0, 0, -1)
@@ -86,17 +99,6 @@ function LauncherService.BuildCooldownUiState(cooldownEndTime: number, nowTime: 
 end
 
 local MOVEMENT_STATE = GameStates.PlayerState
-
-local function isFiniteNumber(value: number): boolean
-	return value == value and value ~= math.huge and value ~= -math.huge
-end
-
-local function isFiniteVector3(value: Vector3): boolean
-	return typeof(value) == "Vector3"
-		and isFiniteNumber(value.X)
-		and isFiniteNumber(value.Y)
-		and isFiniteNumber(value.Z)
-end
 
 local function setRootNetworkOwner(root: BasePart, owner: Player?): boolean
 	if not root.Parent or root.Anchored then

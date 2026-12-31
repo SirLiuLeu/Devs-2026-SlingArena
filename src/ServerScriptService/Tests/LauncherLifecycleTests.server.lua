@@ -53,6 +53,11 @@ runTest("RequestLaunch_RejectsClientOwnedChargeAndSpeed", function()
 end)
 
 runTest("AimAndMovementContracts_RejectNonFiniteVectors", function()
+	local finiteDirection = LauncherService.ResolveAimDirection(Vector3.new(3, 0, 4))
+	assertNear(finiteDirection.X, 0.6, "finite aim X is normalized")
+	assertNear(finiteDirection.Z, 0.8, "finite aim Z is normalized")
+	assertNear(finiteDirection.Magnitude, 1, "finite aim direction is unit length")
+
 	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.StartCharge, Vector3.new(math.huge, 0, 0)), false, "infinite charge aim is rejected")
 	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.ReleaseCharge, Vector3.new(0, 0, math.huge)), false, "infinite release aim is rejected")
 	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.MoveRequest, Vector3.new(0, -math.huge, 0)), false, "infinite movement input is rejected")
