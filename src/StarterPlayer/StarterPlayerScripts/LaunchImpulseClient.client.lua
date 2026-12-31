@@ -1,46 +1,91 @@
 --!strict
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local PawnLocator = require(ReplicatedStorage.Shared.Utils.PawnLocator)
+local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
+local GameStates = require(ReplicatedStorage.Shared.Constants.GameStates)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("LauncherArenaRemotes")
 local clientDoLaunchRemote = remotes:WaitForChild(RemoteContracts.Names.ClientDoLaunch) :: RemoteEvent
+local reportLaunchStoppedRemote = remotes:WaitForChild(RemoteContracts.Names.ReportLaunchStopped) :: RemoteEvent
+local stateUpdateRemote = remotes:WaitForChild(RemoteContracts.Names.StateUpdate) :: RemoteEvent
+
+local movementState = GameStates.PlayerState.Idle
+local activeLaunchId: string? = nil
+local initialLaunchDirection: Vector3? = nil
+local lastFacingDirection: Vector3? = nil
+local stopEvidenceFrames = 0
+local stopReportSent = false
+local sawLaunchingState = false
 
 local function getCharacterRoot(): BasePart?
 	return PawnLocator.GetRootPart(PawnLocator.GetLocalPawn())
 end
 
 local function resolvePlanarDirection(direction: any): Vector3?
-	if typeof(direction) ~= "Vector3"
-		or direction.X ~= direction.X
-		or direction.Z ~= direction.Z
-		or direction.X == math.huge
-		or direction.X == -math.huge
-		or direction.Z == math.huge
-		or direction.Z == -math.huge
+	if typeof(direction) ~= "Vector3" then
+		return nil
+	end
+	if direction.X ~= direction.X or direction.Y ~= direction.Y or direction.Z ~= direction.Z
+		or math.abs(direction.X) == math.huge
+		or math.abs(direction.Y) == math.huge
+		or math.abs(direction.Z) == math.huge
 	then
 		return nil
 	end
 	local planar = Vector3.new(direction.X, 0, direction.Z)
-	local maxComponent = math.max(math.abs(planar.X), math.abs(planar.Z))
-	if maxComponent <= 0 then
+	if planar.Magnitude <= PhysicsConfig.Movement.AimDeadzone then
 		return nil
 	end
-	return (planar / maxComponent).Unit
+	return planar.Unit
 end
 
-clientDoLaunchRemote.OnClientEvent:Connect(function(direction: any, launchSpeed: any, _serverMass: any, _launchId: any)
+local function resetLaunchTracking()
+	activeLaunchId = nil
+	initialLaunchDirection = nil
+	lastFacingDirection = nil
+	stopEvidenceFrames = 0
+	stopReportSent = false
+	sawLaunchingState = false
+end
+
+local function updateLocalLaunchRotation(root: BasePart, direction: Vector3)
+	local alignOrientation = root:FindFirstChild("AlignOrientation")
+	if not (alignOrientation and alignOrientation:IsA("AlignOrientation")) then
+		return
+	end
+	alignOrientation.Enabled = true
+	alignOrientation.Responsiveness = PhysicsConfig.Movement.RotationResponsiveness
+	alignOrientation.CFrame = CFrame.lookAt(root.Position, root.Position + direction, Vector3.yAxis)
+end
+
+stateUpdateRemote.OnClientEvent:Connect(function(state)
+	if type(state) ~= "table" or typeof(state.MovementState) ~= "string" then
+		return
+	end
+	local previousState = movementState
+	movementState = state.MovementState
+	if movementState == GameStates.PlayerState.Launching then
+		sawLaunchingState = true
+	elseif previousState == GameStates.PlayerState.Launching and sawLaunchingState then
+		resetLaunchTracking()
+	end
+end)
+
+clientDoLaunchRemote.OnClientEvent:Connect(function(direction: any, launchSpeed: any, _serverMass: any, launchId: any)
 	local launchDirection = resolvePlanarDirection(direction)
 	if not launchDirection
 		or typeof(launchSpeed) ~= "number"
 		or launchSpeed ~= launchSpeed
-		or launchSpeed == math.huge
-		or launchSpeed == -math.huge
+		or math.abs(launchSpeed) == math.huge
 		or launchSpeed <= 0
+		or typeof(launchId) ~= "string"
+		or #launchId == 0
 	then
 		return
 	end
@@ -48,6 +93,14 @@ clientDoLaunchRemote.OnClientEvent:Connect(function(direction: any, launchSpeed:
 	if not root or root.Anchored then
 		return
 	end
+
+	activeLaunchId = launchId
+	initialLaunchDirection = launchDirection
+	lastFacingDirection = launchDirection
+	stopEvidenceFrames = 0
+	stopReportSent = false
+	sawLaunchingState = movementState == GameStates.PlayerState.Launching
+
 	local linearVelocity = root:FindFirstChild("LinearVelocity")
 	if linearVelocity and linearVelocity:IsA("LinearVelocity") then
 		linearVelocity.Enabled = false
@@ -55,4 +108,52 @@ clientDoLaunchRemote.OnClientEvent:Connect(function(direction: any, launchSpeed:
 	local currentVelocity = root.AssemblyLinearVelocity
 	root.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
 	root:ApplyImpulse(launchDirection * launchSpeed * root.AssemblyMass)
+end)
+
+-- The local physics owner follows the actual post-collision velocity instead of a
+-- direction sampled by the server from delayed replication.
+RunService.PreSimulation:Connect(function()
+	if not activeLaunchId or movementState ~= GameStates.PlayerState.Launching then
+		return
+	end
+	local root = getCharacterRoot()
+	if not root or root.Anchored then
+		return
+	end
+	local velocity = root.AssemblyLinearVelocity
+	local planarVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+	if planarVelocity.Magnitude > PhysicsConfig.Launch.StopSpeed then
+		lastFacingDirection = planarVelocity.Unit
+	end
+	local facingDirection = lastFacingDirection or initialLaunchDirection
+	if facingDirection then
+		updateLocalLaunchRotation(root, facingDirection)
+	end
+end)
+
+-- Sample after local physics. The server validates the report but does not estimate
+-- this client's stop time from stale replicated velocity.
+RunService.PostSimulation:Connect(function()
+	local launchId = activeLaunchId
+	if not launchId or stopReportSent then
+		return
+	end
+	local root = getCharacterRoot()
+	if not root or root.Anchored then
+		return
+	end
+	local velocity = root.AssemblyLinearVelocity
+	local horizontalSpeed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	if horizontalSpeed <= PhysicsConfig.Launch.StopSpeed then
+		stopEvidenceFrames += 1
+	else
+		stopEvidenceFrames = 0
+	end
+	if stopEvidenceFrames >= math.max(1, PhysicsConfig.Launch.StopEvidenceFramesRequired) then
+		stopReportSent = true
+		reportLaunchStoppedRemote:FireServer({
+			launchId = launchId,
+			observedSpeed = horizontalSpeed,
+		})
+	end
 end)

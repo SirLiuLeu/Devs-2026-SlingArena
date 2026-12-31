@@ -90,49 +90,19 @@ runTest("LaunchSpeed_UsesLauncherAndGlobalCaps", function()
 	assertNear(LaunchMotionModel.ResolveLaunchSpeed(0, 65), PhysicsConfig.Launch.SpeedMin, "minimum charge speed")
 end)
 
-runTest("ServerStopEvidence_RequiresGraceAndConsecutiveLowSpeedSamples", function()
-	local grace = PhysicsConfig.Launch.ServerStopDetectionGraceSeconds
-	local required = PhysicsConfig.Launch.StopEvidenceFramesRequired
-	local frames = 0
-	local shouldFinish = false
-
-	frames, shouldFinish = LaunchMotionModel.AdvanceStopEvidenceFrames(100, 100 + grace - 0.01, 0, frames)
-	assertEqual(frames, 0, "low speed during grace does not count")
-	assertEqual(shouldFinish, false, "launch cannot end during grace")
-
-	for index = 1, required - 1 do
-		frames, shouldFinish = LaunchMotionModel.AdvanceStopEvidenceFrames(
-			100,
-			100 + grace + index * 0.016,
-			0,
-			frames
-		)
-		assertEqual(frames, index, string.format("low-speed evidence frame %d", index))
-		assertEqual(shouldFinish, false, string.format("launch remains active before frame %d", required))
-	end
-
-	frames, shouldFinish = LaunchMotionModel.AdvanceStopEvidenceFrames(
-		100,
-		100 + grace + required * 0.016,
-		0,
-		frames
-	)
-	assertEqual(frames, required, "required consecutive evidence reached")
-	assertEqual(shouldFinish, true, "server may finish after required evidence")
+runTest("ReportLaunchStopped_ValidatesLaunchIdAndFiniteSpeed", function()
+	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.ReportLaunchStopped, { launchId = "valid-launch-id", observedSpeed = PhysicsConfig.Launch.StopSpeed }), true, "valid stop report accepted")
+	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.ReportLaunchStopped, { launchId = "", observedSpeed = 0 }), false, "empty launch ID rejected")
+	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.ReportLaunchStopped, { launchId = "valid-launch-id", observedSpeed = math.huge }), false, "infinite speed rejected")
+	assertEqual(RemoteContracts.Validate(RemoteContracts.Names.ReportLaunchStopped, { launchId = "valid-launch-id", observedSpeed = -1 }), false, "negative speed rejected")
 end)
 
-runTest("ServerStopEvidence_ResetsOnSpeedRiseAndInvalidSamples", function()
-	local frames, shouldFinish = LaunchMotionModel.AdvanceStopEvidenceFrames(20, 22, 0, 2)
-	assertEqual(frames, 3, "low speed advances evidence")
-	assertEqual(shouldFinish, false, "not enough evidence yet")
-
-	frames, shouldFinish = LaunchMotionModel.AdvanceStopEvidenceFrames(20, 22.1, PhysicsConfig.Launch.StopSpeed + 1, frames)
-	assertEqual(frames, 0, "speed rise resets evidence")
-	assertEqual(shouldFinish, false, "speed rise cannot finish launch")
-
-	frames, shouldFinish = LaunchMotionModel.AdvanceStopEvidenceFrames(20, 22.2, math.huge, 3)
-	assertEqual(frames, 0, "non-finite sample resets evidence")
-	assertEqual(shouldFinish, false, "non-finite sample cannot finish launch")
+runTest("ReportLaunchStopped_UsesWiderServerTolerance", function()
+	local maxAccepted = PhysicsConfig.Launch.StopSpeed + PhysicsConfig.Launch.SpeedCeilingPadding
+	assertEqual(LaunchMotionModel.IsStopReportSpeedAllowed(PhysicsConfig.Launch.StopSpeed), true, "physical stop speed accepted")
+	assertEqual(LaunchMotionModel.IsStopReportSpeedAllowed(maxAccepted), true, "latency tolerance accepted")
+	assertEqual(LaunchMotionModel.IsStopReportSpeedAllowed(maxAccepted + 0.001), false, "speed above tolerance rejected")
+	assertEqual(LaunchMotionModel.IsStopReportSpeedAllowed(math.huge), false, "non-finite stop speed rejected")
 end)
 
 runTest("LaunchHardTimeout_IsTwelveSeconds", function()

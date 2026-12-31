@@ -1021,6 +1021,14 @@ local function buildClientStateSnapshot(state: any): any
 	local serverNow = Workspace:GetServerTimeNow()
 	local localNow = os.clock()
 
+	-- Client-owned Knockback physics compares deadlines in the shared Workspace clock.
+	for _, fieldName in ipairs({ "KnockbackStartTime", "KnockbackStunEndsAt", "KnockbackHitTimestamp", "KnockbackMaxEndsAt" }) do
+		local timestamp = snapshot[fieldName]
+		if type(timestamp) == "number" then
+			snapshot[fieldName] = if timestamp > 0 then serverNow + (timestamp - localNow) else 0
+		end
+	end
+
 	-- ItemService stores cooldown deadlines with server-local os.clock(); project
 	-- them to the shared Workspace clock before clients compare them.
 	if type(snapshot.NextHpPotionUseTime) == "number" then

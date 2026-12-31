@@ -17,6 +17,7 @@ local remotes = ReplicatedStorage:WaitForChild("LauncherArenaRemotes")
 local moveRequestRemote = remotes:WaitForChild(RemoteContracts.Names.MoveRequest) :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild(RemoteContracts.Names.StateUpdate) :: RemoteEvent
 local launcherPawns = Workspace:WaitForChild("LauncherPawns")
+local LOCAL_KNOCKBACK_BRAKE_ATTRIBUTE = "LocalKnockbackBrakeInput"
 
 local PLAYER_MODULE_TIMEOUT_SECONDS = 10
 local LAUNCHER_ACTIONS = {
@@ -374,6 +375,13 @@ end)
 
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
+	if currentMovementState == GameStates.PlayerState.Knockback then
+		local brakeVector = Vector3.zero
+		if launcherInputActive and not isKnockbackControlLocked() then brakeVector = computeMoveInput() end
+		player:SetAttribute(LOCAL_KNOCKBACK_BRAKE_ATTRIBUTE, brakeVector)
+	else
+		player:SetAttribute(LOCAL_KNOCKBACK_BRAKE_ATTRIBUTE, nil)
+	end
 	if not launcherInputActive then
 		if knockbackControlLockEndsAt > 0 and now >= knockbackControlLockEndsAt then
 			knockbackControlLockEndsAt = 0

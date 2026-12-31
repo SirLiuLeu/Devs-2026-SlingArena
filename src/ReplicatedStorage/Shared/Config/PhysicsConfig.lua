@@ -68,15 +68,12 @@ PhysicalProperties = {
 		EnergyMin = 18,
 		EnergyMax = 120,
 
-		-- Server observes replicated horizontal velocity; client telemetry cannot end Launch.
+		-- The owning client samples native physics; the server validates its stop report.
 		StopSpeed = 1,
-
-		-- Fixed recovery duration after launch stops.
-		RecoveryDuration = 2,
-		ServerStopDetectionGraceSeconds = 1,
-
-		-- Consecutive server Heartbeat samples below StopSpeed required to finish.
 		StopEvidenceFramesRequired = 4,
+
+		-- Fixed recovery duration after the client reports a natural physics stop.
+		RecoveryDuration = 2,
 
 		-- Server hard timeout if native physics never reports a natural stop.
 		MaxLaunchDuration = 12,

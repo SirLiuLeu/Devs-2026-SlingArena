@@ -1,10 +1,11 @@
 ## Implementation update — 2026-12-31
 
-- **Launcher launch authority:** `RequestLaunch` accepts only an aim direction. The server derives charge ratio from its stored `chargeStartTime` and launch speed from authoritative `PlayerState.LaunchSpeed`; client-supplied speed, charge ratio, secondary direction and timestamps are rejected. The server samples replicated horizontal velocity after a one-second grace and requires four consecutive samples at/below `PhysicsConfig.Launch.StopSpeed` to finish a launch. `MaxLaunchDuration` is a 12-second hard fallback.
-- **Knockback ownership:** Launcher assemblies are server-owned while in `Knockback`; player ownership is restored only after natural stop evidence or the configured Knockback timeout.
-- **Flag lifecycle:** `FlagService` owns its Heartbeat and ticks active flags/DoT. The legacy `LauncherAbilityService`, no-op `BaseAbility`/Stealth/Stun/Vacuum modules and unused `AbilityConfig` were retired because current Launcher definitions do not map to that ability pipeline. `AbilityTrigger` remains reserved and has no active server handler; it must not be used for Launcher equip or gameplay mutation.
+- **Launcher physics ownership:** Assemblies remain owned by their Player through movement, charge, launch and Knockback. Server ownership is not forced during Knockback. The owning client applies Knockback impulse, decay/braking and rotation; the server owns collision validation, damage, movement state and stop/timeout cleanup.
+- **Launch rotation and stop lifecycle:** The owning client rotates the Launcher using its latest simulated horizontal velocity. It samples four consecutive post-physics frames at/below `PhysicsConfig.Launch.StopSpeed` and reports `ReportLaunchStopped`; the server validates `launchId` and allows the wider `StopSpeed + SpeedCeilingPadding` tolerance. The 12-second server hard timeout remains a fallback. The server no longer infers natural stop from delayed replicated velocity.
+- **Launcher launch authority:** `RequestLaunch` accepts only aim direction. The server derives charge ratio from stored `chargeStartTime` and launch speed from authoritative `PlayerState.LaunchSpeed`; client-supplied speed, charge ratio, secondary direction and timestamps are rejected.
+- **Flag lifecycle:** `FlagService` owns its Heartbeat and ticks active flags/DoT. The legacy `LauncherAbilityService`, no-op `BaseAbility`/Stealth/Stun/Vacuum modules and unused `AbilityConfig` were retired. `AbilityTrigger` remains reserved with no active server handler.
 - **Launcher inventory:** Launcher equip continues through `LauncherInventoryService` and PlayerDataService ownership checks. The unrestricted legacy `PlayerStateService:SetLauncherType` API was removed.
-- Roblox Studio runtime verification remains required for physics replication, stop detection, and mode/round transitions.
+- Roblox Studio runtime verification remains required for client-owned physics, collision-driven rotation, Knockback responsiveness and stop reports.
 
 ## Implementation update — 2026-12-30
 

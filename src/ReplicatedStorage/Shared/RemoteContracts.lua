@@ -53,6 +53,7 @@ RemoteContracts.Names = {
 	ApplySelfBounce = "ApplySelfBounce",
 	ApplyKnockback = "ApplyKnockback",
 	ClientDoLaunch = "ClientDoLaunch",
+	ReportLaunchStopped = "ReportLaunchStopped",
 	KnockbackReplication = "KnockbackReplication",
 	MatchScoreboardUpdate = "MatchScoreboardUpdate",
 	GlobalTop100Update = "GlobalTop100Update",
@@ -211,6 +212,14 @@ RemoteContracts.Validators = {
 			return false
 		end
 		return true
+	end,
+	[RemoteContracts.Names.ReportLaunchStopped] = function(payload: any): boolean
+		return type(payload) == "table"
+			and typeof(payload.launchId) == "string"
+			and #payload.launchId > 0
+			and #payload.launchId <= 64
+			and isFiniteNumber(payload.observedSpeed)
+			and payload.observedSpeed >= 0
 	end,
 	[RemoteContracts.Names.ChangeTeam] = function(teamId: any): boolean
 		-- Shape validation is separate from team-ID validation so unknown strings are logged as InvalidTeam.

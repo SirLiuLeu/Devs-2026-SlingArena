@@ -87,8 +87,8 @@ Cross-service communication must use `EventBus` for decoupled flow.
   - Validate `MoveRequest`, `StartCharge`, `ReleaseCharge`.
   - Manage movement/charge/recovery state transitions.
   - Derive charge ratio and launch speed from server time and authoritative PlayerState stats; clients submit aim intent only.
-  - Detect launch stop and hard timeout from server-observed physics, not client stop reports.
-  - Keep Launcher assemblies server-owned during Knockback and restore player ownership on exit.
+  - Validate client-reported natural launch stop by active `launchId` and a broad speed tolerance; retain a 12-second server hard timeout as fallback.
+  - Keep Launcher assemblies client-owned through movement, charge, launch and Knockback. The owning client simulates launch rotation and Knockback impulse/decay/rotation; the server owns combat validation, damage and state cleanup.
   - Emit launch/collision-relevant signals on EventBus (e.g., `LauncherLaunched`).
   - Keep movement and charge logic internally modularized (submodules); absorb removed MovementService/ChargeService logic.
 - **Called by:** Client movement/launch remotes.
