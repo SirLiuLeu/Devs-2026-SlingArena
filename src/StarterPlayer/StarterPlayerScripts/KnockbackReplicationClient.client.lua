@@ -141,7 +141,11 @@ stateUpdateRemote.OnClientEvent:Connect(function(state)
 	end
 end)
 
-knockbackRemote.OnClientEvent:Connect(function(knockbackDirection: any, knockbackSpeed: any)
+knockbackRemote.OnClientEvent:Connect(function(
+	knockbackDirection: any,
+	knockbackSpeed: any,
+	responseSource: any
+)
 	if typeof(knockbackDirection) ~= "Vector3"
 		or typeof(knockbackSpeed) ~= "number"
 		or knockbackSpeed ~= knockbackSpeed
@@ -159,7 +163,29 @@ knockbackRemote.OnClientEvent:Connect(function(knockbackDirection: any, knockbac
 		return
 	end
 	disableLauncherLocomotion(root)
-	root:ApplyImpulse(planarDirection.Unit * knockbackSpeed * math.max(root.AssemblyMass, 0.001))
+
+	local velocityBefore = root.AssemblyLinearVelocity
+	local velocityBeforePlanarSpeed = Vector3.new(velocityBefore.X, 0, velocityBefore.Z).Magnitude
+	local impulseMass = math.max(root.AssemblyMass, 0.001)
+	local impulse = planarDirection.Unit * knockbackSpeed * impulseMass
+	root:ApplyImpulse(impulse)
+
+	if responseSource == "PlayerCollision" then
+		local velocityAfter = root.AssemblyLinearVelocity
+		local velocityAfterPlanarSpeed = Vector3.new(velocityAfter.X, 0, velocityAfter.Z).Magnitude
+		local observedDelta = velocityAfter - velocityBefore
+		local observedPlanarDelta = Vector3.new(observedDelta.X, 0, observedDelta.Z).Magnitude
+		print(string.format(
+			"[CollisionVelocity][Apply][Defender] player=%s planarBefore=%.2f requestedKnockback=%.2f observedPlanarDelta=%.2f planarAfter=%.2f totalBefore=%.2f totalAfter=%.2f",
+			player.Name,
+			velocityBeforePlanarSpeed,
+			knockbackSpeed,
+			observedPlanarDelta,
+			velocityAfterPlanarSpeed,
+			velocityBefore.Magnitude,
+			velocityAfter.Magnitude
+		))
+	end
 end)
 
 -- The owning client alone writes continuous Knockback velocity and orientation.
