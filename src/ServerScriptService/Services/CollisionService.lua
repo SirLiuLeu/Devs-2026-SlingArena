@@ -161,6 +161,25 @@ local function getHorizontalVelocity(root: BasePart): Vector3
 	return Vector3.new(velocity.X, 0, velocity.Z)
 end
 
+local function formatVelocity(velocity: Vector3): string
+	return string.format("(%.2f,%.2f,%.2f)", velocity.X, velocity.Y, velocity.Z)
+end
+
+local function getAssemblyRoot(part: BasePart): BasePart
+	return part.AssemblyRootPart or part
+end
+
+local function getAssemblyOwnerName(part: BasePart): string
+	local assemblyRoot = getAssemblyRoot(part)
+	local ok, owner = pcall(function()
+		return assemblyRoot:GetNetworkOwner()
+	end)
+	if not ok then
+		return "unknown"
+	end
+	return if owner then owner.Name else "server"
+end
+
 local function playerName(player: Player?): string
 	return player and player.Name or "nil"
 end
@@ -242,6 +261,22 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local defenderVelocity = getHorizontalVelocity(defenderRoot)
 	local collisionResult = CombatCollision.ResolvePlayerCollision(attackerVelocity, defenderVelocity, validation.Normal)
 
+	print(string.format(
+		"[CollisionVelocity][Calculate][Input] launchId=%s attacker=%s defender=%s attackerBefore=%s defenderBefore=%s normal=%s closingSpeed=%.2f normalSpeed=%.2f tangentialSpeed=%.2f angleFactor=%.3f attackerTarget=%s defenderRaw=%s",
+		tostring(payload.launchId),
+		player.Name,
+		defender.Name,
+		formatVelocity(attackerVelocity),
+		formatVelocity(defenderVelocity),
+		formatVelocity(validation.Normal),
+		collisionResult.ClosingSpeed,
+		collisionResult.NormalSpeed,
+		collisionResult.TangentialSpeed,
+		collisionResult.AngleFactor,
+		formatVelocity(collisionResult.AttackerVelocity),
+		formatVelocity(collisionResult.DefenderVelocity)
+	))
+
 	-- Damage and knockback are both based on normal closing speed, not total travel speed.
 	local impactSpeed = collisionResult.ClosingSpeed
 	if impactSpeed < PhysicsConfig.Collision.RealHitMinClosingSpeed then
@@ -267,6 +302,7 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	if defenderOut.Magnitude > maxDefenderOutSpeed then
 		defenderOut = if maxDefenderOutSpeed > 0 then defenderOut.Unit * maxDefenderOutSpeed else Vector3.zero
 	end
+	local defenderOutAfterTransferCap = defenderOut
 
 	local outgoingKnockbackMultiplier = tonumber(player:GetAttribute("PetOutgoingKnockbackMultiplier")) or 1
 	local incomingKnockbackMultiplier = tonumber(defender:GetAttribute("PetIncomingKnockbackMultiplier")) or 1
@@ -276,6 +312,21 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	end
 
 	local shouldKnockback = defenderOut.Magnitude >= PhysicsConfig.Collision.KnockbackMinActivationSpeed
+	print(string.format(
+		"[CollisionVelocity][Calculate][Final] launchId=%s attacker=%s defender=%s attackerTarget=%s defenderRaw=%s defenderAfterTransferCap=%s defenderFinal=%s weightFactor=%.3f outgoingMultiplier=%.3f incomingMultiplier=%.3f knockbackThreshold=%.2f shouldKnockback=%s",
+		tostring(payload.launchId),
+		player.Name,
+		defender.Name,
+		formatVelocity(collisionResult.AttackerVelocity),
+		formatVelocity(collisionResult.DefenderVelocity),
+		formatVelocity(defenderOutAfterTransferCap),
+		formatVelocity(defenderOut),
+		weightFactor,
+		math.max(0, outgoingKnockbackMultiplier),
+		math.max(0, incomingKnockbackMultiplier),
+		PhysicsConfig.Collision.KnockbackMinActivationSpeed,
+		tostring(shouldKnockback)
+	))
 	local now = os.clock()
 
 	local dedupeService = ServiceResolver.Get(self._context, "HitCooldownDedupe")
@@ -351,6 +402,22 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		end
 	end
 	local shouldApplyKnockback = shouldKnockback and knockbackRegistered
+
+	print(string.format(
+		"[CollisionVelocity][Route] launchId=%s attacker=%s defender=%s attackerResponseRegistered=%s attackerResponseSent=%s defenderKnockbackEligible=%s defenderKnockbackRegistered=%s defenderKnockbackQueued=%s attackerAssembly=%s attackerOwner=%s defenderAssembly=%s defenderOwner=%s",
+		tostring(payload.launchId),
+		player.Name,
+		defender.Name,
+		tostring(attackerResponseRegistered),
+		tostring(attackerResponseSent),
+		tostring(shouldKnockback),
+		tostring(knockbackRegistered),
+		tostring(shouldApplyKnockback),
+		getAssemblyRoot(attackerRoot):GetFullName(),
+		getAssemblyOwnerName(attackerRoot),
+		getAssemblyRoot(defenderRoot):GetFullName(),
+		getAssemblyOwnerName(defenderRoot)
+	))
 
 	if not damageRegistered and not shouldApplyKnockback and not attackerResponseSent then
 		logValidation(false, "no_collision_effect_channel_available")
@@ -442,6 +509,7 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 
 	if shouldApplyKnockback then
 		self._context.EventBus:Fire("CollisionPlayerKnockback", defender, player, defenderOut, {
+			LaunchId = payload.launchId,
 			ImpactNormal = validation.Normal,
 			ImpactSpeed = impactSpeed,
 			InitialImpactSpeed = initialImpactSpeed,
