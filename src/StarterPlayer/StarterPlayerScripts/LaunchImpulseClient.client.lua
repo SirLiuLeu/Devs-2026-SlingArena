@@ -143,7 +143,24 @@ applySelfBounceRemote.OnClientEvent:Connect(function(postCollisionVelocity: any,
 	end
 
 	local currentVelocity = root.AssemblyLinearVelocity
+	local currentPlanarSpeed = Vector3.new(currentVelocity.X, 0, currentVelocity.Z).Magnitude
+	local receivedPlanarSpeed = Vector3.new(postCollisionVelocity.X, 0, postCollisionVelocity.Z).Magnitude
 	root.AssemblyLinearVelocity = Vector3.new(planarVelocity.X, currentVelocity.Y, planarVelocity.Z)
+
+	local appliedVelocity = root.AssemblyLinearVelocity
+	local appliedPlanarSpeed = Vector3.new(appliedVelocity.X, 0, appliedVelocity.Z).Magnitude
+	print(string.format(
+		"[CollisionVelocity][Apply][Attacker] player=%s launchId=%s planarBefore=%.2f receivedTargetPlanar=%.2f appliedPlanar=%.2f planarAfter=%.2f totalBefore=%.2f totalAfter=%.2f",
+		player.Name,
+		launchId,
+		currentPlanarSpeed,
+		receivedPlanarSpeed,
+		planarVelocity.Magnitude,
+		appliedPlanarSpeed,
+		currentVelocity.Magnitude,
+		appliedVelocity.Magnitude
+	))
+
 	if planarVelocity.Magnitude > PhysicsConfig.Launch.StopSpeed then
 		lastFacingDirection = planarVelocity.Unit
 	end
