@@ -1,3 +1,9 @@
+## Implementation update — 2027-01-01
+
+- **Collision velocity diagnostics:** `CollisionService` now logs the validated Attacker/Defender input vectors, collision normal, closing/normal/tangential speeds, solver output vectors, final Defender transfer after caps/multipliers, and response-routing eligibility. `DamagePipelineService` logs the Defender vector-to-direction/speed conversion, assembly root/mass/network owner, and forwards the existing launch ID for correlated owner-client logs.
+- `LaunchImpulseClient` and `KnockbackReplicationClient` distinguish immediate writes from velocity observed after `RunService.PostSimulation`; the Defender log compares actual planar velocity delta against the requested impulse delta. These are diagnostics only: collision formulas, Knockback impulse, ownership, state transitions, and physics writers are unchanged.
+- Studio runtime verification is still required to compare the paired server/owner-client logs and identify any post-simulation overwrite or replication/ownership issue.
+
 ## Implementation update — 2026-12-31
 
 - **Launcher physics ownership:** Assemblies remain owned by their Player through movement, charge, launch and Knockback. Server ownership is not forced during Knockback. The owning client applies Knockback impulse, decay/braking and rotation; the server owns collision validation, damage, movement state and stop/timeout cleanup.
