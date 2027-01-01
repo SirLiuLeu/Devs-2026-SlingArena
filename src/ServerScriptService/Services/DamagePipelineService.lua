@@ -101,6 +101,25 @@ local function playerName(player: Player?): string
 	return player and player.Name or "nil"
 end
 
+local function formatVelocity(velocity: Vector3): string
+	return string.format("(%.2f,%.2f,%.2f)", velocity.X, velocity.Y, velocity.Z)
+end
+
+local function getAssemblyRoot(part: BasePart): BasePart
+	return part.AssemblyRootPart or part
+end
+
+local function getAssemblyOwnerName(part: BasePart): string
+	local assemblyRoot = getAssemblyRoot(part)
+	local ok, owner = pcall(function()
+		return assemblyRoot:GetNetworkOwner()
+	end)
+	if not ok then
+		return "unknown"
+	end
+	return if owner then owner.Name else "server"
+end
+
 local function damageLog(message: string)
 	print("[PET_ATTACK_TRACE][DamagePipeline] " .. message)
 end
@@ -152,29 +171,69 @@ function DamagePipelineService:Init()
 	end)
 	self._context.EventBus:On("CollisionPlayerKnockback", function(
 		victim: Player,
-		_attacker: Player?,
+		attacker: Player?,
 		knockbackVelocity: Vector3,
 		collisionMeta: any
 	)
-		if not self._knockbackRemote or typeof(knockbackVelocity) ~= "Vector3" then
+		local launchId = collisionMeta and tostring(collisionMeta.LaunchId) or "unknown"
+		if not self._knockbackRemote then
+			print(string.format(
+				"[CollisionVelocity][Dispatch][Defender][Skip] launchId=%s attacker=%s defender=%s reason=missing_remote",
+				launchId, playerName(attacker), playerName(victim)
+			))
 			return
 		end
+		if typeof(knockbackVelocity) ~= "Vector3" then
+			print(string.format(
+				"[CollisionVelocity][Dispatch][Defender][Skip] launchId=%s attacker=%s defender=%s reason=invalid_velocity",
+				launchId, playerName(attacker), playerName(victim)
+			))
+			return
+		end
+
 		local knockbackDirection, knockbackSpeed = resolveKnockbackDirectionAndSpeed(knockbackVelocity, collisionMeta)
 		if not knockbackDirection or knockbackSpeed <= 0 then
+			print(string.format(
+				"[CollisionVelocity][Dispatch][Defender][Skip] launchId=%s attacker=%s defender=%s reason=zero_or_invalid_planar_speed rawVelocity=%s",
+				launchId, playerName(attacker), playerName(victim), formatVelocity(knockbackVelocity)
+			))
 			return
 		end
 
 		local playerService = ServiceResolver.Get(self._context, "PlayerService")
 		local victimRoot = playerService and playerService:GetRoot(victim)
 		if not victimRoot or victimRoot.Anchored then
+			print(string.format(
+				"[CollisionVelocity][Dispatch][Defender][Skip] launchId=%s attacker=%s defender=%s reason=%s",
+				launchId, playerName(attacker), playerName(victim),
+				if not victimRoot then "missing_root" else "anchored_root"
+			))
 			return
 		end
+
+		local impulseVelocityDelta = knockbackDirection * knockbackSpeed
+		local assemblyRoot = getAssemblyRoot(victimRoot)
+		print(string.format(
+			"[CollisionVelocity][Dispatch][Defender] launchId=%s attacker=%s defender=%s rawVelocity=%s direction=%s speed=%.2f expectedPlanarDelta=%s root=%s assemblyRoot=%s assemblyMass=%.2f networkOwner=%s speedCap=%.2f",
+			launchId,
+			playerName(attacker),
+			playerName(victim),
+			formatVelocity(knockbackVelocity),
+			formatVelocity(knockbackDirection),
+			knockbackSpeed,
+			formatVelocity(impulseVelocityDelta),
+			victimRoot:GetFullName(),
+			assemblyRoot:GetFullName(),
+			victimRoot.AssemblyMass,
+			getAssemblyOwnerName(victimRoot),
+			math.min(BalanceConfig.MaxVelocity, getKnockbackSpeedCap(collisionMeta))
+		))
 
 		-- Keep physics client-owned: apply the impulse on the victim's simulation
 		-- owner to avoid server snapshot stepping during fast knockback.
 		-- Tag this collision-only knockback so the Owner Client can emit
 		-- targeted velocity diagnostics without logging Bomb or other sources.
-		self._knockbackRemote:FireClient(victim, knockbackDirection, knockbackSpeed, "PlayerCollision")
+		self._knockbackRemote:FireClient(victim, knockbackDirection, knockbackSpeed, "PlayerCollision", launchId, playerName(attacker))
 	end)
 
 	self._context.EventBus:On("CollisionPlayerHit", function(
