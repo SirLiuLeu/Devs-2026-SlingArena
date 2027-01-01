@@ -29,6 +29,8 @@ function CollisionService.new(context)
 	self._context = context
 	self._lastWallCollision = {}
 	self._lastWallSfxAt = {} :: { [Player]: number }
+	self._selfBounceRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.ApplySelfBounce) :: RemoteEvent?
+	self._warnedMissingSelfBounceRemote = false
 	return self
 end
 
@@ -280,6 +282,24 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local hitKey = `${payload.launchId}:${defender.UserId}`
 	local dedupeCooldown = math.max(PhysicsConfig.Launch.MaxLaunchDuration, PhysicsConfig.Collision.Cooldown)
 
+	-- Physical response is independent of damage and Defender knockback quotas.
+	-- A valid Player contact must still redirect the Attacker even when one or
+	-- both gameplay-effect channels have exhausted their per-launch limits.
+	local attackerResponseRegistered = not dedupeService or dedupeService:TryAcquire(
+		"LaunchPlayerResponse",
+		hitKey,
+		dedupeCooldown,
+		now
+	)
+	local attackerResponseApplied = false
+	if attackerResponseRegistered and self._selfBounceRemote and self._selfBounceRemote:IsA("RemoteEvent") then
+		self._selfBounceRemote:FireClient(player, collisionResult.AttackerVelocity, payload.launchId)
+		attackerResponseApplied = true
+	elseif attackerResponseRegistered and not self._warnedMissingSelfBounceRemote then
+		self._warnedMissingSelfBounceRemote = true
+		warn("[CollisionService] ApplySelfBounce RemoteEvent is missing; Attacker collision response cannot be replicated.")
+	end
+
 	-- Resolve each outcome independently, including dedupe and per-launch quota:
 	-- - damage eligibility/quota cannot suppress a valid physical knockback;
 	-- - knockback eligibility/quota cannot suppress a valid damage hit.
@@ -320,13 +340,14 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	end
 	local shouldApplyKnockback = shouldKnockback and knockbackRegistered
 
-	if not damageRegistered and not shouldApplyKnockback then
+	if not damageRegistered and not shouldApplyKnockback and not attackerResponseApplied then
 		logValidation(false, "no_collision_effect_channel_available")
 		return
 	end
 
 	logValidation(true, string.format(
-		"contact_resolved damage=%s knockback=%s friendly=%s",
+		"contact_resolved attackerResponse=%s damage=%s defenderKnockback=%s friendly=%s",
+		tostring(attackerResponseApplied),
 		tostring(damageRegistered),
 		tostring(shouldApplyKnockback),
 		tostring(not damageAllowed)
@@ -379,6 +400,7 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		TangentialSpeed = collisionResult.TangentialSpeed,
 		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
 		LauncherMaxSpeed = launcherMaxSpeed,
+		AttackerResponseApplied = attackerResponseApplied,
 		DamageEligible = damageAllowed,
 		DamageRegistered = damageRegistered,
 		KnockbackApplied = shouldApplyKnockback,
