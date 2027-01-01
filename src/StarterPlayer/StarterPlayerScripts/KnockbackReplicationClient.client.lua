@@ -175,7 +175,6 @@ knockbackRemote.OnClientEvent:Connect(function(
 	disableLauncherLocomotion(root)
 
 	local velocityBefore = root.AssemblyLinearVelocity
-	local velocityBeforePlanarSpeed = Vector3.new(velocityBefore.X, 0, velocityBefore.Z).Magnitude
 	local expectedPlanarDelta = planarDirection.Unit * knockbackSpeed
 	local impulseMass = math.max(root.AssemblyMass, 0.001)
 	local impulse = expectedPlanarDelta * impulseMass
