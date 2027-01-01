@@ -112,7 +112,6 @@ function PlayerService.new(context)
 	self._warnedMissingPhysicsRoot = false
 	self._playerToLauncher = {}
 	self._launcherToPlayer = {}
-	self._animationControllers = {}
 	self._titanConnections = {}
 	self._titanAttachmentBaseCFrames = {}
 	if not self._pawnsFolder then
@@ -1308,28 +1307,14 @@ function PlayerService:SpawnHumanCharacter(
 	return character
 end
 
-function PlayerService:_destroyLauncherAnimationController(pawn: Model?)
-	if not pawn then
-		return
-	end
-	local controller = self._animationControllers[pawn]
-	if controller then
-		controller:Destroy()
-		self._animationControllers[pawn] = nil
-	end
-end
-
-function PlayerService:_initializeLauncherAnimations(player: Player, pawn: Model)
-	self:_destroyLauncherAnimationController(pawn)
+function PlayerService:_initializeLauncherAnimations(_player: Player, pawn: Model)
 	local equipped = self:_findEquippedLauncherModel(pawn)
 	if not equipped then
 		return
 	end
-	self._animationControllers[pawn] = LauncherAnimationController.new(pawn, equipped)
-	local state = ServiceResolver.Get(self._context, "PlayerStateService"):GetState(player)
-	if state then
-		self._animationControllers[pawn]:ApplyState(state)
-	end
+	-- Only the owning client creates AnimationTracks and plays them. The server
+	-- creates the Animator first so the owner can replicate tracks to observers.
+	LauncherAnimationController.EnsureAnimator(equipped)
 end
 
 function PlayerService:_updateLauncherAnimations(player: Player, state)
@@ -1343,14 +1328,7 @@ function PlayerService:_updateLauncherAnimations(player: Player, state)
 		and MOVEMENT_EFFECT_STATES[state.MovementState] == true
 	setMovementEffectsEnabled(pawn, effectsEnabled)
 
-	local controller = self._animationControllers[pawn]
-	if not controller then
-		self:_initializeLauncherAnimations(player, pawn)
-		controller = self._animationControllers[pawn]
-	end
-	if controller then
-		controller:ApplyState(state)
-	end
+	self:_initializeLauncherAnimations(player, pawn)
 end
 
 function PlayerService:SpawnPawn(
@@ -1496,7 +1474,6 @@ end
 function PlayerService:_destroyPawn(player)
 	local pawn = self:GetPawn(player)
 	if pawn then
-		self:_destroyLauncherAnimationController(pawn)
 		self._launcherToPlayer[pawn] = nil
 		self._titanAttachmentBaseCFrames[pawn] = nil
 		pawn:Destroy()
