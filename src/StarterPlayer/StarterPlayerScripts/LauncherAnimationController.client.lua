@@ -277,11 +277,14 @@ local function bindCharacter(character: Model)
 	bindActiveRig(character)
 end
 
+local hasReceivedStateSnapshot = false
+
 stateUpdateRemote.OnClientEvent:Connect(function(state)
 	if type(state) ~= "table" then
 		return
 	end
 	latestState = state
+	hasReceivedStateSnapshot = true
 	applyLatestState()
 end)
 
@@ -297,10 +300,19 @@ if player.Character then
 end
 
 -- Ensure this controller receives the current MovementState even when it starts
--- after the initial PlayerAdded state publication. LobbyClientService may also
--- request a snapshot; the server's per-player cooldown safely coalesces requests.
-task.defer(function()
-	if RemoteContracts.Validate(RemoteContracts.Names.RequestStateSnapshot) then
-		requestStateSnapshotRemote:FireServer()
+-- after the initial PlayerAdded state publication. Retry across the server's
+-- per-player snapshot cooldown in case another client service requested first.
+task.spawn(function()
+	for _ = 1, 4 do
+		if hasReceivedStateSnapshot then
+			return
+		end
+		if RemoteContracts.Validate(RemoteContracts.Names.RequestStateSnapshot) then
+			requestStateSnapshotRemote:FireServer()
+		end
+		task.wait(0.75)
+	end
+	if not hasReceivedStateSnapshot then
+		warn("[LauncherAnimation] Initial PlayerState snapshot was not received; animation playback will resume on the next StateUpdate.")
 	end
 end)
