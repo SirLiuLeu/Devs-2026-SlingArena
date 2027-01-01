@@ -24,6 +24,14 @@ local function getCharacterRoot(): BasePart?
 	return PawnLocator.GetRootPart(PawnLocator.GetLocalPawn())
 end
 
+local function formatVelocity(velocity: Vector3): string
+	return string.format("(%.2f,%.2f,%.2f)", velocity.X, velocity.Y, velocity.Z)
+end
+
+local function getAssemblyRoot(part: BasePart): BasePart
+	return part.AssemblyRootPart or part
+end
+
 local function getLocalBrakeInput(): Vector3
 	local value = player:GetAttribute("LocalKnockbackBrakeInput")
 	if typeof(value) ~= "Vector3" then
@@ -144,7 +152,9 @@ end)
 knockbackRemote.OnClientEvent:Connect(function(
 	knockbackDirection: any,
 	knockbackSpeed: any,
-	responseSource: any
+	responseSource: any,
+	collisionLaunchId: any,
+	attackerName: any
 )
 	if typeof(knockbackDirection) ~= "Vector3"
 		or typeof(knockbackSpeed) ~= "number"
@@ -166,25 +176,69 @@ knockbackRemote.OnClientEvent:Connect(function(
 
 	local velocityBefore = root.AssemblyLinearVelocity
 	local velocityBeforePlanarSpeed = Vector3.new(velocityBefore.X, 0, velocityBefore.Z).Magnitude
+	local expectedPlanarDelta = planarDirection.Unit * knockbackSpeed
 	local impulseMass = math.max(root.AssemblyMass, 0.001)
-	local impulse = planarDirection.Unit * knockbackSpeed * impulseMass
+	local impulse = expectedPlanarDelta * impulseMass
 	root:ApplyImpulse(impulse)
 
 	if responseSource == "PlayerCollision" then
-		local velocityAfter = root.AssemblyLinearVelocity
-		local velocityAfterPlanarSpeed = Vector3.new(velocityAfter.X, 0, velocityAfter.Z).Magnitude
-		local observedDelta = velocityAfter - velocityBefore
-		local observedPlanarDelta = Vector3.new(observedDelta.X, 0, observedDelta.Z).Magnitude
+		local launchId = if typeof(collisionLaunchId) == "string" then collisionLaunchId else "unknown"
+		local resolvedAttackerName = if typeof(attackerName) == "string" then attackerName else "unknown"
+		local immediateVelocity = root.AssemblyLinearVelocity
+		local assemblyRoot = getAssemblyRoot(root)
 		print(string.format(
-			"[CollisionVelocity][Apply][Defender] player=%s planarBefore=%.2f requestedKnockback=%.2f observedPlanarDelta=%.2f planarAfter=%.2f totalBefore=%.2f totalAfter=%.2f",
+			"[CollisionVelocity][Apply][Defender][Immediate] launchId=%s attacker=%s defender=%s before=%s direction=%s requestedDelta=%s impulse=%s immediateObserved=%s root=%s assemblyRoot=%s assemblyMass=%.2f",
+			launchId,
+			resolvedAttackerName,
 			player.Name,
-			velocityBeforePlanarSpeed,
-			knockbackSpeed,
-			observedPlanarDelta,
-			velocityAfterPlanarSpeed,
-			velocityBefore.Magnitude,
-			velocityAfter.Magnitude
+			formatVelocity(velocityBefore),
+			formatVelocity(planarDirection.Unit),
+			formatVelocity(expectedPlanarDelta),
+			formatVelocity(impulse),
+			formatVelocity(immediateVelocity),
+			root:GetFullName(),
+			assemblyRoot:GetFullName(),
+			root.AssemblyMass
 		))
+
+		local observedConnection: RBXScriptConnection? = nil
+		observedConnection = RunService.PostSimulation:Connect(function()
+			if observedConnection then
+				observedConnection:Disconnect()
+			end
+			if not root.Parent then
+				print(string.format(
+					"[CollisionVelocity][Apply][Defender][AfterPhysics] launchId=%s attacker=%s defender=%s observed=unavailable reason=root_removed",
+					launchId, resolvedAttackerName, player.Name
+				))
+				return
+			end
+			local afterPhysics = root.AssemblyLinearVelocity
+			local actualDelta = Vector3.new(afterPhysics.X - velocityBefore.X, 0, afterPhysics.Z - velocityBefore.Z)
+			local planarError = actualDelta - expectedPlanarDelta
+			local deltaAlignment = 0
+			if actualDelta.Magnitude > 0.001 then
+				deltaAlignment = actualDelta.Unit:Dot(expectedPlanarDelta.Unit)
+			end
+			local actualPlanar = Vector3.new(afterPhysics.X, 0, afterPhysics.Z)
+			print(string.format(
+				"[CollisionVelocity][Apply][Defender][AfterPhysics] launchId=%s attacker=%s defender=%s before=%s actual=%s actualPlanar=%s actualDelta=%s expectedDelta=%s deltaMagnitude=%.2f requestedMagnitude=%.2f deltaError=%.2f directionAlignment=%.3f root=%s assemblyRoot=%s",
+				launchId,
+				resolvedAttackerName,
+				player.Name,
+				formatVelocity(velocityBefore),
+				formatVelocity(afterPhysics),
+				formatVelocity(actualPlanar),
+				formatVelocity(actualDelta),
+				formatVelocity(expectedPlanarDelta),
+				actualDelta.Magnitude,
+				knockbackSpeed,
+				planarError.Magnitude,
+				deltaAlignment,
+				root:GetFullName(),
+				getAssemblyRoot(root):GetFullName()
+			))
+		end)
 	end
 end)
 
