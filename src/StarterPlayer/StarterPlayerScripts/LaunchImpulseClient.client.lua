@@ -13,6 +13,7 @@ local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("LauncherArenaRemotes")
 local clientDoLaunchRemote = remotes:WaitForChild(RemoteContracts.Names.ClientDoLaunch) :: RemoteEvent
 local reportLaunchStoppedRemote = remotes:WaitForChild(RemoteContracts.Names.ReportLaunchStopped) :: RemoteEvent
+local applySelfBounceRemote = remotes:WaitForChild(RemoteContracts.Names.ApplySelfBounce) :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild(RemoteContracts.Names.StateUpdate) :: RemoteEvent
 
 local movementState = GameStates.PlayerState.Idle
@@ -108,6 +109,44 @@ clientDoLaunchRemote.OnClientEvent:Connect(function(direction: any, launchSpeed:
 	local currentVelocity = root.AssemblyLinearVelocity
 	root.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
 	root:ApplyImpulse(launchDirection * launchSpeed * root.AssemblyMass)
+end)
+
+-- The server computes the post-impact velocity from the validated collision
+-- report. Apply it only on this launch's owning client, preserving vertical
+-- motion and keeping network ownership client-side.
+applySelfBounceRemote.OnClientEvent:Connect(function(postCollisionVelocity: any, launchId: any)
+	if typeof(postCollisionVelocity) ~= "Vector3"
+		or typeof(launchId) ~= "string"
+		or launchId == ""
+		or launchId ~= activeLaunchId
+		or movementState ~= GameStates.PlayerState.Launching
+	then
+		return
+	end
+
+	local values = { postCollisionVelocity.X, postCollisionVelocity.Y, postCollisionVelocity.Z }
+	for _, value in ipairs(values) do
+		if value ~= value or math.abs(value) == math.huge then
+			return
+		end
+	end
+
+	local root = getCharacterRoot()
+	if not root or root.Anchored then
+		return
+	end
+
+	local planarVelocity = Vector3.new(postCollisionVelocity.X, 0, postCollisionVelocity.Z)
+	local maxSpeed = math.max(0, PhysicsConfig.Collision.MaxPostCollisionSpeed)
+	if planarVelocity.Magnitude > maxSpeed then
+		planarVelocity = planarVelocity.Unit * maxSpeed
+	end
+
+	local currentVelocity = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = Vector3.new(planarVelocity.X, currentVelocity.Y, planarVelocity.Z)
+	if planarVelocity.Magnitude > PhysicsConfig.Launch.StopSpeed then
+		lastFacingDirection = planarVelocity.Unit
+	end
 end)
 
 -- The local physics owner follows the actual post-collision velocity instead of a
