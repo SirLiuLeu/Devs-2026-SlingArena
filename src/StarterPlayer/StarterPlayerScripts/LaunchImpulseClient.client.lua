@@ -151,13 +151,10 @@ applySelfBounceRemote.OnClientEvent:Connect(function(postCollisionVelocity: any,
 	end
 
 	local currentVelocity = root.AssemblyLinearVelocity
-	local currentPlanarSpeed = Vector3.new(currentVelocity.X, 0, currentVelocity.Z).Magnitude
-	local receivedPlanarSpeed = Vector3.new(postCollisionVelocity.X, 0, postCollisionVelocity.Z).Magnitude
 	local appliedVelocityTarget = Vector3.new(planarVelocity.X, currentVelocity.Y, planarVelocity.Z)
 	root.AssemblyLinearVelocity = appliedVelocityTarget
 
 	local appliedVelocity = root.AssemblyLinearVelocity
-	local appliedPlanarSpeed = Vector3.new(appliedVelocity.X, 0, appliedVelocity.Z).Magnitude
 	local assemblyRoot = getAssemblyRoot(root)
 	print(string.format(
 		"[CollisionVelocity][Apply][Attacker][Immediate] player=%s launchId=%s before=%s receivedTarget=%s appliedTarget=%s immediateObserved=%s root=%s assemblyRoot=%s assemblyMass=%.2f",
