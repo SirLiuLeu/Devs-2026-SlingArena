@@ -172,7 +172,9 @@ function DamagePipelineService:Init()
 
 		-- Keep physics client-owned: apply the impulse on the victim's simulation
 		-- owner to avoid server snapshot stepping during fast knockback.
-		self._knockbackRemote:FireClient(victim, knockbackDirection, knockbackSpeed)
+		-- Tag this collision-only knockback so the Owner Client can emit
+		-- targeted velocity diagnostics without logging Bomb or other sources.
+		self._knockbackRemote:FireClient(victim, knockbackDirection, knockbackSpeed, "PlayerCollision")
 	end)
 
 	self._context.EventBus:On("CollisionPlayerHit", function(
