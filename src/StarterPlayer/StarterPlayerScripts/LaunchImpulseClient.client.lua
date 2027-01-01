@@ -28,6 +28,14 @@ local function getCharacterRoot(): BasePart?
 	return PawnLocator.GetRootPart(PawnLocator.GetLocalPawn())
 end
 
+local function formatVelocity(velocity: Vector3): string
+	return string.format("(%.2f,%.2f,%.2f)", velocity.X, velocity.Y, velocity.Z)
+end
+
+local function getAssemblyRoot(part: BasePart): BasePart
+	return part.AssemblyRootPart or part
+end
+
 local function resolvePlanarDirection(direction: any): Vector3?
 	if typeof(direction) ~= "Vector3" then
 		return nil
@@ -145,21 +153,58 @@ applySelfBounceRemote.OnClientEvent:Connect(function(postCollisionVelocity: any,
 	local currentVelocity = root.AssemblyLinearVelocity
 	local currentPlanarSpeed = Vector3.new(currentVelocity.X, 0, currentVelocity.Z).Magnitude
 	local receivedPlanarSpeed = Vector3.new(postCollisionVelocity.X, 0, postCollisionVelocity.Z).Magnitude
-	root.AssemblyLinearVelocity = Vector3.new(planarVelocity.X, currentVelocity.Y, planarVelocity.Z)
+	local appliedVelocityTarget = Vector3.new(planarVelocity.X, currentVelocity.Y, planarVelocity.Z)
+	root.AssemblyLinearVelocity = appliedVelocityTarget
 
 	local appliedVelocity = root.AssemblyLinearVelocity
 	local appliedPlanarSpeed = Vector3.new(appliedVelocity.X, 0, appliedVelocity.Z).Magnitude
+	local assemblyRoot = getAssemblyRoot(root)
 	print(string.format(
-		"[CollisionVelocity][Apply][Attacker] player=%s launchId=%s planarBefore=%.2f receivedTargetPlanar=%.2f appliedPlanar=%.2f planarAfter=%.2f totalBefore=%.2f totalAfter=%.2f",
+		"[CollisionVelocity][Apply][Attacker][Immediate] player=%s launchId=%s before=%s receivedTarget=%s appliedTarget=%s immediateObserved=%s root=%s assemblyRoot=%s assemblyMass=%.2f",
 		player.Name,
 		launchId,
-		currentPlanarSpeed,
-		receivedPlanarSpeed,
-		planarVelocity.Magnitude,
-		appliedPlanarSpeed,
-		currentVelocity.Magnitude,
-		appliedVelocity.Magnitude
+		formatVelocity(currentVelocity),
+		formatVelocity(postCollisionVelocity),
+		formatVelocity(appliedVelocityTarget),
+		formatVelocity(appliedVelocity),
+		root:GetFullName(),
+		assemblyRoot:GetFullName(),
+		root.AssemblyMass
 	))
+
+	local observedConnection: RBXScriptConnection? = nil
+	observedConnection = RunService.PostSimulation:Connect(function()
+		if observedConnection then
+			observedConnection:Disconnect()
+		end
+		if not root.Parent then
+			print(string.format(
+				"[CollisionVelocity][Apply][Attacker][AfterPhysics] player=%s launchId=%s observed=unavailable reason=root_removed",
+				player.Name, launchId
+			))
+			return
+		end
+		local afterPhysics = root.AssemblyLinearVelocity
+		local actualPlanar = Vector3.new(afterPhysics.X, 0, afterPhysics.Z)
+		local targetPlanar = Vector3.new(appliedVelocityTarget.X, 0, appliedVelocityTarget.Z)
+		local planarError = actualPlanar - targetPlanar
+		local directionAlignment = 0
+		if actualPlanar.Magnitude > 0.001 and targetPlanar.Magnitude > 0.001 then
+			directionAlignment = actualPlanar.Unit:Dot(targetPlanar.Unit)
+		end
+		print(string.format(
+			"[CollisionVelocity][Apply][Attacker][AfterPhysics] player=%s launchId=%s target=%s actual=%s planarSpeed=%.2f planarError=%.2f directionAlignment=%.3f root=%s assemblyRoot=%s",
+			player.Name,
+			launchId,
+			formatVelocity(appliedVelocityTarget),
+			formatVelocity(afterPhysics),
+			actualPlanar.Magnitude,
+			planarError.Magnitude,
+			directionAlignment,
+			root:GetFullName(),
+			getAssemblyRoot(root):GetFullName()
+		))
+	end)
 
 	if planarVelocity.Magnitude > PhysicsConfig.Launch.StopSpeed then
 		lastFacingDirection = planarVelocity.Unit
