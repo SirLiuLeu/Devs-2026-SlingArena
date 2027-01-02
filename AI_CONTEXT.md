@@ -1,3 +1,12 @@
+## Implementation update — 2027-01-02
+
+- **Natural Launcher collision physics:** Launch applies one initial client-owned impulse. A validated Launcher-vs-Launcher contact no longer sends or applies a scripted Attacker velocity correction; the Attacker assembly continues through native physics. Server validation, normal closing-speed damage, per-launch damage/knockback quotas, and client-owned Defender Knockback impulse remain active. The obsolete `ApplySelfBounce` remote was removed from the active contract and ProjectTreeSpec.
+- **Launch-speed baseline:** `PhysicsConfig.Launch.SpeedMax = 60` is the single global initial launch cap. Launcher base `LaunchSpeed` values are Normal 60, King 39, Witch 60, Drake 54, Shield 48. `SpeedMin = 20`, charge interpolation, damage energy scaling, and server validation timing tolerances are unchanged.
+- **Charge momentum:** The existing `PreservedMomentumScale = 0.25` is applied once when entering Charging, not on every Heartbeat. Subsequent Charging updates only keep locomotion disabled and update aim rotation.
+- **Wall fallback:** The server-side arena-coordinate boundary guard now reflects only when the assembly is still moving outward beyond the virtual boundary. It does not reverse velocity again after native wall physics has already sent the Launcher inward. Physical wall geometry remains responsible for ordinary wall contacts; the boundary guard remains as containment fallback because Studio map geometry is not source-controlled.
+- **HP Food:** Food hit validation and damage remain unchanged. Unused scripted Food bounce and depenetration helpers and their dormant restitution/damping settings were removed. Food remains anchored; native contact response depends on the Studio-authored Food/Launcher collider CanCollide and collision-group settings.
+- **Runtime verification:** Static source updates and regression-test changes are committed; Roblox Studio runtime testing at 30/60/120 FPS and multi-client physical-contact verification are still required.
+
 ## Implementation update — 2027-01-01
 
 - **Collision velocity diagnostics:** `CollisionService` now logs the validated Attacker/Defender input vectors, collision normal, closing/normal/tangential speeds, solver output vectors, final Defender transfer after caps/multipliers, and response-routing eligibility. `DamagePipelineService` logs the Defender vector-to-direction/speed conversion, assembly root/mass/network owner, and forwards the existing launch ID for correlated owner-client logs.

@@ -29,8 +29,6 @@ function CollisionService.new(context)
 	self._context = context
 	self._lastWallCollision = {}
 	self._lastWallSfxAt = {} :: { [Player]: number }
-	self._selfBounceRemote = context.Remotes:FindFirstChild(RemoteContracts.Names.ApplySelfBounce) :: RemoteEvent?
-	self._warnedMissingSelfBounceRemote = false
 	return self
 end
 
@@ -97,9 +95,13 @@ function CollisionService:_applyDragAndBounce(dt: number)
 		local arenaLimit = PhysicsConfig.World.MaxArenaRadius - PhysicsConfig.World.ArenaWallPadding
 		local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
 
-		-- Wall bounce only applies while locomotion is not actively controlling velocity.
+		-- The arena coordinate limit is a last-resort boundary guard. Do not apply a
+		-- second scripted reflection when native wall physics has already sent the
+		-- Launcher back toward the arena interior.
 		local hitWall = false
-		if math.abs(pos.X) > arenaLimit then
+		local xMovingOutward = math.abs(pos.X) > arenaLimit and (pos.X * horizontal.X) > 0
+		local zMovingOutward = math.abs(pos.Z) > arenaLimit and (pos.Z * horizontal.Z) > 0
+		if xMovingOutward then
 			horizontal = Vector3.new(
 				-horizontal.X * PhysicsConfig.World.WallRestitution,
 				0,
@@ -107,7 +109,7 @@ function CollisionService:_applyDragAndBounce(dt: number)
 			)
 			hitWall = true
 		end
-		if math.abs(pos.Z) > arenaLimit then
+		if zMovingOutward then
 			horizontal = Vector3.new(
 				horizontal.X * PhysicsConfig.World.WallTangentialDamping,
 				0,
@@ -262,7 +264,7 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local collisionResult = CombatCollision.ResolvePlayerCollision(attackerVelocity, defenderVelocity, validation.Normal)
 
 	print(string.format(
-		"[CollisionVelocity][Calculate][Input] launchId=%s attacker=%s defender=%s attackerBefore=%s defenderBefore=%s normal=%s closingSpeed=%.2f normalSpeed=%.2f tangentialSpeed=%.2f angleFactor=%.3f attackerTarget=%s defenderRaw=%s",
+		"[CollisionVelocity][Calculate][Input] launchId=%s attacker=%s defender=%s attackerBefore=%s defenderBefore=%s normal=%s closingSpeed=%.2f normalSpeed=%.2f tangentialSpeed=%.2f angleFactor=%.3f defenderRaw=%s",
 		tostring(payload.launchId),
 		player.Name,
 		defender.Name,
@@ -273,7 +275,6 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		collisionResult.NormalSpeed,
 		collisionResult.TangentialSpeed,
 		collisionResult.AngleFactor,
-		formatVelocity(collisionResult.AttackerVelocity),
 		formatVelocity(collisionResult.DefenderVelocity)
 	))
 
@@ -313,11 +314,10 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 
 	local shouldKnockback = defenderOut.Magnitude >= PhysicsConfig.Collision.KnockbackMinActivationSpeed
 	print(string.format(
-		"[CollisionVelocity][Calculate][Final] launchId=%s attacker=%s defender=%s attackerTarget=%s defenderRaw=%s defenderAfterTransferCap=%s defenderFinal=%s weightFactor=%.3f outgoingMultiplier=%.3f incomingMultiplier=%.3f knockbackThreshold=%.2f shouldKnockback=%s",
+		"[CollisionVelocity][Calculate][Final] launchId=%s attacker=%s defender=%s defenderRaw=%s defenderAfterTransferCap=%s defenderFinal=%s weightFactor=%.3f outgoingMultiplier=%.3f incomingMultiplier=%.3f knockbackThreshold=%.2f shouldKnockback=%s",
 		tostring(payload.launchId),
 		player.Name,
 		defender.Name,
-		formatVelocity(collisionResult.AttackerVelocity),
 		formatVelocity(collisionResult.DefenderVelocity),
 		formatVelocity(defenderOutAfterTransferCap),
 		formatVelocity(defenderOut),
@@ -333,35 +333,9 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local hitKey = `${payload.launchId}:${defender.UserId}`
 	local dedupeCooldown = math.max(PhysicsConfig.Launch.MaxLaunchDuration, PhysicsConfig.Collision.Cooldown)
 
-	-- Physical response is independent of damage and Defender knockback quotas.
-	-- A valid Player contact must still redirect the Attacker even when one or
-	-- both gameplay-effect channels have exhausted their per-launch limits.
-	local attackerResponseRegistered = false
-	if dedupeService then
-		attackerResponseRegistered = dedupeService:TryAcquire(
-			"LaunchPlayerResponse",
-			hitKey,
-			dedupeCooldown,
-			now
-		)
-	else
-		-- Keep duplicate protection even if the shared dedupe service is unavailable.
-		launchState.responseTargets = launchState.responseTargets or {}
-		local responseTargetKey = tostring(defender.UserId)
-		if not launchState.responseTargets[responseTargetKey] then
-			launchState.responseTargets[responseTargetKey] = true
-			attackerResponseRegistered = true
-		end
-	end
-
-	local attackerResponseSent = false
-	if attackerResponseRegistered and self._selfBounceRemote and self._selfBounceRemote:IsA("RemoteEvent") then
-		self._selfBounceRemote:FireClient(player, collisionResult.AttackerVelocity, payload.launchId)
-		attackerResponseSent = true
-	elseif attackerResponseRegistered and not self._warnedMissingSelfBounceRemote then
-		self._warnedMissingSelfBounceRemote = true
-		warn("[CollisionService] ApplySelfBounce RemoteEvent is missing; Attacker collision response cannot be replicated.")
-	end
+	-- Attacker velocity is deliberately not rewritten after contact. Its client-owned
+	-- assembly resolves collisions through the native physics solver; Defender Knockback
+	-- remains the only scripted Player-collision velocity response.
 
 	-- Resolve each outcome independently, including dedupe and per-launch quota:
 	-- - damage eligibility/quota cannot suppress a valid physical knockback;
@@ -404,12 +378,10 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local shouldApplyKnockback = shouldKnockback and knockbackRegistered
 
 	print(string.format(
-		"[CollisionVelocity][Route] launchId=%s attacker=%s defender=%s attackerResponseRegistered=%s attackerResponseSent=%s defenderKnockbackEligible=%s defenderKnockbackRegistered=%s defenderKnockbackQueued=%s attackerAssembly=%s attackerOwner=%s defenderAssembly=%s defenderOwner=%s",
+		"[CollisionVelocity][Route] launchId=%s attacker=%s defender=%s attackerResponse=natural_physics defenderKnockbackEligible=%s defenderKnockbackRegistered=%s defenderKnockbackQueued=%s attackerAssembly=%s attackerOwner=%s defenderAssembly=%s defenderOwner=%s",
 		tostring(payload.launchId),
 		player.Name,
 		defender.Name,
-		tostring(attackerResponseRegistered),
-		tostring(attackerResponseSent),
 		tostring(shouldKnockback),
 		tostring(knockbackRegistered),
 		tostring(shouldApplyKnockback),
@@ -419,14 +391,8 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		getAssemblyOwnerName(defenderRoot)
 	))
 
-	if not damageRegistered and not shouldApplyKnockback and not attackerResponseSent then
-		logValidation(false, "no_collision_effect_channel_available")
-		return
-	end
-
 	logValidation(true, string.format(
-		"contact_resolved attackerResponse=%s damage=%s defenderKnockback=%s friendly=%s",
-		tostring(attackerResponseSent),
+		"contact_resolved attackerResponse=natural_physics damage=%s defenderKnockback=%s friendly=%s",
 		tostring(damageRegistered),
 		tostring(shouldApplyKnockback),
 		tostring(not damageAllowed)
@@ -479,7 +445,7 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		TangentialSpeed = collisionResult.TangentialSpeed,
 		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
 		LauncherMaxSpeed = launcherMaxSpeed,
-		AttackerResponseApplied = attackerResponseSent,
+		AttackerResponseApplied = false,
 		DamageEligible = damageAllowed,
 		DamageRegistered = damageRegistered,
 		KnockbackApplied = shouldApplyKnockback,

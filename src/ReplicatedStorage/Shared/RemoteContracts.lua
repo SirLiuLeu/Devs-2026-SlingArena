@@ -50,7 +50,6 @@ RemoteContracts.Names = {
 	ConsumeItem = "ConsumeItem",
 	ReportFoodHit = "ReportFoodHit",
 	ReportCollision = "ReportCollision",
-	ApplySelfBounce = "ApplySelfBounce",
 	ApplyKnockback = "ApplyKnockback",
 	ClientDoLaunch = "ClientDoLaunch",
 	ReportLaunchStopped = "ReportLaunchStopped",

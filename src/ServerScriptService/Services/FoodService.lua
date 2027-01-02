@@ -12,8 +12,6 @@ local PetStatResolver = require(ReplicatedStorage.Shared.Utils.PetStatResolver)
 
 local FOOD_UI_TEMPLATE_PATH = { "Assets", "UI", "FoodWorldUI" }
 local FOOD_HIT_RADIUS_PADDING = PhysicsConfig.Collision.Range
-local NORMAL_EPSILON = 1e-5
-local MIN_SPEED_EPSILON = 1e-3
 local SPAWN_SCHEDULER_INTERVAL_SECONDS = math.max(tonumber(FoodConfig.SpawnSchedulerInterval) or 0.1, 0.05)
 local MAX_SPAWN_PER_SCHEDULER_TICK = math.max(1, math.floor(tonumber(FoodConfig.MaxSpawnPerTick) or 16))
 local MAX_POOLED_FOOD_PER_TYPE = math.max(0, math.floor(tonumber(FoodConfig.MaxPooledPerType) or 12))
@@ -102,17 +100,6 @@ local function resolveFoodHitbox(foodModel: Model): BasePart?
 
 	local primaryPart = foodModel.PrimaryPart
 	return if primaryPart and primaryPart:IsA("BasePart") then primaryPart else nil
-end
-
-local function flattenXZ(v: Vector3): Vector3
-	return Vector3.new(v.X, 0, v.Z)
-end
-
-local function sanitizeUnit(v: Vector3, fallback: Vector3): Vector3
-	if v.Magnitude <= NORMAL_EPSILON then
-		return fallback
-	end
-	return v.Unit
 end
 
 function FoodService.new(context)
@@ -868,20 +855,6 @@ function FoodService:_validateFoodHit(player: Player, entry: any, payload: any):
 	return true, nil, nil, validation
 end
 
-function FoodService:_resolveFoodCollisionVelocity(root: BasePart, playerHitbox: BasePart, foodHitbox: BasePart, payload: any, rule: any): Vector3
-	local rootVelocity = CombatCollision.FlattenXZ(root.AssemblyLinearVelocity)
-	local reportedVelocity = (payload and typeof(payload.velocity) == "Vector3")
-		and CombatCollision.FlattenXZ(payload.velocity)
-		or Vector3.zero
-	local velocity = if rootVelocity.Magnitude >= reportedVelocity.Magnitude then rootVelocity else reportedVelocity
-	if rule.Touch then
-		return velocity
-	end
-	local normal = self:_computeCollisionNormal(playerHitbox.Position, foodHitbox.Position, velocity)
-	return CombatCollision.ResolveAttackerBounce(velocity, Vector3.zero, normal).AttackerVelocity
-end
-
-
 function FoodService:ApplyDamageToFood(foodOrEntry: any, amount: number, player: Player?, shouldPlayHitSound: boolean?, allowHumanAttacker: boolean?, deferPoolReturn: boolean?): boolean
 	local entry = if type(foodOrEntry) == "table" then foodOrEntry else self._foodByInstance[foodOrEntry]
 	local rule = entry and FoodConfig.Foods[entry.FoodType]
@@ -1180,31 +1153,6 @@ function FoodService:_applyLauncherDamage(entry: any, player: Player, closingSpe
 		})
 		else 0
 	self:ApplyDamageToFood(entry, damage, player, nil, false, rule.Touch ~= true)
-end
-
-function FoodService:_computeCollisionNormal(playerPosition: Vector3, foodPosition: Vector3, velocity: Vector3): Vector3
-	local planarVelocity = CombatCollision.FlattenXZ(velocity)
-	local fallbackNormal = sanitizeUnit(CombatCollision.FlattenXZ(-velocity), Vector3.new(0, 0, -1))
-	local normal = sanitizeUnit(playerPosition - foodPosition, fallbackNormal)
-	if planarVelocity.Magnitude > MIN_SPEED_EPSILON and planarVelocity:Dot(normal) < 0 then
-		normal = -normal
-	end
-	return normal
-end
-
-function FoodService:_resolvePenetration(root: BasePart, playerHitbox: BasePart, foodHitbox: BasePart, normal: Vector3)
-	local playerRadius = math.max(playerHitbox.Size.X, playerHitbox.Size.Z) * 0.5
-	local foodRadius = math.max(foodHitbox.Size.X, foodHitbox.Size.Z) * 0.5
-	local radius = playerRadius + foodRadius + FOOD_HIT_RADIUS_PADDING
-	local currentOffset = playerHitbox.Position - foodHitbox.Position
-	local planarDistance = flattenXZ(currentOffset).Magnitude
-	local penetrationDepth = radius - planarDistance
-	if penetrationDepth <= 0 then
-		return
-	end
-	local pushNormal = sanitizeUnit(flattenXZ(normal), Vector3.new(0, 0, -1))
-	local pushOut = pushNormal * (penetrationDepth + 0.05)
-	root.CFrame = root.CFrame + Vector3.new(pushOut.X, 0, pushOut.Z)
 end
 
 function FoodService:_startCollisionLoop()

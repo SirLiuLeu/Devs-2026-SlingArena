@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local RemoteContracts = require(ReplicatedStorage.Shared.RemoteContracts)
 local LaunchMotionModel = require(script.Parent.Parent.Services.LauncherService.LaunchMotionModel)
+local LauncherStatResolver = require(ReplicatedStorage.Shared.Utils.LauncherStatResolver)
 local LauncherService = require(script.Parent.Parent.Services.LauncherService.LauncherService)
 
 local function assertEqual(actual: any, expected: any, message: string)
@@ -84,10 +85,31 @@ runTest("ChargeRatio_IsDerivedFromElapsedServerTime", function()
 end)
 
 runTest("LaunchSpeed_UsesLauncherAndGlobalCaps", function()
-	assertNear(LaunchMotionModel.ResolveLaunchSpeed(1, 65), 65, "defensive Launcher speed cap")
-	assertNear(LaunchMotionModel.ResolveLaunchSpeed(1, 110), 110, "maximum configured Launcher speed")
-	assertNear(LaunchMotionModel.ResolveLaunchSpeed(1, 1000), PhysicsConfig.Launch.SpeedMax, "global speed ceiling")
+	assertNear(PhysicsConfig.Launch.SpeedMax, 60, "global initial launch speed cap")
+	assertNear(LaunchMotionModel.ResolveLaunchSpeed(1, 65), 60, "King Duck is capped by the new global cap")
+	assertNear(LaunchMotionModel.ResolveLaunchSpeed(1, 110), 60, "Witch Duck cannot exceed the global cap")
+	assertNear(LaunchMotionModel.ResolveLaunchSpeed(1, 39), 39, "lower configured Launcher speed is preserved")
+	assertNear(LaunchMotionModel.ResolveLaunchSpeed(1, 1000), 60, "oversized stat is globally capped")
 	assertNear(LaunchMotionModel.ResolveLaunchSpeed(0, 65), PhysicsConfig.Launch.SpeedMin, "minimum charge speed")
+	assertNear(LaunchMotionModel.ResolveLaunchSpeed(0.5, 60), 40, "half charge interpolates toward the new global cap")
+
+	local expectedLauncherSpeeds = {
+		Normalduck = 60,
+		Kingduck = 39,
+		Witchduck = 60,
+		Drakeduck = 54,
+		Shielduck = 48,
+	}
+	for launcherId, expectedSpeed in pairs(expectedLauncherSpeeds) do
+		local resolvedStats = LauncherStatResolver.Resolve(launcherId, 1, 1, nil, 1)
+		assertNear(resolvedStats.launchSpeed, expectedSpeed, launcherId .. " resolved launch speed")
+		assertEqual(resolvedStats.launchSpeed <= PhysicsConfig.Launch.SpeedMax, true, launcherId .. " respects global launch cap")
+	end
+end)
+
+runTest("LauncherCollision_RetiresScriptedAttackerBounce", function()
+	assertEqual(RemoteContracts.Names.ApplySelfBounce, nil, "ApplySelfBounce is no longer an active remote contract")
+	assertEqual(typeof(RemoteContracts.Names.ApplyKnockback), "string", "Defender knockback remote remains active")
 end)
 
 runTest("ReportLaunchStopped_ValidatesLaunchIdAndFiniteSpeed", function()

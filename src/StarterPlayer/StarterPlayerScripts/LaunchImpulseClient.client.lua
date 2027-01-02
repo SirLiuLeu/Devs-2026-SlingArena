@@ -13,7 +13,6 @@ local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("LauncherArenaRemotes")
 local clientDoLaunchRemote = remotes:WaitForChild(RemoteContracts.Names.ClientDoLaunch) :: RemoteEvent
 local reportLaunchStoppedRemote = remotes:WaitForChild(RemoteContracts.Names.ReportLaunchStopped) :: RemoteEvent
-local applySelfBounceRemote = remotes:WaitForChild(RemoteContracts.Names.ApplySelfBounce) :: RemoteEvent
 local stateUpdateRemote = remotes:WaitForChild(RemoteContracts.Names.StateUpdate) :: RemoteEvent
 
 local movementState = GameStates.PlayerState.Idle
@@ -26,14 +25,6 @@ local sawLaunchingState = false
 
 local function getCharacterRoot(): BasePart?
 	return PawnLocator.GetRootPart(PawnLocator.GetLocalPawn())
-end
-
-local function formatVelocity(velocity: Vector3): string
-	return string.format("(%.2f,%.2f,%.2f)", velocity.X, velocity.Y, velocity.Z)
-end
-
-local function getAssemblyRoot(part: BasePart): BasePart
-	return part.AssemblyRootPart or part
 end
 
 local function resolvePlanarDirection(direction: any): Vector3?
@@ -117,95 +108,6 @@ clientDoLaunchRemote.OnClientEvent:Connect(function(direction: any, launchSpeed:
 	local currentVelocity = root.AssemblyLinearVelocity
 	root.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
 	root:ApplyImpulse(launchDirection * launchSpeed * root.AssemblyMass)
-end)
-
--- The server computes the post-impact velocity from the validated collision
--- report. Apply it only on this launch's owning client, preserving vertical
--- motion and keeping network ownership client-side.
-applySelfBounceRemote.OnClientEvent:Connect(function(postCollisionVelocity: any, launchId: any)
-	if typeof(postCollisionVelocity) ~= "Vector3"
-		or typeof(launchId) ~= "string"
-		or launchId == ""
-		or launchId ~= activeLaunchId
-		or movementState ~= GameStates.PlayerState.Launching
-	then
-		return
-	end
-
-	local values = { postCollisionVelocity.X, postCollisionVelocity.Y, postCollisionVelocity.Z }
-	for _, value in ipairs(values) do
-		if value ~= value or math.abs(value) == math.huge then
-			return
-		end
-	end
-
-	local root = getCharacterRoot()
-	if not root or root.Anchored then
-		return
-	end
-
-	local planarVelocity = Vector3.new(postCollisionVelocity.X, 0, postCollisionVelocity.Z)
-	local maxSpeed = math.max(0, PhysicsConfig.Collision.MaxPostCollisionSpeed)
-	if planarVelocity.Magnitude > maxSpeed then
-		planarVelocity = planarVelocity.Unit * maxSpeed
-	end
-
-	local currentVelocity = root.AssemblyLinearVelocity
-	local appliedVelocityTarget = Vector3.new(planarVelocity.X, currentVelocity.Y, planarVelocity.Z)
-	root.AssemblyLinearVelocity = appliedVelocityTarget
-
-	local appliedVelocity = root.AssemblyLinearVelocity
-	local assemblyRoot = getAssemblyRoot(root)
-	print(string.format(
-		"[CollisionVelocity][Apply][Attacker][Immediate] player=%s launchId=%s before=%s receivedTarget=%s appliedTarget=%s immediateObserved=%s root=%s assemblyRoot=%s assemblyMass=%.2f",
-		player.Name,
-		launchId,
-		formatVelocity(currentVelocity),
-		formatVelocity(postCollisionVelocity),
-		formatVelocity(appliedVelocityTarget),
-		formatVelocity(appliedVelocity),
-		root:GetFullName(),
-		assemblyRoot:GetFullName(),
-		root.AssemblyMass
-	))
-
-	local observedConnection: RBXScriptConnection? = nil
-	observedConnection = RunService.PostSimulation:Connect(function()
-		if observedConnection then
-			observedConnection:Disconnect()
-		end
-		if not root.Parent then
-			print(string.format(
-				"[CollisionVelocity][Apply][Attacker][AfterPhysics] player=%s launchId=%s observed=unavailable reason=root_removed",
-				player.Name, launchId
-			))
-			return
-		end
-		local afterPhysics = root.AssemblyLinearVelocity
-		local actualPlanar = Vector3.new(afterPhysics.X, 0, afterPhysics.Z)
-		local targetPlanar = Vector3.new(appliedVelocityTarget.X, 0, appliedVelocityTarget.Z)
-		local planarError = actualPlanar - targetPlanar
-		local directionAlignment = 0
-		if actualPlanar.Magnitude > 0.001 and targetPlanar.Magnitude > 0.001 then
-			directionAlignment = actualPlanar.Unit:Dot(targetPlanar.Unit)
-		end
-		print(string.format(
-			"[CollisionVelocity][Apply][Attacker][AfterPhysics] player=%s launchId=%s target=%s actual=%s planarSpeed=%.2f planarError=%.2f directionAlignment=%.3f root=%s assemblyRoot=%s",
-			player.Name,
-			launchId,
-			formatVelocity(appliedVelocityTarget),
-			formatVelocity(afterPhysics),
-			actualPlanar.Magnitude,
-			planarError.Magnitude,
-			directionAlignment,
-			root:GetFullName(),
-			getAssemblyRoot(root):GetFullName()
-		))
-	end)
-
-	if planarVelocity.Magnitude > PhysicsConfig.Launch.StopSpeed then
-		lastFacingDirection = planarVelocity.Unit
-	end
 end)
 
 -- The local physics owner follows the actual post-collision velocity instead of a

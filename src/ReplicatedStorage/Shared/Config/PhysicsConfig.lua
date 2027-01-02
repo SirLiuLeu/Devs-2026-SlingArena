@@ -63,8 +63,8 @@ PhysicalProperties = {
 	Launch = {
 		DirectionDeadzone = 0.01,
 		SpeedMin = 20,
-		SpeedMax = 110,
-		InitialVelocityCap = 60,
+		-- Single source of truth for the initial launch velocity cap.
+		SpeedMax = 60,
 		EnergyMin = 18,
 		EnergyMax = 120,
 
@@ -131,10 +131,6 @@ PhysicalProperties = {
 		KnockbackRotationMaxPitchRadians = math.rad(8),
 		KnockbackRotationMaxRollRadians = math.rad(6),
 		KnockbackRotationOvershootScale = 0.12,
-
-		-- Food collision response uses the same single-step model on client and server.
-		FoodRestitution = 0.55,
-		FoodTangentialDamping = 0.92,
 
 		MinTransferEnergy = 2,
 		MinPostCollisionSpeed = 1.25,

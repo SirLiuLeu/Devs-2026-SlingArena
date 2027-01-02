@@ -602,6 +602,7 @@ function LauncherService:StartCharge(player: Player, aimDirection: Vector3)
 	self._chargeState[player] = {
 		chargeStartTime = now,
 		aimDirection = direction,
+		momentumDamped = false,
 	}
 	stateService:SetCharging(player, true, 0)
 	self._context.EventBus:Fire("ChargeStarted", player)
@@ -896,8 +897,15 @@ function LauncherService:_applyRootVelocity(player: Player, root: BasePart, inpu
 
 	setRootNetworkOwner(root, player)
 	if state.MovementState == MOVEMENT_STATE.Charging then
-		movementController:DisableLocomotion(false)
 		local chargeState = self._chargeState[player]
+		if chargeState and chargeState.momentumDamped ~= true then
+			-- Preserve the existing charge-entry damping once; do not multiply velocity
+			-- again on every Heartbeat (which made charge behavior FPS-dependent).
+			movementController:DisableLocomotion(false)
+			chargeState.momentumDamped = true
+		else
+			movementController:DisableLocomotion(true)
+		end
 		if chargeState and typeof(chargeState.aimDirection) == "Vector3" then
 			self:_applyPlanarRotation(root, chargeState.aimDirection)
 		end
