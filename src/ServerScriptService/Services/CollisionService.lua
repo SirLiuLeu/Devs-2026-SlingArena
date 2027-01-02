@@ -336,6 +336,27 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	-- Attacker velocity is deliberately not rewritten after contact. Its client-owned
 	-- assembly resolves collisions through the native physics solver; Defender Knockback
 	-- remains the only scripted Player-collision velocity response.
+	-- Keep a server-side per-launch contact dedupe even though no Attacker correction is sent.
+	local physicalContactRegistered = false
+	if dedupeService then
+		physicalContactRegistered = dedupeService:TryAcquire(
+			"LaunchPlayerContact",
+			hitKey,
+			dedupeCooldown,
+			now
+		)
+	else
+		launchState.contactTargets = launchState.contactTargets or {}
+		local contactTargetKey = tostring(defender.UserId)
+		if not launchState.contactTargets[contactTargetKey] then
+			launchState.contactTargets[contactTargetKey] = true
+			physicalContactRegistered = true
+		end
+	end
+	if not physicalContactRegistered then
+		logValidation(false, "duplicate_launch_physical_contact")
+		return
+	end
 
 	-- Resolve each outcome independently, including dedupe and per-launch quota:
 	-- - damage eligibility/quota cannot suppress a valid physical knockback;
@@ -378,10 +399,11 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	local shouldApplyKnockback = shouldKnockback and knockbackRegistered
 
 	print(string.format(
-		"[CollisionVelocity][Route] launchId=%s attacker=%s defender=%s attackerResponse=natural_physics defenderKnockbackEligible=%s defenderKnockbackRegistered=%s defenderKnockbackQueued=%s attackerAssembly=%s attackerOwner=%s defenderAssembly=%s defenderOwner=%s",
+		"[CollisionVelocity][Route] launchId=%s attacker=%s defender=%s attackerPhysics=natural physicalContactRegistered=%s defenderKnockbackEligible=%s defenderKnockbackRegistered=%s defenderKnockbackQueued=%s attackerAssembly=%s attackerOwner=%s defenderAssembly=%s defenderOwner=%s",
 		tostring(payload.launchId),
 		player.Name,
 		defender.Name,
+		tostring(physicalContactRegistered),
 		tostring(shouldKnockback),
 		tostring(knockbackRegistered),
 		tostring(shouldApplyKnockback),
@@ -392,7 +414,8 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 	))
 
 	logValidation(true, string.format(
-		"contact_resolved attackerResponse=natural_physics damage=%s defenderKnockback=%s friendly=%s",
+		"contact_resolved attackerPhysics=natural physicalContactRegistered=%s damage=%s defenderKnockback=%s friendly=%s",
+		tostring(physicalContactRegistered),
 		tostring(damageRegistered),
 		tostring(shouldApplyKnockback),
 		tostring(not damageAllowed)
@@ -446,6 +469,7 @@ function CollisionService:_resolveClientPlayerHit(player: Player, payload: any)
 		AttackerAbsoluteSpeed = attackerAbsoluteSpeed,
 		LauncherMaxSpeed = launcherMaxSpeed,
 		AttackerResponseApplied = false,
+		PhysicalContactRegistered = physicalContactRegistered,
 		DamageEligible = damageAllowed,
 		DamageRegistered = damageRegistered,
 		KnockbackApplied = shouldApplyKnockback,
